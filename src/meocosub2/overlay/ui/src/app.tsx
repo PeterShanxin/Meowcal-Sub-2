@@ -1066,8 +1066,10 @@ export function App(): JSX.Element {
     return () => window.clearInterval(timer);
   }, [engineStatus?.phase, refreshEngine]);
 
-  const openSettings = useCallback(() => {
+  const [preferredSettingsSection, setPreferredSettingsSection] = useState<"sources">();
+  const openSettings = useCallback((section?: "sources") => {
     if (store.get().config) {
+      setPreferredSettingsSection(section);
       logClientEvent("ui.settings.opened");
       store.set({ manualView: "settings" });
     }
@@ -1373,7 +1375,7 @@ export function App(): JSX.Element {
           <SourceHealthStrip
             notices={sourceNotices}
             compact={isCompact}
-            onOpenSettings={openSettings}
+            onOpenSettings={() => openSettings("sources")}
           />
         )}
         {isEmpty && !query && (
@@ -1545,6 +1547,7 @@ export function App(): JSX.Element {
       {config && (
         <SettingsView
           initialConfig={config}
+          preferredSection={preferredSettingsSection}
           onClose={closeSettings}
           open={showSettings}
           engine={engineStatus}
@@ -1599,8 +1602,13 @@ function SourceHealthStrip({
         {notices[0].detail || notices[0].label}
       </span>
       {notices.length > 1 && <span className="source-health-count">+{notices.length - 1}</span>}
-      <button className="source-health-button" type="button" onClick={onOpenSettings}>
-        {t("Settings")}
+      <button
+        className="source-health-button"
+        type="button"
+        onClick={onOpenSettings}
+        aria-label={t("Open subtitle source settings")}
+      >
+        {t("Set up sources")}
       </button>
     </div>
   );
@@ -1622,7 +1630,7 @@ function buildSourceNotices(config: BackendConfig | null, warning: string): Sour
     notices.push({
       id: "subdl-key",
       label: t("SubDL key missing"),
-      detail: t("SubDL now needs an API key, so searches may miss episode files."),
+      detail: t("SubDL is enabled but skipped until an API key is saved."),
       tone: "warn",
     });
   }
@@ -1634,8 +1642,8 @@ function buildSourceNotices(config: BackendConfig | null, warning: string): Sour
       tone: "warn",
     });
   }
-  if (countEnabledSources(config) === 0 && notices.length === 0) {
-    notices.push({
+  if (countEnabledSources(config) === 0) {
+    notices.unshift({
       id: "no-source",
       label: t("No subtitle source ready"),
       detail: t("Enable a source and save its key or token before searching."),

@@ -20,6 +20,7 @@ import {
 } from "../../i18n";
 import { Kbd } from "../primitives";
 import { useSettingsDraft } from "./settings-draft";
+import { ProviderKeyLink } from "./provider-key-link";
 import { UpdatesSection } from "./updates-section";
 
 type SectionId =
@@ -65,12 +66,14 @@ export function SettingsView({
   open,
   engine,
   onInstallEngine,
+  preferredSection,
 }: {
   initialConfig: BackendConfig;
   onClose: () => void;
   open: boolean;
   engine: EngineStatus | null;
   onInstallEngine: () => void;
+  preferredSection?: SectionId;
 }): JSX.Element {
   const [section, setSection] = useState<SectionId>("sources");
   const { draft, setDraft, dirty, setDirty } = useSettingsDraft(initialConfig);
@@ -90,6 +93,7 @@ export function SettingsView({
 
   useEffect(() => {
     if (open) {
+      if (preferredSection) setSection(preferredSection);
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
@@ -109,7 +113,7 @@ export function SettingsView({
         return current;
       });
     }
-  }, [open]);
+  }, [open, preferredSection]);
 
   useEffect(() => {
     const el = backdropRef.current;
@@ -680,6 +684,11 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
   return (
     <>
       <Heading eyebrow={t("Subtitle sources")} title={t("Where should we fetch subtitles?")} />
+      <p style={{ color: "var(--text-body)", fontSize: 13, lineHeight: 1.5, margin: "0 0 16px" }}>
+        {t(
+          "Choose a subtitle site, get a key or token from your account, then paste it below. Enable the source and save. One source is enough to search.",
+        )}
+      </p>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <div className="glass-panel" style={{ padding: 18 }}>
@@ -701,13 +710,14 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
             />
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-            <Field label={t("API key")}>
+            <Field label={t("API key")} hint={t("Sign in and create an API consumer.")}>
               <TextInput
                 value={os.apiKey}
                 onChange={(v) => setOs({ apiKey: v })}
                 type="password"
                 placeholder="sk-xxx"
               />
+              <ProviderKeyLink provider="opensubtitles" />
             </Field>
             <Field label={t("Username")}>
               <TextInput value={os.username} onChange={(v) => setOs({ username: v })} />
@@ -745,13 +755,14 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
             />
           </div>
           <div style={{ marginTop: 12 }}>
-            <Field label={t("API key")}>
+            <Field label={t("API key")} hint={t("Generate a key in your account’s API panel.")}>
               <TextInput
                 value={sd.apiKey}
                 onChange={(v) => setSubdl({ apiKey: v })}
                 type="password"
                 placeholder={t("SubDL API key")}
               />
+              <ProviderKeyLink provider="subdl" />
             </Field>
           </div>
         </div>
@@ -780,7 +791,10 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
               label={as_.enabled ? t("Enabled") : t("Disabled")}
             />
           </div>
-          <Field label={t("Token")}>
+          <Field
+            label={t("Token")}
+            hint={t("Sign in and copy the API token from your account panel.")}
+          >
             <TextInput
               value={as_.token}
               onChange={(v) =>
@@ -794,6 +808,7 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
               }
               type="password"
             />
+            <ProviderKeyLink provider="assrt" />
           </Field>
         </div>
 
@@ -824,7 +839,7 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
           </div>
           <Field
             label={t("TMDb API key")}
-            hint={t("Free at themoviedb.org → Settings → API. v3 auth. Leave blank to disable.")}
+            hint={t("Copy your v3 API key. This is optional and does not enable subtitle search.")}
           >
             <TextInput
               value={tmdb.apiKey}
@@ -832,6 +847,7 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
               type="password"
               placeholder="tmdb-v3-key"
             />
+            <ProviderKeyLink provider="tmdb" />
           </Field>
         </div>
       </div>
