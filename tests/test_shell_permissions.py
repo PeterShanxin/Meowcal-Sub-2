@@ -54,6 +54,7 @@ def command_grants(
         ("main", "open_update_page", True),
         ("main", "install_app_update", True),
         ("main", "set_tray_locale", True),
+        ("main", "open_subtitle_provider_help", True),
         ("main", "ui_language", False),
         ("selector", "set_capture_region", False),
         ("selector", "cancel_area_selector", False),
