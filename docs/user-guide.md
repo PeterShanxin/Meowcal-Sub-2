@@ -74,6 +74,8 @@ To search for subtitle files, open **Settings → Subtitle sources** and turn on
 | SubDL | **API key** |
 | ASSRT | **Token** |
 
+Use **Get API key** (or **Get token** for ASSRT) beside the field to open the provider’s account page. Paste your own credential, enable that source, and save. You do not need to configure all three.
+
 Each source has an **Enabled**/**Disabled** switch. A source that is enabled but
 has no credential is skipped, and the search screen shows a notice such as
 "OpenSubtitles key missing". Disable sources you do not use. Coverage, service

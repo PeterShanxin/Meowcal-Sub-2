@@ -52,6 +52,9 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `main.rs` | 1181 | 1183 | Register the provider help command. |
+| `app.tsx` | 1758 | 1766 | Route missing-credential notices to the subtitle source settings. |
+| `settings.tsx` | 1314 | 1330 | Put provider account links next to their credential inputs. |
 | `app.tsx` | 1747 | 1750 | distinguish a new work from catalog enrichment of the same prepared source and target files |
 | `aggregator.py` | 1468 | 1481 | retain provider title aliases independently of movie identity, resolve missing IDs only from an unambiguous title/year identity, and preserve discovery of yearless ASSRT members |
 | `sync.py` | 938 | 965 | route capture and overlay callbacks to the ordered OCR fallback only when no file track is present |

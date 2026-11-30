@@ -81,6 +81,13 @@ def _prepare_smoke_config(env: dict[str, str]) -> tempfile.TemporaryDirectory[st
     (config_dir / "config.toml").write_text(
         "\n".join(
             [
+                "[ui]",
+                'language = "en"',
+                "",
+                "[subtitle_sources.opensubtitles]",
+                "enabled = true",
+                'api_key = ""',
+                "",
                 "[subtitle_sources.subdl]",
                 "enabled = true",
                 f'api_key = "{SMOKE_SUBDL_API_KEY}"',
@@ -127,6 +134,39 @@ def _check_the_plate_grows_for_a_second_line(browser) -> None:
             )
     finally:
         page.close()
+
+
+def _check_subtitle_source_guidance(page) -> None:
+    sources = page.get_by_role("button", name="Open subtitle source settings")
+    sources.wait_for()
+    # SubDL is configured, so a missing OpenSubtitles key must not block search.
+    assert page.locator('input[data-palette="true"]').is_enabled()
+    dialog = page.get_by_role("dialog")
+    gear = page.get_by_role("button", name="Open settings", exact=True)
+    gear.click()
+    subdl = dialog.get_by_role("link", name="Get API key from SubDL")
+    subdl.wait_for()
+    dialog.get_by_role("button", name="Appearance", exact=True).click()
+    page.keyboard.press("Escape")
+    dialog.wait_for(state="hidden")
+    gear.click()
+    dialog.get_by_text("Interface size", exact=True).wait_for()
+    page.keyboard.press("Escape")
+    dialog.wait_for(state="hidden")
+    sources.click()
+    destinations = {
+        "Get API key from OpenSubtitles": "https://www.opensubtitles.com/en/consumers",
+        "Get API key from SubDL": "https://subdl.com/panel/api",
+        "Get token from ASSRT": "https://secure.assrt.net/usercp.php",
+        "Get API key from TMDb": "https://www.themoviedb.org/settings/api",
+    }
+    for name, url in destinations.items():
+        assert dialog.get_by_role("link", name=name).get_attribute("href") == url
+    dialog.get_by_role("button", name="Appearance", exact=True).click()
+    page.keyboard.press("Escape")
+    dialog.wait_for(state="hidden")
+    sources.click()
+    subdl.wait_for()
 
 
 def main() -> int:
@@ -181,6 +221,7 @@ def main() -> int:
             # #search-form, #results-flow, #session-view-title) are gone.
             page.wait_for_selector("#root")
             page.wait_for_selector('input[data-palette="true"]', timeout=15000)
+            _check_subtitle_source_guidance(page)
             _check_the_plate_grows_for_a_second_line(browser)
 
             browser.close()

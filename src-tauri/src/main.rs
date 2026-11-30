@@ -6,6 +6,7 @@ mod overlay_window;
 #[cfg(not(feature = "microsoft-store"))]
 mod portable_updates;
 mod process_lifetime;
+mod provider_help;
 #[cfg(feature = "microsoft-store")]
 mod store;
 mod ui_language;
@@ -1035,6 +1036,7 @@ fn main() {
             stop_translation,
             set_capture_region,
             get_api_token,
+            provider_help::open_subtitle_provider_help,
             updater::check_app_update,
             updater::open_update_page,
             updater::install_app_update,
