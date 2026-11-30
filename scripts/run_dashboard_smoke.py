@@ -141,8 +141,19 @@ def _check_subtitle_source_guidance(page) -> None:
     sources.wait_for()
     # SubDL is configured, so a missing OpenSubtitles key must not block search.
     assert page.locator('input[data-palette="true"]').is_enabled()
-    sources.click()
     dialog = page.get_by_role("dialog")
+    gear = page.get_by_role("button", name="Open settings", exact=True)
+    gear.click()
+    subdl = dialog.get_by_role("link", name="Get API key from SubDL")
+    subdl.wait_for()
+    dialog.get_by_role("button", name="Appearance", exact=True).click()
+    page.keyboard.press("Escape")
+    dialog.wait_for(state="hidden")
+    gear.click()
+    dialog.get_by_text("Interface size", exact=True).wait_for()
+    page.keyboard.press("Escape")
+    dialog.wait_for(state="hidden")
+    sources.click()
     destinations = {
         "Get API key from OpenSubtitles": "https://www.opensubtitles.com/en/consumers",
         "Get API key from SubDL": "https://subdl.com/panel/api",
@@ -153,8 +164,9 @@ def _check_subtitle_source_guidance(page) -> None:
         assert dialog.get_by_role("link", name=name).get_attribute("href") == url
     dialog.get_by_role("button", name="Appearance", exact=True).click()
     page.keyboard.press("Escape")
+    dialog.wait_for(state="hidden")
     sources.click()
-    dialog.get_by_role("link", name="Get API key from SubDL").wait_for()
+    subdl.wait_for()
 
 
 def main() -> int:

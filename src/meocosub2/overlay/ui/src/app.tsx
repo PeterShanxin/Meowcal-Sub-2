@@ -1067,14 +1067,14 @@ export function App(): JSX.Element {
   }, [engineStatus?.phase, refreshEngine]);
 
   const [preferredSettingsSection, setPreferredSettingsSection] = useState<"sources">();
-  const openSettings = useCallback((section?: "sources") => {
+  const openSettingsAt = useCallback((section?: "sources") => {
     if (store.get().config) {
       setPreferredSettingsSection(section);
       logClientEvent("ui.settings.opened");
       store.set({ manualView: "settings" });
     }
   }, []);
-
+  const openSettings = useCallback(() => openSettingsAt(), [openSettingsAt]);
   const closeSettings = useCallback(() => {
     logClientEvent("ui.settings.closed");
     store.set({ manualView: null });
@@ -1375,7 +1375,7 @@ export function App(): JSX.Element {
           <SourceHealthStrip
             notices={sourceNotices}
             compact={isCompact}
-            onOpenSettings={() => openSettings("sources")}
+            onOpenSettings={() => openSettingsAt("sources")}
           />
         )}
         {isEmpty && !query && (
