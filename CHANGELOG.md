@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2
+
+- Link to subtitle-provider key and account pages from Settings.
+- Remove the decorative dashed line inside the capture selection.
+
+See the [release notes](docs/releases/v0.4.2.md).
+
 ## 0.4.1
 
 - Check for updates at startup at most once per day, or manually in Settings.
