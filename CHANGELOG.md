@@ -1,11 +1,11 @@
 # Changelog
 
-## 0.4.2
+## 0.4.3
 
 - Link to subtitle-provider key and account pages from Settings.
 - Remove the decorative dashed line inside the capture selection.
 
-See the [release notes](docs/releases/v0.4.2.md).
+See the [release notes](docs/releases/v0.4.3.md).
 
 ## 0.4.1
 
