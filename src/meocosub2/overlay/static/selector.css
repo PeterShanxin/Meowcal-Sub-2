@@ -104,14 +104,6 @@ body,
   border-radius: 20px;
 }
 
-.selection-box::before {
-  content: "";
-  position: absolute;
-  inset: 14px;
-  border: 1px dashed rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
-}
-
 .selector-toolbar {
   position: absolute;
   z-index: 3;
