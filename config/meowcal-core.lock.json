@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
   "repository": "PeterShanxin/Meowcal-Sub",
-  "tag": "core-v0.2.2",
-  "coreVersion": "0.2.2",
+  "tag": "core-v0.2.4",
+  "coreVersion": "0.2.4",
   "apiVersion": 1,
   "architectures": {
     "x64": {
-      "asset": "meowcal-core-v0.2.2-windows-x64.zip",
-      "sha256": "2b8c09ccb34f295e0df5a61a73b660aa58bef8f9b36921bddee214f6f9c20791"
+      "asset": "meowcal-core-v0.2.4-windows-x64.zip",
+      "sha256": "793f36481cfdf8f5a8c18caacb0ce661374c2cea6c876c4f08ddeda90ec7b894"
     },
     "arm64": {
-      "asset": "meowcal-core-v0.2.2-windows-arm64.zip",
-      "sha256": "2d586a5be49adc83fc8e93820a75a2420e6ef1c93bc29b3a649e793b347d5175"
+      "asset": "meowcal-core-v0.2.4-windows-arm64.zip",
+      "sha256": "135b2fbc19e58157af30ce98f99ccd2a262b6868acf9b07b405bfbd2c9fc14a9"
     }
   }
 }
