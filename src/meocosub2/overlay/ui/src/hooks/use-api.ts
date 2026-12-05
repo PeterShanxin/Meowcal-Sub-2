@@ -1,4 +1,6 @@
 import type {
+  AutomaticAction,
+  AutomaticProfile,
   BackendSnapshot,
   EngineStatus,
   LanguagesPayload,
@@ -116,6 +118,9 @@ export const api = {
   getLanguages: () => request<LanguagesPayload>("GET", "/api/languages"),
   getEngineStatus: () => request<EngineStatus>("GET", "/api/engine/status"),
   installEngine: () => request<EngineStatus>("POST", "/api/engine/install"),
+  getAutomaticProfile: () => request<AutomaticProfile | null>("GET", "/api/engine/automatic"),
+  configureAutomatic: (action: AutomaticAction, sessionId?: string | null) =>
+    request<AutomaticProfile | null>("POST", "/api/engine/automatic", { action, sessionId }),
   installOcrLanguage: (languageTag: string) =>
     request<{ status: string }>("POST", "/api/ocr/install", { languageTag }),
   search: (

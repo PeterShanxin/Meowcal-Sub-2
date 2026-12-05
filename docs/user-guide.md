@@ -111,6 +111,15 @@ With a Core build that reports download estimates, the model download shows
 the approximate time remaining once enough data has arrived. The status
 shows waiting, reconnecting, or verification as those stages happen.
 
+When Core supports automatic calibration and a compatible acceleration component
+is available, the studio can offer the download as you start a prepared session,
+after you select the capture region.
+The offer appears once for each component. **Download and start** downloads the
+component, measures translation performance, and starts the prepared session.
+**Skip and start** starts with the current setup. You can download the component
+or recalibrate later under **Settings → Translation → Translation acceleration**
+while sync is stopped.
+
 Without the translation engine, these sessions work:
 
 - a source file with a target file;

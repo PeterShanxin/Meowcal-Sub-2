@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AccelerationOffer } from "./components/automatic-translation";
 import { Backdrop, TopBar } from "./components/primitives";
 import { Palette, paletteWorksNavRows } from "./components/palette";
 import { PrepCard, PreviewCard } from "./components/prep-card";
@@ -7,6 +8,7 @@ import { EmptyState } from "./components/variants/empty";
 import { SettingsView } from "./components/variants/settings";
 import { UpdatePrompt } from "./components/update-prompt";
 import { api } from "./hooks/use-api";
+import { useAutomaticStart } from "./hooks/use-automatic-start";
 import { useAppWebSocket } from "./hooks/use-ws";
 import { useKeybinds } from "./hooks/use-keybinds";
 import { isTauri, tauri } from "./hooks/use-tauri";
@@ -907,17 +909,22 @@ export function App(): JSX.Element {
     }
   }, []);
 
-  const startSync = useCallback(async () => {
+  const refreshEngine = useCallback(async (): Promise<void> => {
+    const engine = await api.getEngineStatus().catch(() => null);
+    if (engine) store.set({ engine });
+  }, []);
+
+  const startSync = useCallback(async (sessionId: string | null) => {
     const correlationId = clientEventId("start");
     logClientEvent(
       "ui.session.start_clicked",
       {
-        sessionId: store.get().snapshot?.prepared_session?.session_id,
+        sessionId,
       },
       correlationId,
     );
     try {
-      await api.startSession();
+      await api.startSession(sessionId);
       const fresh = await api.getState();
       store.set({ snapshot: fresh, config: fresh.config });
       logClientEvent("ui.session.start_completed", {}, correlationId);
@@ -933,19 +940,32 @@ export function App(): JSX.Element {
     }
   }, []);
 
+  const acceleration = useAutomaticStart(startSync, refreshEngine);
+  const { pending: startPending, requestStart } = acceleration;
+  const startPreparedSession = useCallback(
+    () => requestStart(store.get().snapshot?.prepared_session?.session_id ?? null),
+    [requestStart],
+  );
+
   // The region names where the player draws its subtitles. Players rarely sit in
   // the same place twice, so starting always asks for it rather than trusting
   // whatever the last session saved.
   const startWithRegion = useCallback(async () => {
+    if (awaitingRegion.current || startPending.current) return;
     if (!isTauri()) {
       // No desktop shell, so no selector window: the saved region is all there is.
-      await startSync();
+      await startPreparedSession();
       return;
     }
     logClientEvent("ui.session.region_requested");
     awaitingRegion.current = true;
-    await tauri.openAreaSelector();
-  }, [startSync]);
+    try {
+      await tauri.openAreaSelector();
+    } catch (error) {
+      awaitingRegion.current = false;
+      store.set({ error: error instanceof Error ? error.message : String(error) });
+    }
+  }, [startPending, startPreparedSession]);
 
   useEffect(() => {
     let disposed = false;
@@ -965,7 +985,7 @@ export function App(): JSX.Element {
     void attach("capture-region-selected", () => {
       if (!awaitingRegion.current) return;
       awaitingRegion.current = false;
-      void startSync();
+      void startPreparedSession();
     });
     void attach("capture-region-cancelled", () => {
       if (!awaitingRegion.current) return;
@@ -976,7 +996,7 @@ export function App(): JSX.Element {
       disposed = true;
       unlisteners.forEach((unlisten) => unlisten());
     };
-  }, [startSync]);
+  }, [startPreparedSession]);
 
   // Presses queue behind each other rather than racing. Finding the right
   // offset is done by pressing repeatedly, and each press sends an absolute
@@ -1047,11 +1067,6 @@ export function App(): JSX.Element {
     logClientEvent("ui.session.stop_completed", {}, correlationId);
   }, []);
 
-  const refreshEngine = useCallback(async (): Promise<void> => {
-    const engine = await api.getEngineStatus().catch(() => null);
-    if (engine) store.set({ engine });
-  }, []);
-
   const installEngine = useCallback(async (): Promise<void> => {
     const engine = await api.installEngine().catch(() => null);
     if (engine) store.set({ engine });
@@ -1067,13 +1082,16 @@ export function App(): JSX.Element {
   }, [engineStatus?.phase, refreshEngine]);
 
   const [preferredSettingsSection, setPreferredSettingsSection] = useState<"sources">();
-  const openSettingsAt = useCallback((section?: "sources") => {
-    if (store.get().config) {
-      setPreferredSettingsSection(section);
-      logClientEvent("ui.settings.opened");
-      store.set({ manualView: "settings" });
-    }
-  }, []);
+  const openSettingsAt = useCallback(
+    (section?: "sources") => {
+      if (!startPending.current && store.get().config) {
+        setPreferredSettingsSection(section);
+        logClientEvent("ui.settings.opened");
+        store.set({ manualView: "settings" });
+      }
+    },
+    [startPending],
+  );
   const openSettings = useCallback(() => openSettingsAt(), [openSettingsAt]);
   const closeSettings = useCallback(() => {
     logClientEvent("ui.settings.closed");
@@ -1552,7 +1570,28 @@ export function App(): JSX.Element {
           open={showSettings}
           engine={engineStatus}
           onInstallEngine={() => void installEngine()}
+          refreshEngine={refreshEngine}
+          syncing={snapshot?.status === "running"}
         />
+      )}
+
+      {acceleration.offer && (
+        <AccelerationOffer
+          profile={acceleration.offer.profile}
+          engine={engineStatus}
+          downloading={acceleration.downloading}
+          onChoose={(download) => void acceleration.choose(download)}
+        />
+      )}
+      {acceleration.downloadFailed && !settingsVisible && (
+        <div className="acceleration-notice" role="status">
+          {t(
+            "Acceleration setup could not finish. Your current translation setup is still available.",
+          )}
+          <button type="button" onClick={() => acceleration.setDownloadFailed(false)}>
+            {t("Dismiss")}
+          </button>
+        </div>
       )}
 
       <UpdatePrompt visible={phase !== "live" && !settingsVisible} />

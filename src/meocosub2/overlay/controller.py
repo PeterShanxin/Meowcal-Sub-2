@@ -223,6 +223,7 @@ class GuiController:
         self._lock = asyncio.Lock()
         self._sync_task: asyncio.Task[None] | None = None
         self._start_generation = 0
+        self._translation_setup = False
         # Answers the target file's gaps while the app is idle, so the session
         # starts with fewer of them left to answer against the viewer's reads.
         self._prefill_task: asyncio.Task[None] | None = None
@@ -256,6 +257,26 @@ class GuiController:
     async def install_engine_payload(self) -> dict[str, object]:
         status = await asyncio.to_thread(engine.install_engine)
         return status.payload()
+
+    async def automatic_profile(
+        self, action: engine.AutomaticAction | None = None, session_id: str | None = None
+    ) -> engine.AutomaticProfile | None:
+        if action == "claim" or session_id is not None:
+            self._ready_to_start(session_id)
+        if action not in {"download", "calibrate"}:
+            return await engine.automatic_profile(action)
+        if (
+            self._translation_setup
+            or self._prepare_owner is not None
+            or (self._sync_task is not None and not self._sync_task.done())
+        ):
+            raise RuntimeError("Finish preparing or stop sync before changing acceleration.")
+        self._translation_setup = True
+        try:
+            await self._stop_prefill()
+            return await engine.automatic_profile(action)
+        finally:
+            self._translation_setup = False
 
     async def install_ocr_language(self, language_tag: str) -> dict[str, object]:
         normalized = normalize_ocr_language(language_tag)
@@ -1007,6 +1028,8 @@ class GuiController:
         if self._sync_task and not self._sync_task.done():
             await self._set_error("Stop the active session before preparing another one.")
             raise RuntimeError("A session is already running.")
+        if self._translation_setup:
+            raise RuntimeError("Wait for translation acceleration setup to finish.")
         owner = asyncio.current_task()
         self._prepare_owner = owner
         self._start_generation += 1
@@ -1463,9 +1486,9 @@ class GuiController:
         )
         return asdict(session)
 
-    async def start_session(self, session_id: str | None = None) -> dict[str, object]:
-        logger.info("Start session: session_id=%s", session_id)
-        log_event("session.start.requested", layer="backend", session_id=session_id)
+    def _ready_to_start(self, session_id: str | None) -> tuple[PreparedSession, PreparedRuntime]:
+        if self._translation_setup:
+            raise RuntimeError("Wait for translation acceleration setup to finish.")
         if (
             self._prepare_owner is not None
             or self._prepared_runtime is None
@@ -1476,13 +1499,16 @@ class GuiController:
             raise ValueError("Prepared session does not match the requested session ID.")
         if self._sync_task and not self._sync_task.done():
             raise RuntimeError("A session is already running.")
-        prepared = self._state.prepared_session
-        runtime = self._prepared_runtime
-        config = self.config
-        start_generation = self._start_generation
-
         if len(self.config.capture_region) != 4 or self.config.capture_region[2] <= 0:
             raise ValueError("Select the capture region before starting sync.")
+        return self._state.prepared_session, self._prepared_runtime
+
+    async def start_session(self, session_id: str | None = None) -> dict[str, object]:
+        logger.info("Start session: session_id=%s", session_id)
+        log_event("session.start.requested", layer="backend", session_id=session_id)
+        prepared, runtime = self._ready_to_start(session_id)
+        config = self.config
+        start_generation = self._start_generation
 
         resolution = await prepare_ocr(
             config.ocr_language,
@@ -1496,6 +1522,8 @@ class GuiController:
         # session's first read waits on.
         await self._stop_prefill()
         async with self._lock:
+            if self._translation_setup:
+                raise RuntimeError("Wait for translation acceleration setup to finish.")
             current = self._state.prepared_session
             if (
                 current is not prepared
@@ -1688,10 +1716,13 @@ class GuiController:
         if not gaps:
             return
         async with self._lock:
-            if expected_runtime is not None and (
-                self._prepared_runtime is not expected_runtime
-                or self._state.status != "idle"
-                or self._prepare_owner is not None
+            if self._translation_setup or (
+                expected_runtime is not None
+                and (
+                    self._prepared_runtime is not expected_runtime
+                    or self._state.status != "idle"
+                    or self._prepare_owner is not None
+                )
             ):
                 return
             self._state.gap_fill = GapFillProgress(filled=0, total=gaps, active=True)

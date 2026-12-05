@@ -307,6 +307,17 @@ export interface LanguagesPayload {
   ocr?: OcrLanguageOption[];
 }
 
+export interface AutomaticProfile {
+  componentId: string | null;
+  downloadBytes: number;
+  canDownload: boolean;
+  offer: boolean;
+  canCalibrate: boolean;
+  selected: "cpu" | "gpu" | "npu" | null;
+}
+
+export type AutomaticAction = "claim" | "skip" | "download" | "calibrate";
+
 export interface EngineStatus {
   phase: "unsupported" | "needsSetup" | "installing" | "idle" | "ready" | "failed";
   message: string;

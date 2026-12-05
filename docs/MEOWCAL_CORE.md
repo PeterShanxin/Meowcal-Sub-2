@@ -164,6 +164,21 @@ progress message. During a stall, reconnection, or verification it displays
 the stage reported by Core. An older pinned Core continues to show percentage
 only. The separate BGE installer does not use this progress contract.
 
+## Automatic translation profile
+
+Core advertises the optional `automaticProfile` capability. The studio reads it
+with `automaticProfile` and uses `configureAutomatic` with `claim`, `skip`,
+`download`, or `calibrate`. Core owns the profile, the saved calibration, and
+the one-time offer for each component. A short-lived control process handles
+status, claims, and skips so they can finish while the translation process is
+answering a subtitle.
+
+The download and recalibration actions run on the owned translation process after
+prefill stops. The studio starts the prepared session after the opted-in operation
+settles, even if optional setup failed. Settings shares the model installer’s
+progress display for acceleration downloads and performance checks. Core builds
+without the capability bypass the offer and omit the settings controls.
+
 ## Existing installations
 
 Legacy roots are import candidates, not live dependencies. Core verifies a
