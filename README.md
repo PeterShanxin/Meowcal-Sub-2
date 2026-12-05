@@ -93,6 +93,8 @@ one-time download of about **1.1 GB**, plus the runtime. Sub 1 does not need to
 be installed. A prepared target subtitle can be used without installing the
 translation model, but untranslated gaps then remain unavailable.
 
+With a Core version that supports download estimates, Settings shows the model's approximate remaining download time.
+
 ## Data and network use
 
 OCR and translation inference run on the machine. Subtitle search and download
