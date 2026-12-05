@@ -1,4 +1,6 @@
 import type {
+  AutomaticAction,
+  AutomaticProfile,
   BackendSnapshot,
   EngineStatus,
   LanguagesPayload,
@@ -71,6 +73,11 @@ export interface PrepareBody {
   targetResultId?: string | null;
 }
 
+export interface StartIntent {
+  sessionId: string | null;
+  startGeneration?: number;
+}
+
 export interface ClientLogBody {
   event: string;
   level?: "debug" | "info" | "warning" | "error";
@@ -116,6 +123,9 @@ export const api = {
   getLanguages: () => request<LanguagesPayload>("GET", "/api/languages"),
   getEngineStatus: () => request<EngineStatus>("GET", "/api/engine/status"),
   installEngine: () => request<EngineStatus>("POST", "/api/engine/install"),
+  getAutomaticProfile: () => request<AutomaticProfile | null>("GET", "/api/engine/automatic"),
+  configureAutomatic: (action: AutomaticAction, intent?: StartIntent) =>
+    request<AutomaticProfile | null>("POST", "/api/engine/automatic", { action, ...intent }),
   installOcrLanguage: (languageTag: string) =>
     request<{ status: string }>("POST", "/api/ocr/install", { languageTag }),
   search: (
@@ -145,7 +155,7 @@ export const api = {
     request<SourceInspection>("POST", "/api/source/inspect", body),
   prepareSession: (body: PrepareBody) =>
     request<{ session: BackendSnapshot["prepared_session"] }>("POST", "/api/session/prepare", body),
-  startSession: (sessionId?: string | null) =>
-    request<{ status: string }>("POST", "/api/session/start", { sessionId }),
+  startSession: (intent: StartIntent) =>
+    request<{ status: string }>("POST", "/api/session/start", intent),
   stopSession: () => request<{ status: string }>("POST", "/api/session/stop"),
 };

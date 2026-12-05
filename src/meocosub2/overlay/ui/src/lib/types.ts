@@ -188,6 +188,7 @@ export interface BackendWork {
 
 export interface BackendSnapshot {
   status: BackendStatus;
+  start_generation?: number;
   title: string;
   source_language: string;
   target_language: string;
@@ -307,7 +308,19 @@ export interface LanguagesPayload {
   ocr?: OcrLanguageOption[];
 }
 
+export interface AutomaticProfile {
+  componentId: string | null;
+  downloadBytes: number;
+  canDownload: boolean;
+  offer: boolean;
+  canCalibrate: boolean;
+  selected: "cpu" | "gpu" | "npu" | null;
+}
+
+export type AutomaticAction = "claim" | "skip" | "download" | "calibrate";
+
 export interface EngineStatus {
+  cpuLocked?: boolean;
   phase: "unsupported" | "needsSetup" | "installing" | "idle" | "ready" | "failed";
   message: string;
   model: string;

@@ -7,7 +7,9 @@ import logging
 import re
 import threading
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
+
+from typing_extensions import TypedDict
 
 from meocosub2.core_client import CoreClient, CoreClientError, CoreError, resolve_core_executable
 from meocosub2.engine import install as embedding_install
@@ -19,6 +21,9 @@ logger = logging.getLogger(__name__)
 
 STARTUP_TIMEOUT_S = 120.0
 INSTALL_TIMEOUT_S = 1810.0
+PROFILE_TIMEOUT_S = 3.0
+PROFILE_DOWNLOAD_TIMEOUT_S = 3800.0
+PROFILE_CALIBRATION_TIMEOUT_S = 330.0
 REPAIR_REQUIRED_MESSAGE = (
     "Local translation files are incomplete or damaged. Run setup from Settings to repair them."
 )
@@ -36,13 +41,14 @@ class EngineStatus:
     endpoint: str | None = None
     install_percent: int = 0
     accelerator: str = ""
+    cpu_locked: bool = False
 
     @property
     def ready(self) -> bool:
         return self.phase == "ready"
 
     def payload(self) -> dict[str, object]:
-        return {
+        payload: dict[str, object] = {
             "phase": self.phase,
             "message": self.message,
             "model": self.model,
@@ -51,6 +57,21 @@ class EngineStatus:
             "installPercent": self.install_percent,
             "accelerator": self.accelerator,
         }
+        if self.cpu_locked:
+            payload["cpuLocked"] = True
+        return payload
+
+
+AutomaticAction = Literal["claim", "skip", "download", "calibrate"]
+
+
+class AutomaticProfile(TypedDict):
+    componentId: str | None
+    downloadBytes: int
+    canDownload: bool
+    offer: bool
+    canCalibrate: bool
+    selected: str | None
 
 
 @dataclass
@@ -60,6 +81,12 @@ class _InstallJob:
     error: str = ""
     done: bool = False
     thread: threading.Thread | None = field(default=None, repr=False)
+
+    def report(self, message: str) -> None:
+        self.message = message
+        match = re.search(r"\b(\d{1,3})%", message)
+        if match:
+            self.percent = min(99, int(match.group(1)))
 
 
 _client: CoreClient | None = None
@@ -92,6 +119,7 @@ def _model() -> str:
 
 def _status_from_result(result: dict[str, Any]) -> EngineStatus:
     model = str(result.get("model") or "")
+    cpu_locked = result.get("cpuLocked") is True
     if result.get("ready") is True:
         acceleration = str(result.get("acceleration") or "").upper()
         suffix = f" ({acceleration})" if acceleration else ""
@@ -101,6 +129,7 @@ def _status_from_result(result: dict[str, Any]) -> EngineStatus:
             model,
             install_percent=100,
             accelerator=acceleration,
+            cpu_locked=cpu_locked,
         )
     if result.get("installed") is True:
         return EngineStatus(
@@ -108,6 +137,7 @@ def _status_from_result(result: dict[str, Any]) -> EngineStatus:
             "Local translation is installed and starts with a session.",
             model,
             install_percent=100,
+            cpu_locked=cpu_locked,
         )
     return EngineStatus(
         "needsSetup",
@@ -149,16 +179,10 @@ def install_engine() -> EngineStatus:
         _install_job = job
     _invalidate_ready()
 
-    def progress(message: str) -> None:
-        job.message = message
-        match = re.search(r"\b(\d{1,3})%", message)
-        if match:
-            job.percent = max(0, min(99, int(match.group(1))))
-
     def run() -> None:
         global _repair_error
         try:
-            _core().request_sync("install", {}, timeout_s=INSTALL_TIMEOUT_S, progress=progress)
+            _core().request_sync("install", {}, timeout_s=INSTALL_TIMEOUT_S, progress=job.report)
             job.percent = 100
             with _install_lock:
                 _repair_error = ""
@@ -171,6 +195,67 @@ def install_engine() -> EngineStatus:
     job.thread = threading.Thread(target=run, name="core-install", daemon=True)
     job.thread.start()
     return EngineStatus("installing", job.message, install_percent=job.percent)
+
+
+def _automatic_result(result: dict[str, Any]) -> AutomaticProfile:
+    component = result.get("componentId")
+    selected = result.get("selected")
+    download_bytes = result.get("downloadBytes")
+    return {
+        "componentId": component if isinstance(component, str) else None,
+        "downloadBytes": max(0, download_bytes) if type(download_bytes) is int else 0,
+        "canDownload": result.get("canDownload") is True,
+        "offer": result.get("offer") is True,
+        "canCalibrate": result.get("canCalibrate") is True,
+        "selected": selected
+        if isinstance(selected, str) and selected in {"cpu", "gpu", "npu"}
+        else None,
+    }
+
+
+async def automatic_profile(action: AutomaticAction | None = None) -> AutomaticProfile | None:
+    """Query the optional profile or configure it with the owned translation Core."""
+    global _install_job
+    client = _core()
+    hello = client.hello_result
+    if hello is not None and "automaticProfile" not in hello["capabilities"]:
+        return None
+    method = "automaticProfile" if action is None else "configureAutomatic"
+    params = {} if action is None else {"action": action}
+    try:
+        if action in {"download", "calibrate"}:
+            with _install_lock:
+                if _install_job is not None and not _install_job.done:
+                    raise EngineStartError("Wait for the translation engine setup to finish.")
+                previous_job = _install_job
+                job = _InstallJob(message="Checking Automatic translation performance...")
+                _install_job = job
+            _invalidate_ready()
+            timeout_s = (
+                PROFILE_DOWNLOAD_TIMEOUT_S
+                if action == "download"
+                else PROFILE_CALIBRATION_TIMEOUT_S
+            )
+            try:
+                result = await client.request(
+                    method, params, timeout_s=timeout_s, progress=job.report
+                )
+            finally:
+                with _install_lock:
+                    _install_job = previous_job
+        else:
+            # Use the same disk profile without queueing behind an in-flight
+            # translation from subtitle prefill or changing the warmed worker.
+            control = CoreClient(resolve_core_executable())
+            try:
+                result = await control.request(method, params, timeout_s=PROFILE_TIMEOUT_S)
+            finally:
+                await asyncio.to_thread(control.abort)
+    except CoreError as error:
+        if error.code == "UNKNOWN_METHOD":
+            return None
+        raise
+    return _automatic_result(result)
 
 
 async def ensure_ready(timeout_s: float = STARTUP_TIMEOUT_S) -> None:
@@ -259,6 +344,7 @@ __all__ = [
     "EngineInstallError",
     "EngineStartError",
     "EngineStatus",
+    "automatic_profile",
     "complete",
     "ensure_embedding_ready",
     "ensure_ready",

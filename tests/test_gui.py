@@ -100,7 +100,9 @@ def test_prepare_start_and_stop_routes_delegate_to_controller(tmp_path: Path, mo
             "/api/session/prepare",
             json={"mode": "subtitle_pair", "featureId": 99, "sourceFileId": 1, "targetFileId": 2},
         )
-        start_response = client.post("/api/session/start", json={"sessionId": "abc123"})
+        start_response = client.post(
+            "/api/session/start", json={"sessionId": "abc123", "startGeneration": 5}
+        )
         stop_response = client.post("/api/session/stop")
 
     assert prepare_response.status_code == 200
@@ -114,7 +116,7 @@ def test_prepare_start_and_stop_routes_delegate_to_controller(tmp_path: Path, mo
         source_file_id=1,
         target_file_id=2,
     )
-    start.assert_awaited_once_with("abc123")
+    start.assert_awaited_once_with("abc123", 5)
     stop.assert_awaited_once_with()
 
 
