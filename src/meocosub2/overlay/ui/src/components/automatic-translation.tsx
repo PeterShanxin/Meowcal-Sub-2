@@ -102,7 +102,8 @@ export function AccelerationSettings({
     };
   }, []);
 
-  if (!profile) return null;
+  const cpuLocked = engine?.cpuLocked === true;
+  if (!profile && !cpuLocked) return null;
   const change = async (action: "download" | "calibrate"): Promise<void> => {
     setWorking(true);
     setError("");
@@ -118,26 +119,28 @@ export function AccelerationSettings({
       setWorking(false);
     }
   };
-  const blocked = working || syncing || engine?.phase === "installing";
+  const blocked = working || syncing || cpuLocked || engine?.phase === "installing";
   return (
     <section className="acceleration-settings" aria-label={t("Translation acceleration")}>
       <h3>{t("Translation acceleration")}</h3>
       <p>
-        {profile.selected
-          ? t("Calibrated device: {device}", { device: profile.selected.toUpperCase() })
-          : t("No saved performance calibration.")}
+        {cpuLocked
+          ? t("Using CPU. Restart Meowcal Sub 2 to recalibrate.")
+          : profile?.selected
+            ? t("Calibrated device: {device}", { device: profile.selected.toUpperCase() })
+            : t("No saved performance calibration.")}
       </p>
-      {syncing && (profile.canDownload || profile.canCalibrate) && (
+      {syncing && !cpuLocked && (profile?.canDownload || profile?.canCalibrate) && (
         <p>{t("Stop sync to change translation acceleration.")}</p>
       )}
       {error && <p role="alert">{localizeError(error)}</p>}
       <div className="acceleration-actions">
-        {profile.canDownload && (
+        {profile?.canDownload && (
           <button type="button" disabled={blocked} onClick={() => void change("download")}>
             {t("Download acceleration ({size})", { size: downloadSize(profile.downloadBytes) })}
           </button>
         )}
-        {profile.canCalibrate && (
+        {profile?.canCalibrate && (
           <button type="button" disabled={blocked} onClick={() => void change("calibrate")}>
             {t("Recalibrate")}
           </button>

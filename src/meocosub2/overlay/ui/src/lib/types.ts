@@ -320,6 +320,7 @@ export interface AutomaticProfile {
 export type AutomaticAction = "claim" | "skip" | "download" | "calibrate";
 
 export interface EngineStatus {
+  cpuLocked?: boolean;
   phase: "unsupported" | "needsSetup" | "installing" | "idle" | "ready" | "failed";
   message: string;
   model: string;

@@ -40,13 +40,14 @@ class EngineStatus:
     endpoint: str | None = None
     install_percent: int = 0
     accelerator: str = ""
+    cpu_locked: bool = False
 
     @property
     def ready(self) -> bool:
         return self.phase == "ready"
 
     def payload(self) -> dict[str, object]:
-        return {
+        payload: dict[str, object] = {
             "phase": self.phase,
             "message": self.message,
             "model": self.model,
@@ -55,6 +56,9 @@ class EngineStatus:
             "installPercent": self.install_percent,
             "accelerator": self.accelerator,
         }
+        if self.cpu_locked:
+            payload["cpuLocked"] = True
+        return payload
 
 
 AutomaticAction = Literal["claim", "skip", "download", "calibrate"]
@@ -114,6 +118,7 @@ def _model() -> str:
 
 def _status_from_result(result: dict[str, Any]) -> EngineStatus:
     model = str(result.get("model") or "")
+    cpu_locked = result.get("cpuLocked") is True
     if result.get("ready") is True:
         acceleration = str(result.get("acceleration") or "").upper()
         suffix = f" ({acceleration})" if acceleration else ""
@@ -123,6 +128,7 @@ def _status_from_result(result: dict[str, Any]) -> EngineStatus:
             model,
             install_percent=100,
             accelerator=acceleration,
+            cpu_locked=cpu_locked,
         )
     if result.get("installed") is True:
         return EngineStatus(
@@ -130,6 +136,7 @@ def _status_from_result(result: dict[str, Any]) -> EngineStatus:
             "Local translation is installed and starts with a session.",
             model,
             install_percent=100,
+            cpu_locked=cpu_locked,
         )
     return EngineStatus(
         "needsSetup",

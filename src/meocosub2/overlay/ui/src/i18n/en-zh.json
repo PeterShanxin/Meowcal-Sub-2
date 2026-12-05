@@ -17,6 +17,7 @@
   "Speed up local translation?": "要加快本地翻译吗？",
   "Stop sync to change translation acceleration.": "停止同步后可以更改翻译加速设置。",
   "Translation acceleration": "翻译加速",
+  "Using CPU. Restart Meowcal Sub 2 to recalibrate.": "当前使用 CPU 翻译。重启妙影2后可重新校准。",
   "Meowcal Sub 2": "Meowcal Sub 2 · 妙影2",
   "Something went wrong. Details: {details}": "出现问题。详细信息：{details}",
   "First launch": "首次使用",

@@ -179,6 +179,8 @@ settles, even if optional setup failed. An intervening Stop cancels the pending
 start while leaving the prepared subtitles available. Settings shares the model installer’s
 progress display for acceleration downloads and performance checks. Core builds
 without the capability bypass the offer and omit the settings controls.
+When the translation process reports a CPU safety lock, Settings explains that
+the app needs to be restarted before another calibration can run.
 
 ## Existing installations
 

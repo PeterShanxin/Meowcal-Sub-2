@@ -118,7 +118,8 @@ The offer appears once for each component. **Download and start** downloads the
 component, measures translation performance, and starts the prepared session.
 **Skip and start** starts with the current setup. You can download the component
 or recalibrate later under **Settings → Translation → Translation acceleration**
-while sync is stopped.
+while sync is stopped. If Settings reports a CPU safety lock, restart Sub 2
+before recalibrating.
 
 Without the translation engine, these sessions work:
 

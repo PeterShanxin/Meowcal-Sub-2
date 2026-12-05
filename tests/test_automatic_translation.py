@@ -20,6 +20,18 @@ PROFILE: engine.AutomaticProfile = {
 }
 
 
+@pytest.mark.parametrize("ready", [False, True])
+def test_settings_status_keeps_the_owned_cores_cpu_lock(monkeypatch, ready) -> None:
+    from unittest.mock import Mock
+
+    core = Mock()
+    core.request_sync.return_value = {"installed": True, "ready": ready, "cpuLocked": True}
+    monkeypatch.setattr(engine, "_core", lambda: core)
+    monkeypatch.setattr(engine, "_install_job", None)
+    monkeypatch.setattr(engine, "_repair_error", "")
+    assert engine.status().payload()["cpuLocked"] is True
+
+
 async def test_older_core_bypasses_optional_profile(monkeypatch) -> None:
     class ReleasedCore:
         hello_result = {"capabilities": ["status", "ready"]}
