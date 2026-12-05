@@ -175,7 +175,10 @@ answering a subtitle.
 
 The download and recalibration actions run on the owned translation process after
 prefill stops. The studio starts the prepared session after the opted-in operation
-settles, even if optional setup failed. The download request allows up to 3,800
+settles. If optional download fails while Start is pending, Sub 2 restores
+the verified base engine before OCR starts. The live dock shows its warning
+indicator, and the studio shows the full warning after Stop. The download
+request allows up to 3,800
 seconds for transfer and calibration. Recalibration without a download
 keeps its 330-second client deadline. An intervening Stop cancels the pending
 start while leaving the prepared subtitles available. Settings shares the model installer’s
@@ -204,6 +207,9 @@ owned by Sub 2. Importing an engine does not rewrite those files or change their
 schemas.
 
 ## Verification
+
+The [native Automatic acceptance record](AUTOMATIC_PROFILE_EVIDENCE.md)
+includes the upgrade journeys and subtitle file matching on Windows ARM64.
 
 The normal verifier includes consumer contract tests. Release acceptance also
 requires running both consumers against the actual pinned Core binary, native
