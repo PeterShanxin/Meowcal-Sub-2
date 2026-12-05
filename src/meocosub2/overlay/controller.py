@@ -19,6 +19,7 @@ from meocosub2 import engine
 from meocosub2.bilingual import split_bilingual
 from meocosub2.capture import available_ocr_languages, prepare_ocr
 from meocosub2.config import AppConfig, config_to_payload, overlay_style_payload, save_config
+from meocosub2.core_client import CoreClientError
 from meocosub2.errors import TranslationError
 from meocosub2.event_log import log_event
 from meocosub2.gapfill import unanswered
@@ -265,7 +266,8 @@ class GuiController:
         session_id: str | None = None,
         start_generation: int | None = None,
     ) -> engine.AutomaticProfile | None:
-        if action == "claim" or session_id is not None or start_generation is not None:
+        has_start_intent = session_id is not None or start_generation is not None
+        if action == "claim" or has_start_intent:
             self._ready_to_start(session_id, start_generation)
         if action not in {"download", "calibrate"}:
             return await engine.automatic_profile(action)
@@ -277,9 +279,16 @@ class GuiController:
         ):
             raise RuntimeError("Finish preparing or stop sync before changing acceleration.")
         self._translation_setup = True
+        generation = self._start_generation
         try:
             await self._stop_prefill()
             return await engine.automatic_profile(action)
+        except (CoreClientError, TimeoutError):
+            if action == "download" and has_start_intent and self._start_generation == generation:
+                # Core stops the warmed worker for setup. Restore it before
+                # the first subtitle starts its shorter per-line deadline.
+                await self._start_translation_engine(required=False)
+            raise
         finally:
             self._translation_setup = False
 

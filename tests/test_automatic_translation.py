@@ -177,3 +177,46 @@ async def test_settings_setup_never_interrupts_running_sync(tmp_path, monkeypatc
         assert not controller._sync_task.done()
     finally:
         await controller.shutdown()
+
+
+@pytest.mark.parametrize("request_origin", ["start", "settings", "cancelled_start"])
+async def test_failed_download_warms_translation_for_pending_start_only(
+    tmp_path, monkeypatch, request_origin
+) -> None:
+    server = OverlayServer(
+        AppConfig(capture_region=[0, 0, 640, 100]),
+        tmp_path / "config.toml",
+        access_token=TEST_TOKEN,
+    )
+    controller = server.controller
+    controller._state.prepared_session = PreparedSession(
+        session_id="current",
+        title="Example",
+        source_language="en",
+        target_language="zh",
+        resolved_source_language="en",
+        source_language_mode="exact",
+        session_mode="ocr_fallback",
+        used_translation=True,
+    )
+    controller._prepared_runtime = PreparedRuntime(session_mode="ocr_fallback")
+    calls = []
+
+    async def download(action):
+        assert action == "download"
+        calls.append(action)
+        if request_origin == "cancelled_start":
+            await controller.stop_session()
+        raise CoreError("OFFLINE", "Offline")
+
+    async def ensure_ready():
+        calls.append("ready")
+
+    monkeypatch.setattr(engine, "automatic_profile", download)
+    monkeypatch.setattr(engine, "ensure_ready", ensure_ready)
+    session_id = None if request_origin == "settings" else "current"
+    with pytest.raises(CoreError, match="Offline"):
+        await controller.automatic_profile("download", session_id)
+    expected = ["download", "ready"] if request_origin == "start" else ["download"]
+    assert calls == expected
+    assert not controller._translation_setup
