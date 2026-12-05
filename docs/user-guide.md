@@ -107,6 +107,10 @@ about 1.1 GB of model data plus the runtime. If the download fails, choose
 separately from the app. In the GitHub edition, matching verified artifacts from an earlier Meowcal
 installation can be imported. Sub 1 is not required.
 
+With a Core build that reports download estimates, the model download shows
+the approximate time remaining once enough data has arrived. The status
+shows waiting, reconnecting, or verification as those stages happen.
+
 Without the translation engine, these sessions work:
 
 - a source file with a target file;

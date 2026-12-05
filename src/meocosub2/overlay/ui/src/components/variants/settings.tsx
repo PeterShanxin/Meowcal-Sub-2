@@ -12,12 +12,12 @@ import {
 import {
   getUiLanguage,
   localizeError,
-  localizeMessage,
   normalizePreference,
   setUiLanguage,
   t,
   type UiLanguage,
 } from "../../i18n";
+import { engineInstallProgress } from "../../lib/engine-install-progress";
 import { Kbd } from "../primitives";
 import { useSettingsDraft } from "./settings-draft";
 import { ProviderKeyLink } from "./provider-key-link";
@@ -1103,25 +1103,25 @@ function TranslateSection({
           gap: 14,
           padding: "14px 16px",
           borderRadius: 12,
-          background: "var(--surface-2)",
-          border: "1px solid var(--border-soft)",
+          background: "var(--glass-soft)",
+          border: "var(--glass-border-soft)",
           marginBottom: 18,
         }}
       >
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 13, fontWeight: 600 }}>
-            {engine ? localizeMessage(engine.message) : t("Checking...")}
+          <div role={installing ? "status" : undefined} style={{ fontSize: 13, fontWeight: 600 }}>
+            {engine ? engineInstallProgress(engine.message) : t("Checking...")}
           </div>
           {installing && (
             <div
-              style={{ marginTop: 8, height: 4, borderRadius: 2, background: "var(--border-soft)" }}
+              style={{ marginTop: 8, height: 4, borderRadius: 2, background: "var(--accent-ring)" }}
             >
               <div
                 style={{
                   width: `${engine?.installPercent ?? 0}%`,
                   height: "100%",
                   borderRadius: 2,
-                  background: "var(--accent)",
+                  background: "var(--accent-hex)",
                   transition: "width 400ms ease",
                 }}
               />
