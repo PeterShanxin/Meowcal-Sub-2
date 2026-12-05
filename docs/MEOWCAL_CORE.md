@@ -175,7 +175,7 @@ answering a subtitle.
 
 The download and recalibration actions run on the owned translation process after
 prefill stops. The studio starts the prepared session after the opted-in operation
-settles, even if optional setup failed. The download request allows up to 2,000
+settles, even if optional setup failed. The download request allows up to 3,800
 seconds for transfer and calibration. Recalibration without a download
 keeps its 330-second client deadline. An intervening Stop cancels the pending
 start while leaving the prepared subtitles available. Settings shares the model installer’s

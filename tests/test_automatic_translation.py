@@ -74,7 +74,7 @@ async def test_controls_do_not_queue_behind_translation(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize(
-    ("action", "expected_budget"), [("download", 2000.0), ("calibrate", 330.0)]
+    ("action", "expected_budget"), [("download", 3800.0), ("calibrate", 330.0)]
 )
 async def test_optional_profile_uses_the_budget_for_its_action(
     monkeypatch, action, expected_budget

@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 STARTUP_TIMEOUT_S = 120.0
 INSTALL_TIMEOUT_S = 1810.0
 PROFILE_TIMEOUT_S = 3.0
-PROFILE_DOWNLOAD_TIMEOUT_S = 2000.0
+PROFILE_DOWNLOAD_TIMEOUT_S = 3800.0
 PROFILE_CALIBRATION_TIMEOUT_S = 330.0
 REPAIR_REQUIRED_MESSAGE = (
     "Local translation files are incomplete or damaged. Run setup from Settings to repair them."
