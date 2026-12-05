@@ -22,7 +22,8 @@ logger = logging.getLogger(__name__)
 STARTUP_TIMEOUT_S = 120.0
 INSTALL_TIMEOUT_S = 1810.0
 PROFILE_TIMEOUT_S = 3.0
-PROFILE_SETUP_TIMEOUT_S = 330.0
+PROFILE_DOWNLOAD_TIMEOUT_S = 2000.0
+PROFILE_CALIBRATION_TIMEOUT_S = 330.0
 REPAIR_REQUIRED_MESSAGE = (
     "Local translation files are incomplete or damaged. Run setup from Settings to repair them."
 )
@@ -230,9 +231,14 @@ async def automatic_profile(action: AutomaticAction | None = None) -> AutomaticP
                 job = _InstallJob(message="Checking Automatic translation performance...")
                 _install_job = job
             _invalidate_ready()
+            timeout_s = (
+                PROFILE_DOWNLOAD_TIMEOUT_S
+                if action == "download"
+                else PROFILE_CALIBRATION_TIMEOUT_S
+            )
             try:
                 result = await client.request(
-                    method, params, timeout_s=PROFILE_SETUP_TIMEOUT_S, progress=job.report
+                    method, params, timeout_s=timeout_s, progress=job.report
                 )
             finally:
                 with _install_lock:

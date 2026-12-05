@@ -73,6 +73,26 @@ async def test_controls_do_not_queue_behind_translation(monkeypatch) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("action", "expected_budget"), [("download", 2000.0), ("calibrate", 330.0)]
+)
+async def test_optional_profile_uses_the_budget_for_its_action(
+    monkeypatch, action, expected_budget
+) -> None:
+    class Core:
+        hello_result = {"capabilities": ["automaticProfile"]}
+
+        async def request(self, method, params, *, timeout_s, progress):
+            assert (method, params) == ("configureAutomatic", {"action": action})
+            assert timeout_s == expected_budget
+            return PROFILE
+
+    monkeypatch.setattr(engine, "_core", Core)
+    monkeypatch.setattr(engine, "_install_job", None)
+    monkeypatch.setattr(engine, "_ready_generation", None)
+    assert await engine.automatic_profile(action) == PROFILE
+
+
 async def test_download_progress_does_not_replace_required_setup_errors(monkeypatch) -> None:
     class Core:
         hello_result = {"capabilities": ["automaticProfile"]}
