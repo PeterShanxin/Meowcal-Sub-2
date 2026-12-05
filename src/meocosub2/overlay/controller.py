@@ -20,7 +20,6 @@ from meocosub2.bilingual import split_bilingual
 from meocosub2.capture import available_ocr_languages, prepare_ocr
 from meocosub2.config import AppConfig, config_to_payload, overlay_style_payload, save_config
 from meocosub2.core_client import CoreClientError
-from meocosub2.errors import TranslationError
 from meocosub2.event_log import log_event
 from meocosub2.gapfill import unanswered
 from meocosub2.languages import (
@@ -31,7 +30,11 @@ from meocosub2.languages import (
     source_language_mode,
     source_result_matches_requested_language,
 )
-from meocosub2.live_translation import LiveTranslator, open_live_translator
+from meocosub2.live_translation import (
+    LiveTranslator,
+    open_live_translator,
+    prepare_session_translation,
+)
 from meocosub2.models import (
     AppProgress,
     AppStateSnapshot,
@@ -96,11 +99,6 @@ DOWNLOADS_KEPT_FOR_WATCHING = 2
 # Stands where a target file id would, for the translation a bilingual source
 # already carries. It names no downloadable file, so it never reaches a provider.
 SOURCE_OWN_TRANSLATION = "__source__"
-# Human tracks can carry a session without the optional translation engine.
-NO_ENGINE_WARNING = (
-    "Local translation is not installed. Human subtitles remain available after a match, "
-    "but untranslated gaps cannot be filled. Run setup from Settings to add it."
-)
 
 
 def _pair_target_mode(own_translation: bool, target_lines: list[SubtitleLine]) -> str:
@@ -287,7 +285,7 @@ class GuiController:
             if action == "download" and has_start_intent and self._start_generation == generation:
                 # Core stops the warmed worker for setup. Restore it before
                 # the first subtitle starts its shorter per-line deadline.
-                await self._start_translation_engine(required=False)
+                await prepare_session_translation(required=False)
             raise
         finally:
             self._translation_setup = False
@@ -1202,7 +1200,7 @@ class GuiController:
         # needed only where nothing else answered - neither a target file
         # nor the source's own rows.
         used_translation = not target_lines and not bilingual.split_cues
-        engine_warning = await self._start_translation_engine(required=used_translation)
+        engine_warning = await prepare_session_translation(required=used_translation)
 
         # A file that answers itself has nothing to be compared against, and
         # weighing rivals would download them for advice that cannot apply.
@@ -1361,7 +1359,7 @@ class GuiController:
             for candidate in source_candidates
             for line in candidate.pair.source_lines
         )
-        engine_warning = await self._start_translation_engine(
+        engine_warning = await prepare_session_translation(
             required=not target_lines and not answered
         )
 
@@ -1454,7 +1452,7 @@ class GuiController:
             ),
         )
 
-        await self._start_translation_engine(required=True)
+        await prepare_session_translation(required=True)
         self._require_current_prepare()
 
         checks: list[SubtitleCheck] = []
@@ -1594,7 +1592,7 @@ class GuiController:
                 (self._config_path or default_config_path()).parent / "subtitles" / "corrected"
             )
         with stage_tracks(session, runtime, body, directory) as (updated, rebuilt):
-            engine_warning = await self._start_translation_engine(required=updated.used_translation)
+            engine_warning = await prepare_session_translation(required=updated.used_translation)
             async with self._lock:
                 self._editable_session(body.sessionId)
                 validate_revisions(track_paths(session, runtime), body.revisions)
@@ -1697,28 +1695,6 @@ class GuiController:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
-
-    async def _start_translation_engine(self, *, required: bool) -> str:
-        """Have the engine running before the session that needs it starts.
-
-        Called while preparing whatever the target file turned out to be. Until a
-        match anchors the clock the model is the only thing that can fill the
-        plate, and starting it on the first read spends that whole window
-        loading; it also answers the lines the target file has none for.
-
-        A session with a target file still plays without it, so a missing engine
-        is reported and stepped over. Returns the warning to show, empty when the
-        engine is up. Where nothing but the model can fill the plate the same
-        failure ends preparation, because the session would show nothing at all.
-        """
-        try:
-            await engine.ensure_ready()
-        except (engine.EngineStartError, engine.EngineInstallError) as exc:
-            if required:
-                raise TranslationError(str(exc)) from exc
-            logger.warning("Preparing without local translation: %s", exc)
-            return NO_ENGINE_WARNING
-        return ""
 
     async def _start_prefill(
         self,

@@ -75,6 +75,23 @@ export function AccelerationOffer({
   );
 }
 
+export function AccelerationNotice({
+  text,
+  onDismiss,
+}: {
+  text: string;
+  onDismiss: () => void;
+}): JSX.Element {
+  return (
+    <div className="acceleration-notice" role="status">
+      {text}
+      <button type="button" onClick={onDismiss}>
+        {t("Dismiss")}
+      </button>
+    </div>
+  );
+}
+
 interface SettingsProps {
   engine: EngineStatus | null;
   syncing: boolean;

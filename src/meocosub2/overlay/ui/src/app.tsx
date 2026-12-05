@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccelerationOffer } from "./components/automatic-translation";
+import { AccelerationNotice, AccelerationOffer } from "./components/automatic-translation";
 import { Backdrop, TopBar } from "./components/primitives";
 import { Palette, paletteWorksNavRows } from "./components/palette";
 import { PrepCard, PreviewCard } from "./components/prep-card";
@@ -1585,12 +1585,10 @@ export function App(): JSX.Element {
         />
       )}
       {accelerationNotice && phase !== "live" && !settingsVisible && (
-        <div className="acceleration-notice" role="status">
-          {accelerationNotice}
-          <button type="button" onClick={() => acceleration.setDownloadFailed(false)}>
-            {t("Dismiss")}
-          </button>
-        </div>
+        <AccelerationNotice
+          text={accelerationNotice}
+          onDismiss={() => acceleration.setDownloadFailed(false)}
+        />
       )}
 
       <UpdatePrompt visible={phase !== "live" && !settingsVisible} />
