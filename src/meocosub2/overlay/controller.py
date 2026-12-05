@@ -1535,9 +1535,13 @@ class GuiController:
         # session's first read waits on.
         await self._stop_prefill()
         async with self._lock:
-            current, current_runtime = self._ready_to_start(session_id, start_generation)
-            if current is not prepared or current_runtime is not runtime:
+            if (
+                self._state.prepared_session is not prepared
+                or self._prepared_runtime is not runtime
+                or self._start_generation != start_generation
+            ):
                 raise ValueError("Subtitles changed. Start the newly prepared session.")
+            self._ready_to_start(session_id, start_generation)
             self._state.status = "running"
             self._state.error_message = ""
             self._state.warning_message = resolution.warning_message
