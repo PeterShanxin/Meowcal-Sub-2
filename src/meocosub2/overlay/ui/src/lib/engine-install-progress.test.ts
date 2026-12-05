@@ -1,0 +1,37 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { setUiLanguage } from "../i18n";
+import { engineInstallProgress } from "./engine-install-progress";
+
+afterEach(() => setUiLanguage("system"));
+
+describe("HY-MT download progress", () => {
+  it.each([
+    ["Model: 42%", "Downloading model: 42%", "正在下载模型：42%"],
+    [
+      "Model: 42% (ETA: 168s)",
+      "Downloading model: 42% · About 3 min left",
+      "正在下载模型：42% · 预计剩余 3 分钟",
+    ],
+    [
+      "Model: 98% (ETA: 8s)",
+      "Downloading model: 98% · About 8 sec left",
+      "正在下载模型：98% · 预计剩余 8 秒",
+    ],
+    [
+      "Model: 10% (ETA: 3600s)",
+      "Downloading model: 10% · About 1 hr left",
+      "正在下载模型：10% · 预计剩余 1 小时",
+    ],
+    ["Model download waiting for data.", "Waiting for download data…", "正在等待下载数据…"],
+    ["Model download reconnecting.", "Reconnecting…", "正在重新连接…"],
+    ["Verifying the HY-MT model...", "Verifying the model…", "正在校验模型…"],
+    ["Downloading Tencent HY-MT...", "Downloading model…", "正在下载模型…"],
+    ["Runtime: 25%", "Downloading engine: 25%", "正在下载引擎：25%"],
+    ["ENGINE_UNAVAILABLE", "ENGINE_UNAVAILABLE", "ENGINE_UNAVAILABLE"],
+  ])("renders %s in both languages", (message, english, chinese) => {
+    setUiLanguage("en");
+    expect(engineInstallProgress(message)).toBe(english);
+    setUiLanguage("zh-CN");
+    expect(engineInstallProgress(message)).toBe(chinese);
+  });
+});

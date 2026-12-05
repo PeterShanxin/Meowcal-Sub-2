@@ -157,6 +157,13 @@ shutdown clears it. The launcher reuses prepared Core resources only when the
 release lock and executable, metadata, and license hashes match the preparation
 receipt. File timestamps do not determine whether Core needs downloading.
 
+## HY-MT download progress
+
+Settings renders Core's model percentage and optional ETA from the install
+progress message. During a stall, reconnection, or verification it displays
+the stage reported by Core. An older pinned Core continues to show percentage
+only. The separate BGE installer does not use this progress contract.
+
 ## Existing installations
 
 Legacy roots are import candidates, not live dependencies. Core verifies a

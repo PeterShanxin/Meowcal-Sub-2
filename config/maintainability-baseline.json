@@ -35,6 +35,7 @@
         "src/state/store.ts",
         "src/lib/session.ts",
         "src/lib/app-updates.ts",
+        "src/lib/engine-install-progress.ts",
         "src/lib/subtitle-editor/types.ts",
         "src/lib/subtitle-editor/document.ts",
         "src/lib/subtitle-editor/diagnostics.ts",
