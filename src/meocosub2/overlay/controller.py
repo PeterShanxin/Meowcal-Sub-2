@@ -244,6 +244,7 @@ class GuiController:
 
     def state_snapshot(self) -> dict[str, object]:
         snapshot = asdict(self._state)
+        snapshot["start_generation"] = self._start_generation
         snapshot["config"] = config_to_payload(self.config)
         return snapshot
 
@@ -259,15 +260,19 @@ class GuiController:
         return status.payload()
 
     async def automatic_profile(
-        self, action: engine.AutomaticAction | None = None, session_id: str | None = None
+        self,
+        action: engine.AutomaticAction | None = None,
+        session_id: str | None = None,
+        start_generation: int | None = None,
     ) -> engine.AutomaticProfile | None:
-        if action == "claim" or session_id is not None:
-            self._ready_to_start(session_id)
+        if action == "claim" or session_id is not None or start_generation is not None:
+            self._ready_to_start(session_id, start_generation)
         if action not in {"download", "calibrate"}:
             return await engine.automatic_profile(action)
         if (
             self._translation_setup
             or self._prepare_owner is not None
+            or self._state.status == "stopping"
             or (self._sync_task is not None and not self._sync_task.done())
         ):
             raise RuntimeError("Finish preparing or stop sync before changing acceleration.")
@@ -1486,7 +1491,13 @@ class GuiController:
         )
         return asdict(session)
 
-    def _ready_to_start(self, session_id: str | None) -> tuple[PreparedSession, PreparedRuntime]:
+    def _ready_to_start(
+        self, session_id: str | None, start_generation: int | None
+    ) -> tuple[PreparedSession, PreparedRuntime]:
+        if start_generation is not None and start_generation != self._start_generation:
+            raise RuntimeError("This start was interrupted. Press Start again.")
+        if self._state.status == "stopping":
+            raise RuntimeError("Wait for the session to finish stopping.")
         if self._translation_setup:
             raise RuntimeError("Wait for translation acceleration setup to finish.")
         if (
@@ -1503,10 +1514,12 @@ class GuiController:
             raise ValueError("Select the capture region before starting sync.")
         return self._state.prepared_session, self._prepared_runtime
 
-    async def start_session(self, session_id: str | None = None) -> dict[str, object]:
+    async def start_session(
+        self, session_id: str | None = None, start_generation: int | None = None
+    ) -> dict[str, object]:
         logger.info("Start session: session_id=%s", session_id)
         log_event("session.start.requested", layer="backend", session_id=session_id)
-        prepared, runtime = self._ready_to_start(session_id)
+        prepared, runtime = self._ready_to_start(session_id, start_generation)
         config = self.config
         start_generation = self._start_generation
 
@@ -1522,17 +1535,9 @@ class GuiController:
         # session's first read waits on.
         await self._stop_prefill()
         async with self._lock:
-            if self._translation_setup:
-                raise RuntimeError("Wait for translation acceleration setup to finish.")
-            current = self._state.prepared_session
-            if (
-                current is not prepared
-                or self._prepared_runtime is not runtime
-                or self._start_generation != start_generation
-            ):
+            current, current_runtime = self._ready_to_start(session_id, start_generation)
+            if current is not prepared or current_runtime is not runtime:
                 raise ValueError("Subtitles changed. Start the newly prepared session.")
-            if self._sync_task and not self._sync_task.done():
-                raise RuntimeError("A session is already running.")
             self._state.status = "running"
             self._state.error_message = ""
             self._state.warning_message = resolution.warning_message

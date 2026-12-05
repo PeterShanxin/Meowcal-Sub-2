@@ -1,15 +1,15 @@
 import { useCallback, useRef, useState } from "react";
 import type { AutomaticProfile } from "../lib/types";
-import { api } from "./use-api";
+import { api, type StartIntent } from "./use-api";
 
 export async function configureAcceleration(
   action: "download" | "calibrate",
   refreshEngine: () => Promise<void>,
-  sessionId?: string | null,
+  intent?: StartIntent,
 ): Promise<AutomaticProfile | null> {
   const timer = window.setInterval(() => void refreshEngine(), 700);
   try {
-    return await api.configureAutomatic(action, sessionId);
+    return await api.configureAutomatic(action, intent);
   } finally {
     window.clearInterval(timer);
     void refreshEngine();
@@ -17,29 +17,31 @@ export async function configureAcceleration(
 }
 
 export function useAutomaticStart(
-  start: (sessionId: string | null) => Promise<void>,
+  start: (intent: StartIntent) => Promise<void>,
   refreshEngine: () => Promise<void>,
 ) {
   const pending = useRef(false);
   const choosing = useRef(false);
-  const [offer, setOffer] = useState<{ profile: AutomaticProfile; sessionId: string } | null>(null);
+  const [offer, setOffer] = useState<{ profile: AutomaticProfile; intent: StartIntent } | null>(
+    null,
+  );
   const [downloading, setDownloading] = useState(false);
   const [downloadFailed, setDownloadFailed] = useState(false);
 
   const requestStart = useCallback(
-    async (sessionId: string | null) => {
+    async (intent: StartIntent) => {
       if (pending.current) return;
       pending.current = true;
       setDownloadFailed(false);
-      const profile = sessionId
-        ? await api.configureAutomatic("claim", sessionId).catch(() => null)
+      const profile = intent.sessionId
+        ? await api.configureAutomatic("claim", intent).catch(() => null)
         : null;
-      if (sessionId && profile?.offer && profile.canDownload) {
-        setOffer({ profile, sessionId });
+      if (profile?.offer && profile.canDownload) {
+        setOffer({ profile, intent });
         return;
       }
       try {
-        await start(sessionId);
+        await start(intent);
       } finally {
         pending.current = false;
       }
@@ -53,17 +55,15 @@ export function useAutomaticStart(
     setDownloading(download);
     try {
       if (download) {
-        const profile = await configureAcceleration(
-          "download",
-          refreshEngine,
-          offer.sessionId,
-        ).catch(() => null);
+        const profile = await configureAcceleration("download", refreshEngine, offer.intent).catch(
+          () => null,
+        );
         setDownloadFailed(!profile || profile.canDownload);
       } else {
-        await api.configureAutomatic("skip", offer.sessionId).catch(() => null);
+        await api.configureAutomatic("skip", offer.intent).catch(() => null);
       }
       setOffer(null);
-      await start(offer.sessionId);
+      await start(offer.intent);
     } finally {
       setDownloading(false);
       pending.current = false;

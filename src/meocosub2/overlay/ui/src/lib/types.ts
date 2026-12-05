@@ -188,6 +188,7 @@ export interface BackendWork {
 
 export interface BackendSnapshot {
   status: BackendStatus;
+  start_generation?: number;
   title: string;
   source_language: string;
   target_language: string;

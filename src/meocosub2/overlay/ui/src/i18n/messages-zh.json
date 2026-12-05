@@ -1,4 +1,6 @@
 {
+  "This start was interrupted. Press Start again.": "本次启动已中断，请重新点击开始。",
+  "Wait for the session to finish stopping.": "请等当前会话停止后再开始。",
   "Acceleration setup could not finish.": "未能完成翻译加速设置。",
   "Checking Automatic translation performance...": "正在测试自动翻译性能…",
   "Downloading the optional Snapdragon translation runtime...": "正在下载可选的骁龙翻译加速组件…",

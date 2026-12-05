@@ -116,6 +116,20 @@ def test_offer_claim_is_bound_to_current_prepared_session(tmp_path, monkeypatch)
         assert result.status_code == 200
         assert result.json() == PROFILE
 
+        start = {
+            "sessionId": "current",
+            "startGeneration": client.get("/api/state").json()["start_generation"],
+        }
+        assert client.post("/api/session/stop").status_code == 200
+        assert client.get("/api/state").json()["prepared_session"]["session_id"] == "current"
+        assert (
+            client.post("/api/engine/automatic", json={"action": "download", **start}).status_code
+            == 409
+        )
+        cancelled = client.post("/api/session/start", json=start)
+        assert cancelled.status_code == 409
+        assert "interrupted" in cancelled.json()["detail"]
+
 
 async def test_settings_setup_never_interrupts_running_sync(tmp_path, monkeypatch) -> None:
     async def accidental_calibration(_action):

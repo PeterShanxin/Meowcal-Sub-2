@@ -7,7 +7,7 @@ import { LiveView } from "./components/live-dock";
 import { EmptyState } from "./components/variants/empty";
 import { SettingsView } from "./components/variants/settings";
 import { UpdatePrompt } from "./components/update-prompt";
-import { api } from "./hooks/use-api";
+import { api, type StartIntent } from "./hooks/use-api";
 import { useAutomaticStart } from "./hooks/use-automatic-start";
 import { useAppWebSocket } from "./hooks/use-ws";
 import { useKeybinds } from "./hooks/use-keybinds";
@@ -86,7 +86,7 @@ export function App(): JSX.Element {
   const phase: Phase = derivePhase(snapshot, showSettings ? "home" : null);
   const [searching, setSearching] = useState(false);
   const [preparing, setPreparing] = useState(false);
-  const awaitingRegion = useRef(false);
+  const awaitingRegion = useRef<StartIntent | null>(null);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   // The first-launch screen stands in for the palette; asking for the palette
   // is what puts it away.
@@ -914,58 +914,55 @@ export function App(): JSX.Element {
     if (engine) store.set({ engine });
   }, []);
 
-  const startSync = useCallback(async (sessionId: string | null) => {
+  const startSync = useCallback(async (intent: StartIntent) => {
     const correlationId = clientEventId("start");
     logClientEvent(
       "ui.session.start_clicked",
       {
-        sessionId,
+        sessionId: intent.sessionId,
       },
       correlationId,
     );
     try {
-      await api.startSession(sessionId);
+      await api.startSession(intent);
       const fresh = await api.getState();
       store.set({ snapshot: fresh, config: fresh.config });
       logClientEvent("ui.session.start_completed", {}, correlationId);
     } catch (err) {
-      store.set({ error: err instanceof Error ? err.message : String(err) });
-      logClientEvent(
-        "ui.session.start_failed",
-        {
-          error: err instanceof Error ? err.message : String(err),
-        },
-        correlationId,
-      );
+      const error = err instanceof Error ? err.message : String(err);
+      store.set({ error });
+      logClientEvent("ui.session.start_failed", { error }, correlationId);
+      const fresh = await api.getState().catch(() => null);
+      if (fresh) store.set({ snapshot: fresh, config: fresh.config });
     }
   }, []);
 
   const acceleration = useAutomaticStart(startSync, refreshEngine);
   const { pending: startPending, requestStart } = acceleration;
-  const startPreparedSession = useCallback(
-    () => requestStart(store.get().snapshot?.prepared_session?.session_id ?? null),
-    [requestStart],
-  );
-
   // The region names where the player draws its subtitles. Players rarely sit in
   // the same place twice, so starting always asks for it rather than trusting
   // whatever the last session saved.
   const startWithRegion = useCallback(async () => {
     if (awaitingRegion.current || startPending.current) return;
+    const prepared = store.get().snapshot;
+    const intent = {
+      sessionId: prepared?.prepared_session?.session_id ?? null,
+      startGeneration: prepared?.start_generation,
+    };
     if (!isTauri()) {
       // No desktop shell, so no selector window: the saved region is all there is.
-      await startPreparedSession();
+      await requestStart(intent);
       return;
     }
     logClientEvent("ui.session.region_requested");
-    awaitingRegion.current = true;
+    awaitingRegion.current = intent;
     try {
       await tauri.openAreaSelector();
     } catch (error) {
-      awaitingRegion.current = false;
+      awaitingRegion.current = null;
       store.set({ error: error instanceof Error ? error.message : String(error) });
     }
-  }, [startPending, startPreparedSession]);
+  }, [startPending, requestStart]);
 
   useEffect(() => {
     let disposed = false;
@@ -983,20 +980,21 @@ export function App(): JSX.Element {
       else unlisteners.push(unlisten);
     };
     void attach("capture-region-selected", () => {
-      if (!awaitingRegion.current) return;
-      awaitingRegion.current = false;
-      void startPreparedSession();
+      const intent = awaitingRegion.current;
+      if (!intent) return;
+      awaitingRegion.current = null;
+      void requestStart(intent);
     });
     void attach("capture-region-cancelled", () => {
       if (!awaitingRegion.current) return;
-      awaitingRegion.current = false;
+      awaitingRegion.current = null;
       logClientEvent("ui.session.region_cancelled");
     });
     return () => {
       disposed = true;
       unlisteners.forEach((unlisten) => unlisten());
     };
-  }, [startPreparedSession]);
+  }, [requestStart]);
 
   // Presses queue behind each other rather than racing. Finding the right
   // offset is done by pressing repeatedly, and each press sends an absolute

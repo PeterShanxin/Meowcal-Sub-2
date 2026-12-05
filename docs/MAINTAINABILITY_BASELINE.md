@@ -54,8 +54,8 @@ Recorded ceiling changes and their reasons:
 | --- | ---: | ---: | --- |
 | `main.rs` | 1181 | 1183 | Register the provider help command. |
 | `app.tsx` | 1758 | 1766 | Route missing-credential notices to the subtitle source settings. |
-| `overlay/controller.py` | 2139 | 2170 | guard live sessions and prepared-session ownership while changing the translation profile |
-| `overlay/ui/src/app.tsx` | 1766 | 1805 | route both Start paths through the optional offer after capture selection and report failed acceleration setup |
+| `overlay/controller.py` | 2139 | 2175 | guard live sessions and prepared-session ownership while changing the translation profile |
+| `overlay/ui/src/app.tsx` | 1766 | 1803 | route both Start paths through the optional offer after capture selection and report failed acceleration setup |
 | `overlay/ui/src/components/variants/settings.tsx` | 1330 | 1347 | place automatic translation controls beside the existing engine status |
 | `settings.tsx` | 1314 | 1330 | Put provider account links next to their credential inputs. |
 | `app.tsx` | 1747 | 1750 | distinguish a new work from catalog enrichment of the same prepared source and target files |

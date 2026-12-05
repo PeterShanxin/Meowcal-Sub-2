@@ -81,11 +81,11 @@ class PrepareSessionBody(BaseModel):
 
 class StartSessionBody(BaseModel):
     sessionId: str | None = None
+    startGeneration: int | None = None
 
 
-class AutomaticProfileBody(BaseModel):
+class AutomaticProfileBody(StartSessionBody):
     action: AutomaticAction
-    sessionId: str | None = None
 
 
 class OcrInstallBody(BaseModel):
@@ -182,7 +182,9 @@ class OverlayServer:
         @self.app.post("/api/engine/automatic")
         async def api_configure_automatic(body: AutomaticProfileBody) -> AutomaticProfile | None:
             try:
-                return await self.controller.automatic_profile(body.action, body.sessionId)
+                return await self.controller.automatic_profile(
+                    body.action, body.sessionId, body.startGeneration
+                )
             except CoreClientError as exc:
                 logger.warning(
                     "Could not configure the optional translation profile", exc_info=True
@@ -326,7 +328,7 @@ class OverlayServer:
         @self.app.post("/api/session/start")
         async def api_start_session(body: StartSessionBody) -> dict[str, object]:
             try:
-                result = await self.controller.start_session(body.sessionId)
+                result = await self.controller.start_session(body.sessionId, body.startGeneration)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
             except RuntimeError as exc:
