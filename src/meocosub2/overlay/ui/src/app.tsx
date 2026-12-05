@@ -938,6 +938,9 @@ export function App(): JSX.Element {
   }, []);
 
   const acceleration = useAutomaticStart(startSync, refreshEngine);
+  const accelerationNotice = acceleration.downloadFailed
+    ? t("Acceleration setup could not finish. Your current translation setup is still available.")
+    : "";
   const { pending: startPending, requestStart } = acceleration;
   // The region names where the player draws its subtitles. Players rarely sit in
   // the same place twice, so starting always asks for it rather than trusting
@@ -1550,7 +1553,7 @@ export function App(): JSX.Element {
 
         {phase === "live" && (
           <LiveView
-            warning={snapshot?.warning_message.trim() ?? ""}
+            warning={snapshot?.warning_message.trim() || accelerationNotice}
             biasMs={config?.sync.biasMs ?? 0}
             onAdjustBias={onAdjustBias}
             onStop={() => void clearSession()}
@@ -1581,11 +1584,9 @@ export function App(): JSX.Element {
           onChoose={(download) => void acceleration.choose(download)}
         />
       )}
-      {acceleration.downloadFailed && !settingsVisible && (
+      {accelerationNotice && phase !== "live" && !settingsVisible && (
         <div className="acceleration-notice" role="status">
-          {t(
-            "Acceleration setup could not finish. Your current translation setup is still available.",
-          )}
+          {accelerationNotice}
           <button type="button" onClick={() => acceleration.setDownloadFailed(false)}>
             {t("Dismiss")}
           </button>
