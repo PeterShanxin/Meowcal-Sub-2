@@ -49,10 +49,12 @@ def _download(
                 for chunk in response.iter_bytes(CHUNK_BYTES):
                     handle.write(chunk)
                     downloaded += len(chunk)
-                    if downloaded > artifact.size_bytes or monotonic() - started > 1800:
+                    if downloaded > artifact.size_bytes:
                         raise EngineInstallError(
-                            f"The {label} download exceeded its expected size or time limit."
+                            f"The downloaded {label} failed its integrity check."
                         )
+                    if monotonic() - started > 1800:
+                        raise TimeoutError
                     if artifact.size_bytes:
                         share = downloaded / artifact.size_bytes
                         elapsed = monotonic() - started
@@ -70,7 +72,7 @@ def _download(
         if not file_matches(partial, artifact.size_bytes, artifact.sha256):
             raise EngineInstallError(f"The downloaded {label} failed its integrity check.")
         partial.replace(destination)
-    except httpx.HTTPError as error:
+    except (httpx.HTTPError, TimeoutError) as error:
         detail = (
             f"HTTP {error.response.status_code}"
             if isinstance(error, httpx.HTTPStatusError)
