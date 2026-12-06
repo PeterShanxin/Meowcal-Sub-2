@@ -22,6 +22,8 @@ import { AccelerationSettings } from "../automatic-translation";
 import { Kbd } from "../primitives";
 import { useSettingsDraft } from "./settings-draft";
 import { ProviderKeyLink } from "./provider-key-link";
+import type { AssetRepair } from "../../hooks/use-asset-repair";
+import { RepairSection } from "./repair-section";
 import { UpdatesSection } from "./updates-section";
 
 type SectionId =
@@ -32,6 +34,7 @@ type SectionId =
   | "translate"
   | "matching"
   | "updates"
+  | "repair"
   | "debug";
 
 interface Section {
@@ -46,6 +49,7 @@ const sections = (): Section[] => [
   { id: "overlay", label: t("Overlay style") },
   { id: "translate", label: t("Translation") },
   { id: "matching", label: t("Matching") },
+  { id: "repair", label: t("Check & Repair") },
   { id: "updates", label: t("Updates") },
   { id: "debug", label: t("Debug") },
 ];
@@ -67,6 +71,7 @@ export function SettingsView({
   open,
   engine,
   onInstallEngine,
+  repair,
   preferredSection,
   refreshEngine,
   syncing,
@@ -76,6 +81,7 @@ export function SettingsView({
   open: boolean;
   engine: EngineStatus | null;
   onInstallEngine: () => void;
+  repair: AssetRepair;
   preferredSection?: SectionId;
   refreshEngine: () => Promise<void>;
   syncing: boolean;
@@ -393,6 +399,9 @@ export function SettingsView({
               />
             )}
             {section === "matching" && <MatchingSection draft={draft} update={update} />}
+            {section === "repair" && (
+              <RepairSection engine={engine} syncing={syncing} repair={repair} />
+            )}
             {section === "updates" && <UpdatesSection />}
             {section === "debug" && <DebugSection draft={draft} update={update} />}
           </div>

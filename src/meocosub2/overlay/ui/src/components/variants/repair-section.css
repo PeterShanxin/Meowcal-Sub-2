@@ -1,0 +1,54 @@
+.repair-section h2 {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+}
+
+.repair-section p,
+.repair-results small {
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.repair-results {
+  margin: 20px 0 0;
+}
+
+.repair-results > div {
+  display: grid;
+  grid-template-columns: minmax(8em, 1fr) minmax(0, 1.3fr);
+  align-items: baseline;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: var(--glass-border-soft);
+}
+
+.repair-results dd {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+
+.repair-results strong {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.repair-results [data-state="failed"] strong {
+  color: var(--danger-text);
+}
+
+.repair-results [data-state="restored"] strong,
+.repair-results [data-state="healthy"] strong {
+  color: var(--ok-hex);
+}
+
+.repair-results button {
+  color: var(--accent-text);
+  background: transparent;
+  border: 0;
+  padding: 3px 0;
+  text-decoration: underline;
+  cursor: pointer;
+}

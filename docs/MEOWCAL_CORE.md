@@ -157,12 +157,18 @@ shutdown clears it. The launcher reuses prepared Core resources only when the
 release lock and executable, metadata, and license hashes match the preparation
 receipt. File timestamps do not determine whether Core needs downloading.
 
+## Check and repair
+
+The authenticated studio route `POST /api/engine/repair` calls Core's `checkRepair` with `allowDownload` false for the first pass. `requireTranslation` is set for a prepared session that needs translation or when the viewer requests translation setup. Core verifies its translation and acceleration files and reports each result independently. A follow-up download requires a separate click. Checking files does not request performance calibration.
+
+Sub 2 verifies the selected OCR path by recognizing a small generated blank image. An explicit language-pack action refreshes Windows recognition languages and repeats recognition. The independent BGE verifier checks the GGUF, executable and runtime DLLs against the shipped manifest. It can extract a trusted cached runtime archive offline. A never-installed matcher stays optional. Repair runs while sync, session preparation and background subtitle translation are idle.
+
 ## HY-MT download progress
 
 Settings renders Core's model percentage and optional ETA from the install
 progress message. During a stall, reconnection, or verification it displays
 the stage reported by Core. An older pinned Core continues to show percentage
-only. The separate BGE installer does not use this progress contract.
+only. During repair, the independent BGE installer reports its own transfer percentage and estimates remaining time from bytes received.
 
 ## Automatic translation profile
 

@@ -8,6 +8,15 @@ import type {
 } from "../lib/types";
 import { accessToken } from "../lib/session";
 
+export class ComponentError extends Error {
+  readonly component: "translation" | "ocr";
+
+  constructor(message: string, component: "translation" | "ocr") {
+    super(message);
+    this.component = component;
+  }
+}
+
 const API_BASE = "";
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -38,7 +47,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     }
     // The backend's own wording names the provider and the reason; the method and
     // path belong in the event log, not in front of the reader.
-    throw new Error(detail.trim() || `The backend returned ${res.status} ${res.statusText}.`);
+    const message = detail.trim() || `The backend returned ${res.status} ${res.statusText}.`;
+    const component = res.headers.get("X-Meowcal-Repair");
+    if (component === "translation" || component === "ocr")
+      throw new ComponentError(message, component);
+    throw new Error(message);
   }
   return (await res.json()) as T;
 }
@@ -64,6 +77,18 @@ export interface HydrateSeasonResponse {
   results: BackendSnapshot["search_results"];
   matches: BackendSnapshot["search_matches"];
   works: BackendSnapshot["search_works"];
+}
+
+export type RepairComponent = "translation" | "acceleration" | "ocr" | "matching";
+export interface RepairResult {
+  components: Record<
+    RepairComponent,
+    {
+      state: "healthy" | "restored" | "notInstalled" | "needsDownload" | "failed";
+      detail?: string;
+    }
+  >;
+  ocrLanguage: string;
 }
 
 export interface PrepareBody {
@@ -122,6 +147,12 @@ export const api = {
     request<BackendSnapshot["config"]>("PUT", "/api/config", payload),
   getLanguages: () => request<LanguagesPayload>("GET", "/api/languages"),
   getEngineStatus: () => request<EngineStatus>("GET", "/api/engine/status"),
+  checkRepair: (allowDownload: boolean, requireTranslation: boolean, ocrPack?: string) =>
+    request<RepairResult>("POST", "/api/engine/repair", {
+      allowDownload,
+      requireTranslation,
+      ocrPack,
+    }),
   installEngine: () => request<EngineStatus>("POST", "/api/engine/install"),
   getAutomaticProfile: () => request<AutomaticProfile | null>("GET", "/api/engine/automatic"),
   configureAutomatic: (action: AutomaticAction, intent?: StartIntent) =>

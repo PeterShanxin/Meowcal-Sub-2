@@ -643,6 +643,46 @@ def test_live_screen_translation_needs_no_catalog_title(search_server, configure
         expect(page.get_by_role("button", name="Start OCR and sync")).to_be_enabled()
 
 
+def test_prepare_error_starts_repair_and_only_downloads_after_consent(search_server, monkeypatch):
+    from meocosub2.errors import TranslationError
+
+    search_server.controller.config.subdl_api_key = ""
+    monkeypatch.setattr(
+        search_server.controller,
+        "prepare_session",
+        AsyncMock(side_effect=TranslationError("Model missing")),
+    )
+
+    async def report(allow_download, require_translation, ocr_pack):
+        assert require_translation and ocr_pack is None
+        return {
+            "ocrLanguage": "en-US",
+            "components": {
+                "translation": {"state": "restored" if allow_download else "needsDownload"},
+                "acceleration": {"state": "notInstalled"},
+                "matching": {"state": "notInstalled"},
+                "ocr": {"state": "healthy", "detail": "Windows OCR · en-US"},
+            },
+        }
+
+    monkeypatch.setattr(search_server.controller, "check_repair", report)
+    with _studio(search_server, 900, 700) as page:
+        page.get_by_role("button", name="Translate on-screen subtitles").click()
+        error = page.get_by_role("alert").filter(has_text="Model missing")
+        with page.expect_request("**/api/engine/repair") as checked:
+            error.get_by_role("button", name="Check & Repair").click()
+        assert checked.value.post_data_json == {"allowDownload": False, "requireTranslation": True}
+        dialog = page.get_by_role("dialog", name="Settings")
+        expect(dialog.get_by_text("Download needed", exact=True)).to_be_visible()
+        with page.expect_request("**/api/engine/repair") as downloaded:
+            dialog.get_by_role("button", name="Download and repair").click()
+        assert downloaded.value.post_data_json == {
+            "allowDownload": True,
+            "requireTranslation": True,
+        }
+        expect(dialog.get_by_text("Repaired", exact=True)).to_be_visible()
+
+
 @pytest.mark.parametrize("tab", ["source", "target"])
 def test_up_arrow_with_more_subtitles_than_titles(search_server, monkeypatch, tab):
     async def catalog(self, query, languages):

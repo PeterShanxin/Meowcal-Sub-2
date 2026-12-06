@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import hashlib
 import shutil
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
+from time import monotonic
 
 import httpx
 
 from meocosub2.engine.manifest import Artifact, Manifest, Runtime
-from meocosub2.engine.paths import InstallPaths
+from meocosub2.engine.paths import InstallPaths, file_matches, runtime_matches
 
 DOWNLOAD_TIMEOUT_S = 60.0
 CHUNK_BYTES = 1 << 20
@@ -27,19 +27,6 @@ def _report(progress: ProgressCallback | None, message: str, percent: int) -> No
         progress(message, max(0, min(100, percent)))
 
 
-def file_matches(path: Path, size_bytes: int, sha256: str) -> bool:
-    try:
-        if path.stat().st_size != size_bytes:
-            return False
-    except OSError:
-        return False
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(CHUNK_BYTES), b""):
-            digest.update(chunk)
-    return digest.hexdigest() == sha256
-
-
 def _download(
     artifact: Artifact,
     destination: Path,
@@ -52,6 +39,7 @@ def _download(
     partial = destination.with_suffix(destination.suffix + ".part")
     partial.unlink(missing_ok=True)
     downloaded = 0
+    started = monotonic()
     try:
         with httpx.stream(
             "GET", artifact.url, timeout=DOWNLOAD_TIMEOUT_S, follow_redirects=True
@@ -61,20 +49,44 @@ def _download(
                 for chunk in response.iter_bytes(CHUNK_BYTES):
                     handle.write(chunk)
                     downloaded += len(chunk)
+                    if downloaded > artifact.size_bytes or monotonic() - started > 1800:
+                        raise EngineInstallError(
+                            f"The {label} download exceeded its expected size or time limit."
+                        )
                     if artifact.size_bytes:
                         share = downloaded / artifact.size_bytes
+                        elapsed = monotonic() - started
+                        remaining = int(elapsed * (1 - share) / share) if share > 0 else 0
+                        eta = (
+                            f" (ETA: {remaining}s)"
+                            if elapsed >= 2 and 0 < remaining < 100000
+                            else ""
+                        )
                         _report(
                             progress,
-                            f"Downloading {label}...",
+                            f"{label.capitalize()}: {min(100, int(100 * share))}%{eta}",
                             percent_from + int((percent_to - percent_from) * share),
                         )
+        if not file_matches(partial, artifact.size_bytes, artifact.sha256):
+            raise EngineInstallError(f"The downloaded {label} failed its integrity check.")
+        partial.replace(destination)
     except httpx.HTTPError as error:
+        detail = (
+            f"HTTP {error.response.status_code}"
+            if isinstance(error, httpx.HTTPStatusError)
+            else type(error).__name__
+        )
+        raise EngineInstallError(f"Downloading the {label} failed: {detail}") from error
+    finally:
         partial.unlink(missing_ok=True)
-        raise EngineInstallError(f"Downloading the {label} failed: {error}") from error
-    partial.replace(destination)
-    if not file_matches(destination, artifact.size_bytes, artifact.sha256):
-        destination.unlink(missing_ok=True)
-        raise EngineInstallError(f"The downloaded {label} failed its integrity check.")
+
+
+def restore_previous_runtime(paths: InstallPaths, runtime: Runtime) -> bool:
+    previous = paths.previous_runtime
+    if paths.runtime_dir.exists() or not runtime_matches(previous, runtime):
+        return False
+    previous.replace(paths.runtime_dir)
+    return True
 
 
 def install_embedding(
@@ -82,21 +94,30 @@ def install_embedding(
     manifest: Manifest,
     runtime: Runtime,
     progress: ProgressCallback | None = None,
-) -> None:
+    *,
+    allow_download: bool = True,
+) -> bool:
     """Install the private BGE server tree without borrowing Core's runtime."""
     _check_disk_space(paths, manifest)
-    if not file_matches(paths.executable, runtime.executable.size_bytes, runtime.executable.sha256):
+    paths.embedding_model_dir.mkdir(parents=True, exist_ok=True)
+    restore_previous_runtime(paths, runtime)
+    if not runtime_matches(paths.runtime_dir, runtime):
         if not file_matches(
             paths.runtime_archive, runtime.archive.size_bytes, runtime.archive.sha256
         ):
+            if not allow_download:
+                return False
             _download(runtime.archive, paths.runtime_archive, "matching runtime", progress, 0, 35)
         _report(progress, "Installing the subtitle matching runtime...", 36)
         _extract(paths, runtime)
 
     artifact = manifest.embedding.artifact
     if not file_matches(paths.embedding_model, artifact.size_bytes, artifact.sha256):
+        if not allow_download:
+            return False
         _download(artifact, paths.embedding_model, "subtitle matching model", progress, 37, 99)
     _report(progress, "Subtitle matching model installed.", 100)
+    return True
 
 
 def _extract(paths: InstallPaths, runtime: Runtime) -> None:
@@ -110,13 +131,23 @@ def _extract(paths: InstallPaths, runtime: Runtime) -> None:
         shutil.rmtree(staging, ignore_errors=True)
         raise EngineInstallError(f"The matching runtime archive is unusable: {error}") from error
 
-    candidate = staging / runtime.executable.relative_path
-    if not file_matches(candidate, runtime.executable.size_bytes, runtime.executable.sha256):
+    if not runtime_matches(staging, runtime):
         shutil.rmtree(staging, ignore_errors=True)
         raise EngineInstallError("The extracted matching runtime failed its integrity check.")
-    shutil.rmtree(paths.runtime_dir, ignore_errors=True)
-    paths.runtime_dir.parent.mkdir(parents=True, exist_ok=True)
-    staging.replace(paths.runtime_dir)
+    previous = paths.previous_runtime
+    if paths.runtime_dir.exists():
+        if previous.exists():
+            shutil.rmtree(previous)
+        paths.runtime_dir.replace(previous)
+    try:
+        staging.replace(paths.runtime_dir)
+    except OSError:
+        if previous.exists():
+            previous.replace(paths.runtime_dir)
+        raise
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    shutil.rmtree(previous, ignore_errors=True)
 
 
 def _check_disk_space(paths: InstallPaths, manifest: Manifest) -> None:

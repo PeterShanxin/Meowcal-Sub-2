@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import threading
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
-from typing import Any, Literal
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
+from typing import TYPE_CHECKING, Any, Literal
 
 from typing_extensions import TypedDict
 
@@ -19,6 +17,11 @@ from meocosub2.engine import runtime as embedding_runtime
 from meocosub2.engine.idle import TranslationCoreClient, TranslationIdle
 from meocosub2.engine.manifest import load_manifest
 from meocosub2.engine.paths import own_paths
+from meocosub2.engine.progress import EngineStatus as EngineStatus
+from meocosub2.engine.progress import InstallJob as _InstallJob
+
+if TYPE_CHECKING:
+    from meocosub2.engine.repair import Component
 
 logger = logging.getLogger(__name__)
 
@@ -36,35 +39,6 @@ EngineInstallError = embedding_install.EngineInstallError
 EngineStartError = embedding_runtime.EngineStartError
 
 
-@dataclass(frozen=True)
-class EngineStatus:
-    phase: str
-    message: str
-    model: str = ""
-    endpoint: str | None = None
-    install_percent: int = 0
-    accelerator: str = ""
-    cpu_locked: bool = False
-
-    @property
-    def ready(self) -> bool:
-        return self.phase == "ready"
-
-    def payload(self) -> dict[str, object]:
-        payload: dict[str, object] = {
-            "phase": self.phase,
-            "message": self.message,
-            "model": self.model,
-            "endpoint": self.endpoint,
-            "ready": self.ready,
-            "installPercent": self.install_percent,
-            "accelerator": self.accelerator,
-        }
-        if self.cpu_locked:
-            payload["cpuLocked"] = True
-        return payload
-
-
 AutomaticAction = Literal["claim", "skip", "download", "calibrate"]
 
 
@@ -75,21 +49,6 @@ class AutomaticProfile(TypedDict):
     offer: bool
     canCalibrate: bool
     selected: str | None
-
-
-@dataclass
-class _InstallJob:
-    message: str = "Preparing the translation engine..."
-    percent: int = 0
-    error: str = ""
-    done: bool = False
-    thread: threading.Thread | None = field(default=None, repr=False)
-
-    def report(self, message: str) -> None:
-        self.message = message
-        match = re.search(r"\b(\d{1,3})%", message)
-        if match:
-            self.percent = min(99, int(match.group(1)))
 
 
 _client: CoreClient | None = None
@@ -224,6 +183,46 @@ def install_engine() -> EngineStatus:
     return EngineStatus("installing", job.message, install_percent=job.percent)
 
 
+@contextmanager
+def setup_progress(message: str) -> Iterator[_InstallJob]:
+    global _install_job
+    with _install_lock:
+        if _install_job is not None and not _install_job.done:
+            raise EngineStartError("Wait for the translation engine setup to finish.")
+        previous_job = _install_job
+        job = _InstallJob(message=message)
+        _install_job = job
+    _invalidate_ready()
+    try:
+        yield job
+    finally:
+        with _install_lock:
+            _install_job = None if job.supersedes_previous else previous_job
+
+
+@translation_use()
+async def check_repair(
+    require_translation: bool, allow_download: bool, job: _InstallJob
+) -> dict[str, Component]:
+    from meocosub2.engine.repair import check_components
+
+    global _repair_error, _ready_generation, _released_ready
+    _released_ready = True
+    rows = await check_components(
+        _core, _embedding_install_lock, require_translation, allow_download, job.report
+    )
+    with _install_lock:
+        state = rows["translation"]["state"]
+        if state in {"healthy", "restored"}:
+            # Core has confirmed readiness on this worker generation.
+            _ready_generation = _core().process_generation
+            _released_ready = False
+        if state != "failed":
+            job.supersedes_previous = True
+            _repair_error = REPAIR_REQUIRED_MESSAGE if state == "needsDownload" else ""
+    return rows
+
+
 def _automatic_result(result: dict[str, Any]) -> AutomaticProfile:
     component = result.get("componentId")
     selected = result.get("selected")
@@ -242,7 +241,6 @@ def _automatic_result(result: dict[str, Any]) -> AutomaticProfile:
 
 async def automatic_profile(action: AutomaticAction | None = None) -> AutomaticProfile | None:
     """Query the optional profile or configure it with the owned translation Core."""
-    global _install_job
     client = _core()
     hello = client.hello_result
     if hello is not None and "automaticProfile" not in hello["capabilities"]:
@@ -251,25 +249,15 @@ async def automatic_profile(action: AutomaticAction | None = None) -> AutomaticP
     params = {} if action is None else {"action": action}
     try:
         if action in {"download", "calibrate"}:
-            with _install_lock:
-                if _install_job is not None and not _install_job.done:
-                    raise EngineStartError("Wait for the translation engine setup to finish.")
-                previous_job = _install_job
-                job = _InstallJob(message="Checking Automatic translation performance...")
-                _install_job = job
-            _invalidate_ready()
             timeout_s = (
                 PROFILE_DOWNLOAD_TIMEOUT_S
                 if action == "download"
                 else PROFILE_CALIBRATION_TIMEOUT_S
             )
-            try:
+            with setup_progress("Checking Automatic translation performance...") as job:
                 result = await client.request(
                     method, params, timeout_s=timeout_s, progress=job.report
                 )
-            finally:
-                with _install_lock:
-                    _install_job = previous_job
         else:
             # Use the same disk profile without queueing behind an in-flight
             # translation from subtitle prefill or changing the warmed worker.

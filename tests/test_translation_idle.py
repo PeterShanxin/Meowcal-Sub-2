@@ -245,3 +245,33 @@ async def test_stop_during_committed_close_cancels_start_and_next_start_warms_be
     await controller.start_session("initial")
     await asyncio.wait_for(running.wait(), 2)
     await controller.stop_session()
+
+
+async def test_idle_after_deep_repair_forces_prepared_session_to_restore_translation(
+    clock, transport, monkeypatch, tmp_path
+):
+    def respond(process, frame):
+        if frame["method"] == "checkRepair":
+            process.warm = True
+            process.send(
+                frame["id"],
+                result={
+                    "translation": {"state": "healthy"},
+                    "acceleration": {"state": "notInstalled"},
+                },
+            )
+        else:
+            reply(process, frame)
+
+    processes = transport(respond)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    with engine.setup_progress("Checking") as job:
+        result = await engine.check_repair(False, False, job)
+    assert result["translation"]["state"] == "healthy"
+    await engine.ensure_ready()
+    assert [frame["method"] for frame in processes[0].frames] == ["hello", "checkRepair"]
+    clock.advance(301)
+    assert engine.translation_was_released()
+    await engine.ensure_ready()
+    assert processes[1].warm
+    engine.shutdown()

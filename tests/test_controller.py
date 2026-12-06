@@ -71,9 +71,10 @@ async def test_install_ocr_language_reports_failure_when_language_stays_unavaila
     tmp_path: Path, mocker
 ) -> None:
     controller = make_controller(tmp_path / "config.toml")
-    mocker.patch("meocosub2.overlay.controller.subprocess.run")
+    mocker.patch("meocosub2.overlay.ocr_maintenance.subprocess.run")
     mocker.patch(
-        "meocosub2.overlay.controller.available_ocr_languages", side_effect=[["en-US"], ["en-US"]]
+        "meocosub2.overlay.ocr_maintenance.available_ocr_languages",
+        side_effect=[["en-US"], ["en-US"]],
     )
 
     payload = await controller.install_ocr_language("zh-TW")
@@ -81,7 +82,7 @@ async def test_install_ocr_language_reports_failure_when_language_stays_unavaila
     assert payload["requested"] == "zh-TW"
     assert payload["installed"] is False
     assert payload["supported"] is False
-    assert "not available" in payload["message"].lower()
+    assert "did not complete" in payload["message"].lower()
 
 
 def _srt(*cues: str) -> str:

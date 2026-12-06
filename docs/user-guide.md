@@ -99,6 +99,14 @@ last search again.
 The OCR language follows the source language. **Settings → Capture → OCR
 language** shows it.
 
+### Check & Repair
+
+Open **Settings → Check & Repair**, then select **Check & Repair**. A translation or OCR setup error in the studio also has a **Check & Repair** button that starts the check immediately.
+
+The results cover local translation, translation acceleration, subtitle recognition, and subtitle matching. The first pass verifies files and uses available local copies. Choose **Download and repair** for files that still need a download, or **Install … OCR pack** for the indicated Windows language. Windows may ask for administrator approval. A failed component has its own result, so you can see which others are ready. After reconnecting, use **Check again** or **Retry download**.
+
+Translation can remain optional for human subtitle tracks. Choose **Set up local translation** to add it. The check leaves an unused subtitle matching model uninstalled and preserves existing acceleration calibration.
+
 ### Local translation
 
 Open **Settings → Translation** and choose **Download engine**. This downloads
