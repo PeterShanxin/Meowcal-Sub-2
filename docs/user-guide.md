@@ -99,7 +99,7 @@ last search again.
 The OCR language follows the source language. **Settings → Capture → OCR
 language** shows it.
 
-### Check & Repair
+### Check & Repair (unreleased)
 
 Open **Settings → Check & Repair**, then select **Check & Repair**. A translation or OCR setup error in the studio also has a **Check & Repair** button that starts the check immediately.
 
