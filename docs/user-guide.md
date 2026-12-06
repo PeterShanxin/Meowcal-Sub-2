@@ -128,9 +128,9 @@ is available, the studio can offer the download as you start a prepared session,
 after you select the capture region.
 The offer appears once for each component. **Download and start** downloads the
 component, measures translation performance, and starts the prepared session.
-**Skip and start** starts with the current setup. You can download the component
-or recalibrate later under **Settings → Translation → Translation acceleration**
-while sync is stopped. If Settings reports a CPU safety lock, restart Sub 2
+**Skip and start** starts with the current setup. After stopping sync, open
+**Settings → Check & Repair**, run the check, and choose **Download acceleration**
+in the results. You can also recalibrate under **Settings → Translation → Translation acceleration**. If Settings reports a CPU safety lock, restart Sub 2
 before recalibrating.
 
 Without the translation engine, these sessions work:

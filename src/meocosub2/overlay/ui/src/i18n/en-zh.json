@@ -5,7 +5,7 @@
   "Acceleration setup could not finish. Your current translation setup is still available.": "加速设置未完成，当前的本地翻译仍可使用。",
   "Calibrated device: {device}": "校准结果：{device}",
   "Dismiss": "关闭",
-  "Download {size} to test whether your device can translate subtitles faster. You can also start now and set this up later in Settings.": "下载 {size}，测试这台设备能否更快地翻译字幕。也可以直接开始，之后再到设置中开启。",
+  "Download {size} to test whether your device can translate subtitles faster. To start now, skip this download. You can install it later in Settings → Check & Repair.": "下载 {size}，测试这台设备能否更快地翻译字幕。也可以跳过下载，直接开始。之后可在「设置 → 检查与修复」中安装。",
   "Download acceleration ({size})": "下载加速组件（{size}）",
   "Download and start": "下载后开始",
   "Downloading acceleration: {percent}%": "正在下载加速组件：{percent}%",
