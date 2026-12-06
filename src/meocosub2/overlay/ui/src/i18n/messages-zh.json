@@ -1,4 +1,12 @@
 {
+  "This start was interrupted. Press Start again.": "本次启动已中断，请重新点击开始。",
+  "Wait for the session to finish stopping.": "请等当前会话停止后再开始。",
+  "Acceleration setup could not finish.": "未能完成翻译加速设置。",
+  "Checking Automatic translation performance...": "正在测试自动翻译性能…",
+  "Downloading the optional Snapdragon translation runtime...": "正在下载可选的骁龙翻译加速组件…",
+  "Finish preparing or stop sync before changing acceleration.": "请等字幕准备完成，或停止同步，再更改翻译加速设置。",
+  "Wait for the translation engine setup to finish.": "请等待翻译引擎设置完成。",
+  "Wait for translation acceleration setup to finish.": "请等待翻译加速设置完成。",
   "{count} eps": "{count} 集",
   "Update checks are available in release builds.": "发布版才能检查更新。",
   "Updates are not configured for this build.": "此版本未配置更新。",

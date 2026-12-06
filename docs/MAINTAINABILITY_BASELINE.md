@@ -52,8 +52,13 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `overlay/controller.py` | 2179 | 2164 | Move session engine readiness to the live translation module. |
+| `overlay/ui/src/app.tsx` | 1803 | 1802 | Render the failed-acceleration notice in the automatic translation component. |
 | `main.rs` | 1181 | 1183 | Register the provider help command. |
 | `app.tsx` | 1758 | 1766 | Route missing-credential notices to the subtitle source settings. |
+| `overlay/controller.py` | 2139 | 2179 | guard live sessions and prepared-session ownership while changing the translation profile |
+| `overlay/ui/src/app.tsx` | 1766 | 1803 | route both Start paths through the optional offer after capture selection and report failed acceleration setup |
+| `overlay/ui/src/components/variants/settings.tsx` | 1330 | 1347 | place automatic translation controls beside the existing engine status |
 | `settings.tsx` | 1314 | 1330 | Put provider account links next to their credential inputs. |
 | `app.tsx` | 1747 | 1750 | distinguish a new work from catalog enrichment of the same prepared source and target files |
 | `aggregator.py` | 1468 | 1481 | retain provider title aliases independently of movie identity, resolve missing IDs only from an unambiguous title/year identity, and preserve discovery of yearless ASSRT members |

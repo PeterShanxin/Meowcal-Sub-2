@@ -18,6 +18,7 @@ import {
   type UiLanguage,
 } from "../../i18n";
 import { engineInstallProgress } from "../../lib/engine-install-progress";
+import { AccelerationSettings } from "../automatic-translation";
 import { Kbd } from "../primitives";
 import { useSettingsDraft } from "./settings-draft";
 import { ProviderKeyLink } from "./provider-key-link";
@@ -67,6 +68,8 @@ export function SettingsView({
   engine,
   onInstallEngine,
   preferredSection,
+  refreshEngine,
+  syncing,
 }: {
   initialConfig: BackendConfig;
   onClose: () => void;
@@ -74,6 +77,8 @@ export function SettingsView({
   engine: EngineStatus | null;
   onInstallEngine: () => void;
   preferredSection?: SectionId;
+  refreshEngine: () => Promise<void>;
+  syncing: boolean;
 }): JSX.Element {
   const [section, setSection] = useState<SectionId>("sources");
   const { draft, setDraft, dirty, setDirty } = useSettingsDraft(initialConfig);
@@ -376,6 +381,15 @@ export function SettingsView({
                 update={update}
                 engine={engine}
                 onInstallEngine={onInstallEngine}
+                acceleration={
+                  open && (
+                    <AccelerationSettings
+                      engine={engine}
+                      syncing={syncing}
+                      refreshEngine={refreshEngine}
+                    />
+                  )
+                }
               />
             )}
             {section === "matching" && <MatchingSection draft={draft} update={update} />}
@@ -1071,6 +1085,7 @@ function coerce(original: unknown, next: string): unknown {
 }
 
 interface TranslateSectionProps extends SectionProps {
+  acceleration: React.ReactNode;
   engine: EngineStatus | null;
   onInstallEngine: () => void;
 }
@@ -1080,6 +1095,7 @@ function TranslateSection({
   update,
   engine,
   onInstallEngine,
+  acceleration,
 }: TranslateSectionProps): JSX.Element {
   const translation = draft.translation;
   const installing = engine?.phase === "installing";
@@ -1134,6 +1150,7 @@ function TranslateSection({
           </button>
         ) : null}
       </div>
+      {acceleration}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
         <Field label={t("Timeout (s)")} hint={t("How long one line may take before it is dropped")}>
           <NumberInput

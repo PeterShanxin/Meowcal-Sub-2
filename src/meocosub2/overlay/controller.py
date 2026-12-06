@@ -19,7 +19,7 @@ from meocosub2 import engine
 from meocosub2.bilingual import split_bilingual
 from meocosub2.capture import available_ocr_languages, prepare_ocr
 from meocosub2.config import AppConfig, config_to_payload, overlay_style_payload, save_config
-from meocosub2.errors import TranslationError
+from meocosub2.core_client import CoreClientError
 from meocosub2.event_log import log_event
 from meocosub2.gapfill import unanswered
 from meocosub2.languages import (
@@ -30,7 +30,11 @@ from meocosub2.languages import (
     source_language_mode,
     source_result_matches_requested_language,
 )
-from meocosub2.live_translation import LiveTranslator, open_live_translator
+from meocosub2.live_translation import (
+    LiveTranslator,
+    open_live_translator,
+    prepare_session_translation,
+)
 from meocosub2.models import (
     AppProgress,
     AppStateSnapshot,
@@ -95,11 +99,6 @@ DOWNLOADS_KEPT_FOR_WATCHING = 2
 # Stands where a target file id would, for the translation a bilingual source
 # already carries. It names no downloadable file, so it never reaches a provider.
 SOURCE_OWN_TRANSLATION = "__source__"
-# Human tracks can carry a session without the optional translation engine.
-NO_ENGINE_WARNING = (
-    "Local translation is not installed. Human subtitles remain available after a match, "
-    "but untranslated gaps cannot be filled. Run setup from Settings to add it."
-)
 
 
 def _pair_target_mode(own_translation: bool, target_lines: list[SubtitleLine]) -> str:
@@ -223,6 +222,7 @@ class GuiController:
         self._lock = asyncio.Lock()
         self._sync_task: asyncio.Task[None] | None = None
         self._start_generation = 0
+        self._translation_setup = False
         # Answers the target file's gaps while the app is idle, so the session
         # starts with fewer of them left to answer against the viewer's reads.
         self._prefill_task: asyncio.Task[None] | None = None
@@ -243,6 +243,7 @@ class GuiController:
 
     def state_snapshot(self) -> dict[str, object]:
         snapshot = asdict(self._state)
+        snapshot["start_generation"] = self._start_generation
         snapshot["config"] = config_to_payload(self.config)
         return snapshot
 
@@ -256,6 +257,38 @@ class GuiController:
     async def install_engine_payload(self) -> dict[str, object]:
         status = await asyncio.to_thread(engine.install_engine)
         return status.payload()
+
+    async def automatic_profile(
+        self,
+        action: engine.AutomaticAction | None = None,
+        session_id: str | None = None,
+        start_generation: int | None = None,
+    ) -> engine.AutomaticProfile | None:
+        has_start_intent = session_id is not None or start_generation is not None
+        if action == "claim" or has_start_intent:
+            self._ready_to_start(session_id, start_generation)
+        if action not in {"download", "calibrate"}:
+            return await engine.automatic_profile(action)
+        if (
+            self._translation_setup
+            or self._prepare_owner is not None
+            or self._state.status == "stopping"
+            or (self._sync_task is not None and not self._sync_task.done())
+        ):
+            raise RuntimeError("Finish preparing or stop sync before changing acceleration.")
+        self._translation_setup = True
+        generation = self._start_generation
+        try:
+            await self._stop_prefill()
+            return await engine.automatic_profile(action)
+        except (CoreClientError, TimeoutError):
+            if action == "download" and has_start_intent and self._start_generation == generation:
+                # Core stops the warmed worker for setup. Restore it before
+                # the first subtitle starts its shorter per-line deadline.
+                await prepare_session_translation(required=False)
+            raise
+        finally:
+            self._translation_setup = False
 
     async def install_ocr_language(self, language_tag: str) -> dict[str, object]:
         normalized = normalize_ocr_language(language_tag)
@@ -1007,6 +1040,8 @@ class GuiController:
         if self._sync_task and not self._sync_task.done():
             await self._set_error("Stop the active session before preparing another one.")
             raise RuntimeError("A session is already running.")
+        if self._translation_setup:
+            raise RuntimeError("Wait for translation acceleration setup to finish.")
         owner = asyncio.current_task()
         self._prepare_owner = owner
         self._start_generation += 1
@@ -1165,7 +1200,7 @@ class GuiController:
         # needed only where nothing else answered - neither a target file
         # nor the source's own rows.
         used_translation = not target_lines and not bilingual.split_cues
-        engine_warning = await self._start_translation_engine(required=used_translation)
+        engine_warning = await prepare_session_translation(required=used_translation)
 
         # A file that answers itself has nothing to be compared against, and
         # weighing rivals would download them for advice that cannot apply.
@@ -1324,7 +1359,7 @@ class GuiController:
             for candidate in source_candidates
             for line in candidate.pair.source_lines
         )
-        engine_warning = await self._start_translation_engine(
+        engine_warning = await prepare_session_translation(
             required=not target_lines and not answered
         )
 
@@ -1417,7 +1452,7 @@ class GuiController:
             ),
         )
 
-        await self._start_translation_engine(required=True)
+        await prepare_session_translation(required=True)
         self._require_current_prepare()
 
         checks: list[SubtitleCheck] = []
@@ -1463,9 +1498,15 @@ class GuiController:
         )
         return asdict(session)
 
-    async def start_session(self, session_id: str | None = None) -> dict[str, object]:
-        logger.info("Start session: session_id=%s", session_id)
-        log_event("session.start.requested", layer="backend", session_id=session_id)
+    def _ready_to_start(
+        self, session_id: str | None, start_generation: int | None
+    ) -> tuple[PreparedSession, PreparedRuntime]:
+        if start_generation is not None and start_generation != self._start_generation:
+            raise RuntimeError("This start was interrupted. Press Start again.")
+        if self._state.status == "stopping":
+            raise RuntimeError("Wait for the session to finish stopping.")
+        if self._translation_setup:
+            raise RuntimeError("Wait for translation acceleration setup to finish.")
         if (
             self._prepare_owner is not None
             or self._prepared_runtime is None
@@ -1476,13 +1517,18 @@ class GuiController:
             raise ValueError("Prepared session does not match the requested session ID.")
         if self._sync_task and not self._sync_task.done():
             raise RuntimeError("A session is already running.")
-        prepared = self._state.prepared_session
-        runtime = self._prepared_runtime
-        config = self.config
-        start_generation = self._start_generation
-
         if len(self.config.capture_region) != 4 or self.config.capture_region[2] <= 0:
             raise ValueError("Select the capture region before starting sync.")
+        return self._state.prepared_session, self._prepared_runtime
+
+    async def start_session(
+        self, session_id: str | None = None, start_generation: int | None = None
+    ) -> dict[str, object]:
+        logger.info("Start session: session_id=%s", session_id)
+        log_event("session.start.requested", layer="backend", session_id=session_id)
+        prepared, runtime = self._ready_to_start(session_id, start_generation)
+        config = self.config
+        start_generation = self._start_generation
 
         resolution = await prepare_ocr(
             config.ocr_language,
@@ -1496,15 +1542,13 @@ class GuiController:
         # session's first read waits on.
         await self._stop_prefill()
         async with self._lock:
-            current = self._state.prepared_session
             if (
-                current is not prepared
+                self._state.prepared_session is not prepared
                 or self._prepared_runtime is not runtime
                 or self._start_generation != start_generation
             ):
                 raise ValueError("Subtitles changed. Start the newly prepared session.")
-            if self._sync_task and not self._sync_task.done():
-                raise RuntimeError("A session is already running.")
+            self._ready_to_start(session_id, start_generation)
             self._state.status = "running"
             self._state.error_message = ""
             self._state.warning_message = resolution.warning_message
@@ -1548,7 +1592,7 @@ class GuiController:
                 (self._config_path or default_config_path()).parent / "subtitles" / "corrected"
             )
         with stage_tracks(session, runtime, body, directory) as (updated, rebuilt):
-            engine_warning = await self._start_translation_engine(required=updated.used_translation)
+            engine_warning = await prepare_session_translation(required=updated.used_translation)
             async with self._lock:
                 self._editable_session(body.sessionId)
                 validate_revisions(track_paths(session, runtime), body.revisions)
@@ -1652,28 +1696,6 @@ class GuiController:
             with suppress(asyncio.CancelledError):
                 await task
 
-    async def _start_translation_engine(self, *, required: bool) -> str:
-        """Have the engine running before the session that needs it starts.
-
-        Called while preparing whatever the target file turned out to be. Until a
-        match anchors the clock the model is the only thing that can fill the
-        plate, and starting it on the first read spends that whole window
-        loading; it also answers the lines the target file has none for.
-
-        A session with a target file still plays without it, so a missing engine
-        is reported and stepped over. Returns the warning to show, empty when the
-        engine is up. Where nothing but the model can fill the plate the same
-        failure ends preparation, because the session would show nothing at all.
-        """
-        try:
-            await engine.ensure_ready()
-        except (engine.EngineStartError, engine.EngineInstallError) as exc:
-            if required:
-                raise TranslationError(str(exc)) from exc
-            logger.warning("Preparing without local translation: %s", exc)
-            return NO_ENGINE_WARNING
-        return ""
-
     async def _start_prefill(
         self,
         pair: SubtitlePair,
@@ -1688,10 +1710,13 @@ class GuiController:
         if not gaps:
             return
         async with self._lock:
-            if expected_runtime is not None and (
-                self._prepared_runtime is not expected_runtime
-                or self._state.status != "idle"
-                or self._prepare_owner is not None
+            if self._translation_setup or (
+                expected_runtime is not None
+                and (
+                    self._prepared_runtime is not expected_runtime
+                    or self._state.status != "idle"
+                    or self._prepare_owner is not None
+                )
             ):
                 return
             self._state.gap_fill = GapFillProgress(filled=0, total=gaps, active=True)

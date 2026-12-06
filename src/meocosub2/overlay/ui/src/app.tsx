@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AccelerationNotice, AccelerationOffer } from "./components/automatic-translation";
 import { Backdrop, TopBar } from "./components/primitives";
 import { Palette, paletteWorksNavRows } from "./components/palette";
 import { PrepCard, PreviewCard } from "./components/prep-card";
@@ -6,7 +7,8 @@ import { LiveView } from "./components/live-dock";
 import { EmptyState } from "./components/variants/empty";
 import { SettingsView } from "./components/variants/settings";
 import { UpdatePrompt } from "./components/update-prompt";
-import { api } from "./hooks/use-api";
+import { api, type StartIntent } from "./hooks/use-api";
+import { useAutomaticStart } from "./hooks/use-automatic-start";
 import { useAppWebSocket } from "./hooks/use-ws";
 import { useKeybinds } from "./hooks/use-keybinds";
 import { isTauri, tauri } from "./hooks/use-tauri";
@@ -84,7 +86,7 @@ export function App(): JSX.Element {
   const phase: Phase = derivePhase(snapshot, showSettings ? "home" : null);
   const [searching, setSearching] = useState(false);
   const [preparing, setPreparing] = useState(false);
-  const awaitingRegion = useRef(false);
+  const awaitingRegion = useRef<StartIntent | null>(null);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   // The first-launch screen stands in for the palette; asking for the palette
   // is what puts it away.
@@ -907,45 +909,63 @@ export function App(): JSX.Element {
     }
   }, []);
 
-  const startSync = useCallback(async () => {
+  const refreshEngine = useCallback(async (): Promise<void> => {
+    const engine = await api.getEngineStatus().catch(() => null);
+    if (engine) store.set({ engine });
+  }, []);
+
+  const startSync = useCallback(async (intent: StartIntent) => {
     const correlationId = clientEventId("start");
     logClientEvent(
       "ui.session.start_clicked",
       {
-        sessionId: store.get().snapshot?.prepared_session?.session_id,
+        sessionId: intent.sessionId,
       },
       correlationId,
     );
     try {
-      await api.startSession();
+      await api.startSession(intent);
       const fresh = await api.getState();
       store.set({ snapshot: fresh, config: fresh.config });
       logClientEvent("ui.session.start_completed", {}, correlationId);
     } catch (err) {
-      store.set({ error: err instanceof Error ? err.message : String(err) });
-      logClientEvent(
-        "ui.session.start_failed",
-        {
-          error: err instanceof Error ? err.message : String(err),
-        },
-        correlationId,
-      );
+      const error = err instanceof Error ? err.message : String(err);
+      store.set({ error });
+      logClientEvent("ui.session.start_failed", { error }, correlationId);
+      const fresh = await api.getState().catch(() => null);
+      if (fresh) store.set({ snapshot: fresh, config: fresh.config });
     }
   }, []);
 
+  const acceleration = useAutomaticStart(startSync, refreshEngine);
+  const accelerationNotice = acceleration.downloadFailed
+    ? t("Acceleration setup could not finish. Your current translation setup is still available.")
+    : "";
+  const { pending: startPending, requestStart } = acceleration;
   // The region names where the player draws its subtitles. Players rarely sit in
   // the same place twice, so starting always asks for it rather than trusting
   // whatever the last session saved.
   const startWithRegion = useCallback(async () => {
+    if (awaitingRegion.current || startPending.current) return;
+    const prepared = store.get().snapshot;
+    const intent = {
+      sessionId: prepared?.prepared_session?.session_id ?? null,
+      startGeneration: prepared?.start_generation,
+    };
     if (!isTauri()) {
       // No desktop shell, so no selector window: the saved region is all there is.
-      await startSync();
+      await requestStart(intent);
       return;
     }
     logClientEvent("ui.session.region_requested");
-    awaitingRegion.current = true;
-    await tauri.openAreaSelector();
-  }, [startSync]);
+    awaitingRegion.current = intent;
+    try {
+      await tauri.openAreaSelector();
+    } catch (error) {
+      awaitingRegion.current = null;
+      store.set({ error: error instanceof Error ? error.message : String(error) });
+    }
+  }, [startPending, requestStart]);
 
   useEffect(() => {
     let disposed = false;
@@ -963,20 +983,21 @@ export function App(): JSX.Element {
       else unlisteners.push(unlisten);
     };
     void attach("capture-region-selected", () => {
-      if (!awaitingRegion.current) return;
-      awaitingRegion.current = false;
-      void startSync();
+      const intent = awaitingRegion.current;
+      if (!intent) return;
+      awaitingRegion.current = null;
+      void requestStart(intent);
     });
     void attach("capture-region-cancelled", () => {
       if (!awaitingRegion.current) return;
-      awaitingRegion.current = false;
+      awaitingRegion.current = null;
       logClientEvent("ui.session.region_cancelled");
     });
     return () => {
       disposed = true;
       unlisteners.forEach((unlisten) => unlisten());
     };
-  }, [startSync]);
+  }, [requestStart]);
 
   // Presses queue behind each other rather than racing. Finding the right
   // offset is done by pressing repeatedly, and each press sends an absolute
@@ -1047,11 +1068,6 @@ export function App(): JSX.Element {
     logClientEvent("ui.session.stop_completed", {}, correlationId);
   }, []);
 
-  const refreshEngine = useCallback(async (): Promise<void> => {
-    const engine = await api.getEngineStatus().catch(() => null);
-    if (engine) store.set({ engine });
-  }, []);
-
   const installEngine = useCallback(async (): Promise<void> => {
     const engine = await api.installEngine().catch(() => null);
     if (engine) store.set({ engine });
@@ -1067,13 +1083,16 @@ export function App(): JSX.Element {
   }, [engineStatus?.phase, refreshEngine]);
 
   const [preferredSettingsSection, setPreferredSettingsSection] = useState<"sources">();
-  const openSettingsAt = useCallback((section?: "sources") => {
-    if (store.get().config) {
-      setPreferredSettingsSection(section);
-      logClientEvent("ui.settings.opened");
-      store.set({ manualView: "settings" });
-    }
-  }, []);
+  const openSettingsAt = useCallback(
+    (section?: "sources") => {
+      if (!startPending.current && store.get().config) {
+        setPreferredSettingsSection(section);
+        logClientEvent("ui.settings.opened");
+        store.set({ manualView: "settings" });
+      }
+    },
+    [startPending],
+  );
   const openSettings = useCallback(() => openSettingsAt(), [openSettingsAt]);
   const closeSettings = useCallback(() => {
     logClientEvent("ui.settings.closed");
@@ -1534,7 +1553,7 @@ export function App(): JSX.Element {
 
         {phase === "live" && (
           <LiveView
-            warning={snapshot?.warning_message.trim() ?? ""}
+            warning={snapshot?.warning_message.trim() || accelerationNotice}
             biasMs={config?.sync.biasMs ?? 0}
             onAdjustBias={onAdjustBias}
             onStop={() => void clearSession()}
@@ -1552,6 +1571,23 @@ export function App(): JSX.Element {
           open={showSettings}
           engine={engineStatus}
           onInstallEngine={() => void installEngine()}
+          refreshEngine={refreshEngine}
+          syncing={snapshot?.status === "running"}
+        />
+      )}
+
+      {acceleration.offer && (
+        <AccelerationOffer
+          profile={acceleration.offer.profile}
+          engine={engineStatus}
+          downloading={acceleration.downloading}
+          onChoose={(download) => void acceleration.choose(download)}
+        />
+      )}
+      {accelerationNotice && phase !== "live" && !settingsVisible && (
+        <AccelerationNotice
+          text={accelerationNotice}
+          onDismiss={() => acceleration.setDownloadFailed(false)}
         />
       )}
 
