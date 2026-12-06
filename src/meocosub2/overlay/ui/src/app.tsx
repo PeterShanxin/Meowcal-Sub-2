@@ -4,15 +4,21 @@ import { Backdrop, TopBar } from "./components/primitives";
 import { Palette, paletteWorksNavRows } from "./components/palette";
 import { PrepCard, PreviewCard } from "./components/prep-card";
 import { LiveView } from "./components/live-dock";
+import {
+  buildSourceNotices,
+  countEnabledSources,
+  SourceHealthStrip,
+} from "./components/source-health-strip";
 import { EmptyState } from "./components/variants/empty";
 import { SettingsView } from "./components/variants/settings";
 import { UpdatePrompt } from "./components/update-prompt";
-import { api, type StartIntent } from "./hooks/use-api";
+import { api, ComponentError, type StartIntent } from "./hooks/use-api";
+import { useAssetRepair } from "./hooks/use-asset-repair";
 import { useAutomaticStart } from "./hooks/use-automatic-start";
 import { useAppWebSocket } from "./hooks/use-ws";
 import { useKeybinds } from "./hooks/use-keybinds";
 import { isTauri, tauri } from "./hooks/use-tauri";
-import { localizeError, localizeMessage, setUiLanguage, t, useLocale } from "./i18n";
+import { localizeError, setUiLanguage, t, useLocale } from "./i18n";
 import { store, useStore } from "./state/store";
 import {
   applyLanguageChoice,
@@ -60,6 +66,7 @@ export function App(): JSX.Element {
   const config = useStore((s) => s.config);
   const engineStatus = useStore((s) => s.engine);
   const manualView = useStore((s) => s.manualView);
+  const [componentError, setComponentError] = useState<ComponentError | null>(null);
   const actionError = useStore((s) => s.error);
   const query = useStore((s) => s.query);
   const tab = useStore((s) => s.tab);
@@ -897,6 +904,7 @@ export function App(): JSX.Element {
     } catch (err) {
       if (selectionIntent.current !== intent) return;
       store.set({ error: err instanceof Error ? err.message : String(err) });
+      setComponentError(err instanceof ComponentError ? err : null);
       logClientEvent(
         "ui.session.prepare_failed",
         {
@@ -909,9 +917,16 @@ export function App(): JSX.Element {
     }
   }, []);
 
-  const refreshEngine = useCallback(async (): Promise<void> => {
-    const engine = await api.getEngineStatus().catch(() => null);
-    if (engine) store.set({ engine });
+  const engineRequest = useRef<Promise<void>>();
+  const refreshEngine = useCallback((): Promise<void> => {
+    engineRequest.current ??= api
+      .getEngineStatus()
+      .then((engine) => store.set({ engine }))
+      .catch(() => {})
+      .finally(() => {
+        engineRequest.current = undefined;
+      });
+    return engineRequest.current;
   }, []);
 
   const startSync = useCallback(async (intent: StartIntent) => {
@@ -931,12 +946,14 @@ export function App(): JSX.Element {
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
       store.set({ error });
+      setComponentError(err instanceof ComponentError ? err : null);
       logClientEvent("ui.session.start_failed", { error }, correlationId);
       const fresh = await api.getState().catch(() => null);
       if (fresh) store.set({ snapshot: fresh, config: fresh.config });
     }
   }, []);
 
+  const repair = useAssetRepair(refreshEngine);
   const acceleration = useAutomaticStart(startSync, refreshEngine);
   const accelerationNotice = acceleration.downloadFailed
     ? t("Acceleration setup could not finish. Your current translation setup is still available.")
@@ -1076,15 +1093,16 @@ export function App(): JSX.Element {
   // The engine installs in the background and starts with the first session, so
   // the badge has to keep asking rather than trust the bootstrap snapshot.
   useEffect(() => {
+    if (repair.working) return;
     const busy = engineStatus?.phase === "installing";
     const period = busy ? 1000 : 15000;
     const timer = window.setInterval(() => void refreshEngine(), period);
     return () => window.clearInterval(timer);
-  }, [engineStatus?.phase, refreshEngine]);
+  }, [engineStatus?.phase, repair.working, refreshEngine]);
 
-  const [preferredSettingsSection, setPreferredSettingsSection] = useState<"sources">();
+  const [preferredSettingsSection, setPreferredSettingsSection] = useState<"sources" | "repair">();
   const openSettingsAt = useCallback(
-    (section?: "sources") => {
+    (section?: "sources" | "repair") => {
       if (!startPending.current && store.get().config) {
         setPreferredSettingsSection(section);
         logClientEvent("ui.settings.opened");
@@ -1093,6 +1111,11 @@ export function App(): JSX.Element {
     },
     [startPending],
   );
+  const openRepair = (requireTranslation: boolean): void => {
+    if (startPending.current || !config) return;
+    openSettingsAt("repair");
+    void repair.check(false, requireTranslation);
+  };
   const openSettings = useCallback(() => openSettingsAt(), [openSettingsAt]);
   const closeSettings = useCallback(() => {
     logClientEvent("ui.settings.closed");
@@ -1395,6 +1418,7 @@ export function App(): JSX.Element {
             notices={sourceNotices}
             compact={isCompact}
             onOpenSettings={() => openSettingsAt("sources")}
+            onRepair={() => openRepair(true)}
           />
         )}
         {isEmpty && !query && (
@@ -1505,6 +1529,11 @@ export function App(): JSX.Element {
                 hydrating={hydrating}
                 emptyLookups={emptyLookups}
                 errorMessage={paletteError}
+                onRepair={
+                  componentError && componentError.message === paletteError
+                    ? () => openRepair(componentError.component === "translation")
+                    : undefined
+                }
                 searchedQuery={lastSearchedQuery.current}
                 onRetrySearch={lastSearchedQuery.current || query.trim() ? retrySearch : null}
                 onDismissError={dismissError}
@@ -1567,6 +1596,7 @@ export function App(): JSX.Element {
         <SettingsView
           initialConfig={config}
           preferredSection={preferredSettingsSection}
+          repair={repair}
           onClose={closeSettings}
           open={showSettings}
           engine={engineStatus}
@@ -1615,97 +1645,10 @@ export function App(): JSX.Element {
   );
 }
 
-interface SourceNotice {
-  id: string;
-  label: string;
-  detail: string;
-  tone: "warn" | "info";
-}
-
-function SourceHealthStrip({
-  notices,
-  compact,
-  onOpenSettings,
-}: {
-  notices: SourceNotice[];
-  compact: boolean;
-  onOpenSettings: () => void;
-}): JSX.Element {
-  return (
-    <div className="source-health-strip" data-compact={compact} aria-live="polite">
-      <span className="source-health-dot" aria-hidden />
-      <span className="source-health-text" title={notices[0].detail || notices[0].label}>
-        {notices[0].detail || notices[0].label}
-      </span>
-      {notices.length > 1 && <span className="source-health-count">+{notices.length - 1}</span>}
-      <button
-        className="source-health-button"
-        type="button"
-        onClick={onOpenSettings}
-        aria-label={t("Open subtitle source settings")}
-      >
-        {t("Set up sources")}
-      </button>
-    </div>
-  );
-}
-
-function buildSourceNotices(config: BackendConfig | null, warning: string): SourceNotice[] {
-  const notices: SourceNotice[] = [];
-  if (!config) return notices;
-  const sources = config.subtitleSources;
-  if (sources.opensubtitles.enabled && !sources.opensubtitles.apiKey) {
-    notices.push({
-      id: "opensubtitles-key",
-      label: t("OpenSubtitles key missing"),
-      detail: t("OpenSubtitles is enabled but skipped until an API key is saved."),
-      tone: "warn",
-    });
-  }
-  if (sources.subdl.enabled && !sources.subdl.apiKey) {
-    notices.push({
-      id: "subdl-key",
-      label: t("SubDL key missing"),
-      detail: t("SubDL is enabled but skipped until an API key is saved."),
-      tone: "warn",
-    });
-  }
-  if (sources.assrt.enabled && !sources.assrt.token) {
-    notices.push({
-      id: "assrt-token",
-      label: t("ASSRT token missing"),
-      detail: t("ASSRT is skipped; Chinese subtitle coverage can be thin."),
-      tone: "warn",
-    });
-  }
-  if (countEnabledSources(config) === 0) {
-    notices.unshift({
-      id: "no-source",
-      label: t("No subtitle source ready"),
-      detail: t("Enable a source and save its key or token before searching."),
-      tone: "warn",
-    });
-  }
-  // The strip shows one notice; the session's own warning is the current one.
-  const detail = localizeMessage(warning.trim());
-  if (detail) notices.unshift({ id: "backend-warning", label: t("Warning"), detail, tone: "info" });
-  return notices;
-}
-
 function isFirstLaunch(config: BackendConfig | null): boolean {
   if (!config) return false;
   const region = config.capture.region;
   return region[2] === 0 && region[3] === 0;
-}
-
-function countEnabledSources(config: BackendConfig | null): number {
-  if (!config) return 0;
-  const s = config.subtitleSources;
-  let n = 0;
-  if (s.opensubtitles.enabled && s.opensubtitles.apiKey) n++;
-  if (s.subdl.enabled && s.subdl.apiKey) n++;
-  if (s.assrt.enabled && s.assrt.token) n++;
-  return n;
 }
 
 function languageLabel(code: string | undefined): string {

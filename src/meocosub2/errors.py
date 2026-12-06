@@ -19,3 +19,7 @@ class TranslationError(MeoCoSubError):
 
 class CaptureError(MeoCoSubError):
     """Screen capture or OCR failure."""
+
+
+class OcrUnavailableError(RuntimeError):
+    """Session OCR could not use the configured language."""

@@ -2,17 +2,21 @@ import { localizeMessage, t } from "../i18n";
 
 export function engineInstallProgress(message: string): string {
   const download =
-    /^(Model|Acceleration)(?: (\d+\/\d+))?: (\d{1,3})%(?: \(ETA: ([1-9]\d{0,4})s\))?$/.exec(
+    /^(Model|Acceleration|Matching runtime|Subtitle matching model)(?: (\d+\/\d+))?: (\d{1,3})%(?: \(ETA: ([1-9]\d{0,4})s\))?$/.exec(
       message,
     );
   if (download) {
     const [, asset, part, percent, seconds] = download;
     const progress =
-      asset === "Model"
-        ? t("Downloading model: {percent}%", { percent })
-        : part
-          ? t("Downloading acceleration part {part}: {percent}%", { part, percent })
-          : t("Downloading acceleration: {percent}%", { percent });
+      asset === "Matching runtime"
+        ? t("Downloading matching runtime: {percent}%", { percent })
+        : asset === "Subtitle matching model"
+          ? t("Downloading matching model: {percent}%", { percent })
+          : asset === "Model"
+            ? t("Downloading model: {percent}%", { percent })
+            : part
+              ? t("Downloading acceleration part {part}: {percent}%", { part, percent })
+              : t("Downloading acceleration: {percent}%", { percent });
     const remaining = Number(seconds);
     if (remaining >= 3600) {
       return `${progress} · ${t("About {hours} hr left", { hours: Math.ceil(remaining / 3600) })}`;

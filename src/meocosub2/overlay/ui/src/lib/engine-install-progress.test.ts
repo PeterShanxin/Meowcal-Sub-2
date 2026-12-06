@@ -26,6 +26,12 @@ describe("HY-MT download progress", () => {
     ["Model download reconnecting.", "Reconnecting…", "正在重新连接…"],
     ["Verifying the HY-MT model...", "Verifying the model…", "正在校验模型…"],
     ["Downloading Tencent HY-MT...", "Downloading model…", "正在下载模型…"],
+    [
+      "Matching runtime: 20% (ETA: 85s)",
+      "Downloading matching runtime: 20% · About 2 min left",
+      "正在下载匹配运行时：20% · 预计剩余 2 分钟",
+    ],
+    ["Subtitle matching model: 45%", "Downloading matching model: 45%", "正在下载匹配模型：45%"],
     ["Runtime: 25%", "Downloading engine: 25%", "正在下载引擎：25%"],
     [
       "Acceleration: 42% (ETA: 168s)",

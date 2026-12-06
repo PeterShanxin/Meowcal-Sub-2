@@ -8,11 +8,26 @@ import type {
 } from "../lib/types";
 import { accessToken } from "../lib/session";
 
+export class ComponentError extends Error {
+  readonly component: "translation" | "ocr";
+
+  constructor(message: string, component: "translation" | "ocr") {
+    super(message);
+    this.component = component;
+  }
+}
+
 const API_BASE = "";
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const init: RequestInit = {
     method,
+    signal,
     headers: {
       "Content-Type": "application/json",
       "X-Meowcal-Token": accessToken,
@@ -38,7 +53,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     }
     // The backend's own wording names the provider and the reason; the method and
     // path belong in the event log, not in front of the reader.
-    throw new Error(detail.trim() || `The backend returned ${res.status} ${res.statusText}.`);
+    const message = detail.trim() || `The backend returned ${res.status} ${res.statusText}.`;
+    const component = res.headers.get("X-Meowcal-Repair");
+    if (component === "translation" || component === "ocr")
+      throw new ComponentError(message, component);
+    throw new Error(message);
   }
   return (await res.json()) as T;
 }
@@ -64,6 +83,23 @@ export interface HydrateSeasonResponse {
   results: BackendSnapshot["search_results"];
   matches: BackendSnapshot["search_matches"];
   works: BackendSnapshot["search_works"];
+}
+
+export type RepairComponent = "translation" | "acceleration" | "ocr" | "matching";
+export interface RepairResult {
+  components: Record<
+    RepairComponent,
+    {
+      state: "healthy" | "restored" | "notInstalled" | "needsDownload" | "failed";
+      detail?: string;
+    }
+  >;
+  ocrLanguage: string;
+}
+
+export interface RepairProgress {
+  message: string;
+  completed: Partial<RepairResult["components"]>;
 }
 
 export interface PrepareBody {
@@ -122,10 +158,33 @@ export const api = {
     request<BackendSnapshot["config"]>("PUT", "/api/config", payload),
   getLanguages: () => request<LanguagesPayload>("GET", "/api/languages"),
   getEngineStatus: () => request<EngineStatus>("GET", "/api/engine/status"),
+  checkRepair: (
+    operationId: string,
+    allowDownload: boolean,
+    requireTranslation: boolean,
+    ocrPack?: string,
+  ) =>
+    request<RepairResult>("POST", "/api/engine/repair", {
+      allowDownload,
+      requireTranslation,
+      ocrPack,
+      operationId,
+    }),
+  getRepairProgress: (id: string, signal: AbortSignal) =>
+    request<RepairProgress | null>(
+      "GET",
+      `/api/engine/repair/progress?operationId=${encodeURIComponent(id)}`,
+      undefined,
+      signal,
+    ),
   installEngine: () => request<EngineStatus>("POST", "/api/engine/install"),
   getAutomaticProfile: () => request<AutomaticProfile | null>("GET", "/api/engine/automatic"),
-  configureAutomatic: (action: AutomaticAction, intent?: StartIntent) =>
-    request<AutomaticProfile | null>("POST", "/api/engine/automatic", { action, ...intent }),
+  configureAutomatic: (action: AutomaticAction, intent?: StartIntent, operationId?: string) =>
+    request<AutomaticProfile | null>("POST", "/api/engine/automatic", {
+      action,
+      ...intent,
+      operationId,
+    }),
   installOcrLanguage: (languageTag: string) =>
     request<{ status: string }>("POST", "/api/ocr/install", { languageTag }),
   search: (

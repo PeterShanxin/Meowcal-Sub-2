@@ -6,7 +6,7 @@ import { engineInstallProgress } from "../lib/engine-install-progress";
 import type { AutomaticProfile, EngineStatus } from "../lib/types";
 import "./automatic-translation.css";
 
-function downloadSize(bytes: number): string {
+export function downloadSize(bytes: number): string {
   return new Intl.NumberFormat(getLocale(), {
     style: "unit",
     unit: "megabyte",
@@ -47,7 +47,7 @@ export function AccelerationOffer({
       <h2 id="acceleration-title">{t("Speed up local translation?")}</h2>
       <p>
         {t(
-          "Download {size} to test whether your device can translate subtitles faster. You can also start now and set this up later in Settings.",
+          "Download {size} to test whether your device can translate subtitles faster. To start now, skip this download. You can install it later in Settings → Check & Repair.",
           { size: downloadSize(profile.downloadBytes) },
         )}
       </p>

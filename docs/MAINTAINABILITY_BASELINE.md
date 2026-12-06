@@ -52,6 +52,12 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `overlay/controller.py` | 2107 | 2114 | Carry operation IDs through the shared setup guards for repair and optional acceleration. |
+| `overlay/ui/src/app.tsx` | 1737 | 1745 | Keep one engine status request in flight and pause it during repair. |
+| `overlay/controller.py` | 2169 | 2107 | Keep session ownership in the controller and move Windows OCR maintenance to its own module. |
+| `overlay/ui/src/app.tsx` | 1802 | 1737 | Keep the repair result available across Settings and session errors; move the actionable source warning to its component. |
+| `overlay/ui/src/components/palette.tsx` | 1610 | 1623 | Offer a direct component repair from a failed preparation or OCR start. |
+| `overlay/ui/src/components/variants/settings.tsx` | 1347 | 1356 | Expose the repair section and share its result with the studio entry points. |
 | `overlay/controller.py` | 2164 | 2169 | Guard the session owner through a cold restart and recheck the selected session before starting capture. The eviction policy stays in the engine module. |
 | `overlay/controller.py` | 2179 | 2164 | Move session engine readiness to the live translation module. |
 | `overlay/ui/src/app.tsx` | 1803 | 1802 | Render the failed-acceleration notice in the automatic translation component. |

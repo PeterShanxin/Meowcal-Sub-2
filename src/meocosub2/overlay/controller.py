@@ -3,11 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import os
-import subprocess
-import tempfile
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
@@ -17,15 +13,15 @@ from uuid import uuid4
 
 from meocosub2 import engine
 from meocosub2.bilingual import split_bilingual
-from meocosub2.capture import available_ocr_languages, prepare_ocr
+from meocosub2.capture import prepare_ocr
 from meocosub2.config import AppConfig, config_to_payload, overlay_style_payload, save_config
 from meocosub2.core_client import CoreClientError
+from meocosub2.errors import OcrUnavailableError
 from meocosub2.event_log import log_event
 from meocosub2.gapfill import unanswered
 from meocosub2.languages import (
     is_chinese_family,
     language_label,
-    normalize_ocr_language,
     normalize_source_language,
     source_language_mode,
     source_result_matches_requested_language,
@@ -49,6 +45,8 @@ from meocosub2.models import (
     SubtitlePair,
     TargetAlignment,
 )
+from meocosub2.overlay.asset_repair import RepairReport, repair_assets
+from meocosub2.overlay.ocr_maintenance import install_ocr_language
 from meocosub2.overlay.source_downloads import SourceDownloads
 from meocosub2.overlay.subtitle_editor import (
     SaveEdits,
@@ -82,7 +80,6 @@ from meocosub2.sync import (
 )
 
 logger = logging.getLogger(__name__)
-CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 AUTO_SOURCE_CANDIDATE_LIMIT = 3
 AUTO_TARGET_CANDIDATE_LIMIT = 1
 # How many target files the viewer did not choose are weighed against the source,
@@ -198,18 +195,6 @@ def search_match_payload(match: AggregatedTitleMatch) -> dict[str, object]:
     }
 
 
-OCR_CAPABILITY_TAGS: dict[str, tuple[str, ...]] = {
-    "en-US": ("en-US",),
-    "zh-CN": ("zh-CN", "zh-Hans", "zh-Hans-CN"),
-    "zh-TW": ("zh-TW", "zh-Hant", "zh-Hant-TW"),
-    "ja-JP": ("ja-JP", "ja"),
-    "ko-KR": ("ko-KR", "ko"),
-    "es-ES": ("es-ES", "es"),
-    "fr-FR": ("fr-FR", "fr"),
-    "de-DE": ("de-DE", "de"),
-}
-
-
 class GuiController:
     def __init__(
         self,
@@ -256,119 +241,79 @@ class GuiController:
         return status.payload()
 
     async def install_engine_payload(self) -> dict[str, object]:
-        status = await asyncio.to_thread(engine.install_engine)
-        return status.payload()
+        async with self._exclusive_setup("Finish preparing or stop sync before repairing files."):
+            status = await asyncio.to_thread(engine.install_engine)
+            return status.payload()
 
     async def automatic_profile(
         self,
         action: engine.AutomaticAction | None = None,
         session_id: str | None = None,
         start_generation: int | None = None,
+        operation_id: str | None = None,
     ) -> engine.AutomaticProfile | None:
         has_start_intent = session_id is not None or start_generation is not None
         if action == "claim" or has_start_intent:
             self._ready_to_start(session_id, start_generation)
         if action not in {"download", "calibrate"}:
             return await engine.automatic_profile(action)
+        async with self._exclusive_setup(
+            "Finish preparing or stop sync before changing acceleration."
+        ):
+            generation = self._start_generation
+            try:
+                return await engine.automatic_profile(action, operation_id)
+            except (CoreClientError, TimeoutError):
+                if (
+                    action == "download"
+                    and has_start_intent
+                    and self._start_generation == generation
+                ):
+                    # Core stops the warmed worker for setup. Restore it before
+                    # the first subtitle starts its shorter per-line deadline.
+                    await prepare_session_translation(required=False)
+                raise
+
+    @asynccontextmanager
+    async def _exclusive_setup(self, message: str) -> AsyncIterator[None]:
         if (
             self._translation_setup
             or self._prepare_owner is not None
             or self._state.status == "stopping"
             or (self._sync_task is not None and not self._sync_task.done())
         ):
-            raise RuntimeError("Finish preparing or stop sync before changing acceleration.")
+            raise RuntimeError(message)
         self._translation_setup = True
-        generation = self._start_generation
         try:
             await self._stop_prefill()
-            return await engine.automatic_profile(action)
-        except (CoreClientError, TimeoutError):
-            if action == "download" and has_start_intent and self._start_generation == generation:
-                # Core stops the warmed worker for setup. Restore it before
-                # the first subtitle starts its shorter per-line deadline.
-                await prepare_session_translation(required=False)
-            raise
+            yield
         finally:
             self._translation_setup = False
 
-    async def install_ocr_language(self, language_tag: str) -> dict[str, object]:
-        normalized = normalize_ocr_language(language_tag)
-        capability_tags = OCR_CAPABILITY_TAGS.get(normalized)
-        if capability_tags is None:
-            raise ValueError(f"Unsupported OCR language: {language_tag}")
-
-        before_languages = {normalize_ocr_language(code) for code in available_ocr_languages()}
-        result_path = Path(tempfile.gettempdir()) / f"meowcal-sub2-ocr-install-{uuid4().hex}.json"
-        pattern_list = ", ".join(f"'{tag}'" for tag in capability_tags)
-        escaped_result_path = str(result_path).replace("'", "''")
-        escaped_label = normalized.replace("'", "''")
-        inner_script = (
-            f"$patterns = @({pattern_list}); "
-            f"Write-Host 'Installing OCR language pack: {escaped_label}...' -ForegroundColor Cyan; "
-            "$caps = @(); "
-            "foreach ($pattern in $patterns) { "
-            '  $caps += Get-WindowsCapability -Online | Where-Object { $_.Name -Like "Language.OCR*$pattern*" }; '
-            "} "
-            "$caps = @($caps | Sort-Object Name -Unique); "
-            "$supported = ($caps.Count -gt 0); "
-            "if ($supported) { "
-            "  $pending = @($caps | Where-Object { $_.State -ne 'Installed' }); "
-            "  if ($pending.Count -gt 0) { $pending | Add-WindowsCapability -Online | Out-Null }; "
-            "  $caps = @(); "
-            "  foreach ($pattern in $patterns) { "
-            '    $caps += Get-WindowsCapability -Online | Where-Object { $_.Name -Like "Language.OCR*$pattern*" }; '
-            "  } "
-            "  $caps = @($caps | Sort-Object Name -Unique); "
-            "  $installed = (@($caps | Where-Object { $_.State -eq 'Installed' }).Count -gt 0); "
-            "  $message = if ($installed) { 'OCR language pack is installed.' } else { 'OCR capability install completed, but Windows still does not report it as installed.' }; "
-            "} else { "
-            "  $installed = $false; "
-            "  $message = 'OCR language pack is not available on this system.'; "
-            "} "
-            "$payload = @{ supported = $supported; installed = $installed; message = $message; capabilities = @($caps | ForEach-Object { @{ name = $_.Name; state = $_.State } }) }; "
-            f"$payload | ConvertTo-Json -Compress | Set-Content -LiteralPath '{escaped_result_path}';"
-        )
-
-        outer_args = [
-            "powershell",
-            "-NoProfile",
-            "-Command",
-            "Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile -Command "
-            + inner_script.replace("'", "''")
-            + "'",
-        ]
-
-        await asyncio.to_thread(
-            subprocess.run,
-            outer_args,
-            check=False,
-            creationflags=CREATE_NO_WINDOW,
-        )
-        payload: dict[str, object] = {
-            "requested": normalized,
-            "supported": False,
-            "installed": False,
-            "message": f"{normalized} OCR pack is not available on this system.",
-            "capabilities": [],
-        }
-        try:
-            if result_path.exists():
-                payload.update(json.loads(result_path.read_text(encoding="utf-8")))
-        finally:
-            result_path.unlink(missing_ok=True)
-
-        after_languages = {normalize_ocr_language(code) for code in available_ocr_languages()}
-        payload["availableLanguages"] = sorted(after_languages)
-        payload["installed"] = normalized in after_languages
-        payload["changed"] = normalized not in before_languages and payload["installed"]
-        if payload["installed"]:
-            payload["message"] = "OCR language pack is installed."
-        elif payload.get("supported"):
-            payload["message"] = (
-                "Windows finished the install flow, but the OCR language still is not available. "
-                "Restart Windows or install the full language pack, or switch the source language."
+    async def check_repair(
+        self,
+        allow_download: bool,
+        require_translation: bool,
+        ocr_pack: str | None = None,
+        operation_id: str | None = None,
+    ) -> RepairReport:
+        if self._prefill_task is not None and not self._prefill_task.done():
+            raise RuntimeError(
+                "Wait for background subtitle translation to finish before checking files."
             )
-        return payload
+        async with self._exclusive_setup("Finish preparing or stop sync before repairing files."):
+            prepared = self._state.prepared_session
+            required = require_translation or (
+                prepared is not None
+                and (prepared.used_translation or prepared.session_mode == "ocr_fallback")
+            )
+            return await repair_assets(
+                self.config, required, allow_download, ocr_pack, operation_id
+            )
+
+    async def install_ocr_language(self, language_tag: str) -> dict[str, object]:
+        async with self._exclusive_setup("Finish preparing or stop sync before repairing files."):
+            return await install_ocr_language(language_tag)
 
     async def save_config_payload(self, payload: dict[str, object]) -> dict[str, object]:
         logger.info("Saving config")
@@ -1547,7 +1492,7 @@ class GuiController:
                 prefer_windows=not runtime.source_candidates,
             )
             if not resolution.available:
-                raise RuntimeError(resolution.warning_message)
+                raise OcrUnavailableError(resolution.warning_message)
             await self._stop_prefill()
             check_selection()
             warning = await restore_session_translation(runtime, resolution.warning_message)

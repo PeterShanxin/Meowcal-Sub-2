@@ -202,7 +202,8 @@ async def test_failed_download_warms_translation_for_pending_start_only(
     controller._prepared_runtime = PreparedRuntime(session_mode="ocr_fallback")
     calls = []
 
-    async def download(action):
+    async def download(action, operation_id):
+        assert operation_id is None
         assert action == "download"
         calls.append(action)
         if request_origin == "cancelled_start":
