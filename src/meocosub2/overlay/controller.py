@@ -34,6 +34,7 @@ from meocosub2.live_translation import (
     LiveTranslator,
     open_live_translator,
     prepare_session_translation,
+    restore_session_translation,
 )
 from meocosub2.models import (
     AppProgress,
@@ -1528,35 +1529,39 @@ class GuiController:
         log_event("session.start.requested", layer="backend", session_id=session_id)
         prepared, runtime = self._ready_to_start(session_id, start_generation)
         config = self.config
-        start_generation = self._start_generation
+        generation = self._start_generation
 
-        resolution = await prepare_ocr(
-            config.ocr_language,
-            config.ocr_engine,
-            prefer_windows=not runtime.source_candidates,
-        )
-        if not resolution.available:
-            raise RuntimeError(resolution.warning_message)
-        # Before the loop starts, not alongside it: the engine answers one
-        # request at a time, and an in-flight fill would hold the slot the
-        # session's first read waits on.
-        await self._stop_prefill()
-        async with self._lock:
+        def check_selection() -> None:
             if (
                 self._state.prepared_session is not prepared
                 or self._prepared_runtime is not runtime
-                or self._start_generation != start_generation
+                or self._start_generation != generation
             ):
                 raise ValueError("Subtitles changed. Start the newly prepared session.")
-            self._ready_to_start(session_id, start_generation)
-            self._state.status = "running"
-            self._state.error_message = ""
-            self._state.warning_message = resolution.warning_message
-            message = _running_message(self._prepared_runtime)
-            self._state.progress = AppProgress(stage="sync", message=message, current=1, total=1)
-            self._sync_task = asyncio.create_task(
-                self._run_sync_loop(runtime, replace(config, ocr_engine=resolution.engine))
+            self._ready_to_start(session_id, generation)
+
+        async with engine.translation_use():
+            resolution = await prepare_ocr(
+                config.ocr_language,
+                config.ocr_engine,
+                prefer_windows=not runtime.source_candidates,
             )
+            if not resolution.available:
+                raise RuntimeError(resolution.warning_message)
+            await self._stop_prefill()
+            check_selection()
+            warning = await restore_session_translation(runtime, resolution.warning_message)
+            async with self._lock:
+                check_selection()
+                self._state.status = "running"
+                self._state.error_message = ""
+                self._state.warning_message = warning
+                self._state.progress = AppProgress(
+                    stage="sync", message=_running_message(runtime), current=1, total=1
+                )
+                self._sync_task = asyncio.create_task(
+                    self._run_sync_loop(runtime, replace(config, ocr_engine=resolution.engine))
+                )
         log_event(
             "ocr.engine.ready",
             layer="backend",
@@ -1734,6 +1739,7 @@ class GuiController:
                 await previous
         await self._emit_app_state()
 
+    @engine.translation_use()
     async def _run_prefill(self, pair: SubtitlePair) -> None:
         try:
             await fill_before_the_session(pair, self.config, self._report_prefill)
@@ -1782,9 +1788,8 @@ class GuiController:
                 self._state.gap_fill = replace(self._state.gap_fill, active=False)
         await self._emit_app_state()
 
+    @engine.translation_use()
     async def _run_sync_loop(self, runtime: PreparedRuntime, config: AppConfig) -> None:
-        # Debug events ride alongside the normal broadcast path so the dashboard
-        # panel can inspect OCR timing without changing capture behavior.
         debug_cb = self._make_debug_broadcast() if config.debug_mode else None
         opened: list = []
         opening = asyncio.Lock()

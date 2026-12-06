@@ -9,6 +9,7 @@ from meocosub2 import engine
 from meocosub2.config import AppConfig
 from meocosub2.errors import TranslationError
 from meocosub2.matcher import SubtitleMatcher
+from meocosub2.models import PreparedRuntime
 from meocosub2.translator import TranslationClient, open_translation_client
 
 logger = logging.getLogger(__name__)
@@ -80,6 +81,20 @@ async def prepare_session_translation(*, required: bool) -> str:
         logger.warning("Preparing without local translation: %s", exc)
         return _NO_ENGINE_WARNING
     return ""
+
+
+async def restore_session_translation(runtime: PreparedRuntime, ocr_warning: str) -> str:
+    if not engine.translation_was_released():
+        return ocr_warning
+    has_file_answer = bool(runtime.target_lines) or any(
+        line.translated
+        for candidate in runtime.source_candidates
+        for line in candidate.pair.source_lines
+    )
+    warning = await prepare_session_translation(
+        required=not runtime.source_candidates or not has_file_answer
+    )
+    return " ".join(filter(None, (ocr_warning, warning)))
 
 
 async def open_live_translator(config: AppConfig) -> tuple[TranslationClient, LiveTranslator]:

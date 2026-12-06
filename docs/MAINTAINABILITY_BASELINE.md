@@ -52,6 +52,7 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `overlay/controller.py` | 2164 | 2169 | Guard the session owner through a cold restart and recheck the selected session before starting capture. The eviction policy stays in the engine module. |
 | `overlay/controller.py` | 2179 | 2164 | Move session engine readiness to the live translation module. |
 | `overlay/ui/src/app.tsx` | 1803 | 1802 | Render the failed-acceleration notice in the automatic translation component. |
 | `main.rs` | 1181 | 1183 | Register the provider help command. |
