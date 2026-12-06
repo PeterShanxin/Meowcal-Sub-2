@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,11 +36,16 @@ class InstallPaths:
         )
 
 
-def runtime_matches(directory: Path, runtime: Runtime) -> bool:
-    return all(
-        file_matches(directory / item.relative_path, item.size_bytes, item.sha256)
-        for item in (runtime.executable, *runtime.libraries)
-    )
+def runtime_matches(
+    directory: Path, runtime: Runtime, checked_file: Callable[[], None] | None = None
+) -> bool:
+    for item in (runtime.executable, *runtime.libraries):
+        matches = file_matches(directory / item.relative_path, item.size_bytes, item.sha256)
+        if checked_file is not None:
+            checked_file()
+        if not matches:
+            return False
+    return True
 
 
 def file_matches(path: Path, expected_size: int, expected_sha256: str) -> bool:

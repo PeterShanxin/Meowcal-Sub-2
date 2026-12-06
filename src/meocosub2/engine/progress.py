@@ -3,6 +3,21 @@
 import re
 import threading
 from dataclasses import dataclass, field
+from typing import Literal, NotRequired
+
+from typing_extensions import TypedDict
+
+State = Literal["healthy", "restored", "notInstalled", "needsDownload", "failed"]
+
+
+class Component(TypedDict):
+    state: State
+    detail: NotRequired[str]
+
+
+class RepairSnapshot(TypedDict):
+    message: str
+    completed: dict[str, Component]
 
 
 @dataclass(frozen=True)
@@ -42,9 +57,25 @@ class InstallJob:
     supersedes_previous: bool = False
     done: bool = False
     thread: threading.Thread | None = field(default=None, repr=False)
+    operation_id: str | None = None
+    _completed: dict[str, Component] = field(default_factory=dict, repr=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def advance(self, message: str, completed: dict[str, Component]) -> None:
+        with self._lock:
+            self._completed.update(completed)
+            self.message = message
+            self.percent = 0
+
+    def snapshot(self) -> RepairSnapshot:
+        with self._lock:
+            return {"message": self.message, "completed": self._completed.copy()}
 
     def report(self, message: str) -> None:
-        self.message = message
         match = re.search(r"\b(\d{1,3})%", message)
-        if match:
-            self.percent = min(99, int(match.group(1)))
+        with self._lock:
+            self.message = message
+            if match:
+                self.percent = min(99, int(match.group(1)))
+            elif self.operation_id is not None:
+                self.percent = 0

@@ -87,6 +87,7 @@ class StartSessionBody(BaseModel):
 
 class AutomaticProfileBody(StartSessionBody):
     action: AutomaticAction
+    operationId: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class OcrInstallBody(BaseModel):
@@ -188,7 +189,7 @@ class OverlayServer:
         async def api_configure_automatic(body: AutomaticProfileBody) -> AutomaticProfile | None:
             try:
                 return await self.controller.automatic_profile(
-                    body.action, body.sessionId, body.startGeneration
+                    body.action, body.sessionId, body.startGeneration, body.operationId
                 )
             except CoreClientError as exc:
                 logger.warning(

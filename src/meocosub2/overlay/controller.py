@@ -250,6 +250,7 @@ class GuiController:
         action: engine.AutomaticAction | None = None,
         session_id: str | None = None,
         start_generation: int | None = None,
+        operation_id: str | None = None,
     ) -> engine.AutomaticProfile | None:
         has_start_intent = session_id is not None or start_generation is not None
         if action == "claim" or has_start_intent:
@@ -261,7 +262,7 @@ class GuiController:
         ):
             generation = self._start_generation
             try:
-                return await engine.automatic_profile(action)
+                return await engine.automatic_profile(action, operation_id)
             except (CoreClientError, TimeoutError):
                 if (
                     action == "download"
@@ -290,7 +291,11 @@ class GuiController:
             self._translation_setup = False
 
     async def check_repair(
-        self, allow_download: bool, require_translation: bool, ocr_pack: str | None = None
+        self,
+        allow_download: bool,
+        require_translation: bool,
+        ocr_pack: str | None = None,
+        operation_id: str | None = None,
     ) -> RepairReport:
         if self._prefill_task is not None and not self._prefill_task.done():
             raise RuntimeError(
@@ -302,7 +307,9 @@ class GuiController:
                 prepared is not None
                 and (prepared.used_translation or prepared.session_mode == "ocr_fallback")
             )
-            return await repair_assets(self.config, required, allow_download, ocr_pack)
+            return await repair_assets(
+                self.config, required, allow_download, ocr_pack, operation_id
+            )
 
     async def install_ocr_language(self, language_tag: str) -> dict[str, object]:
         async with self._exclusive_setup("Finish preparing or stop sync before repairing files."):

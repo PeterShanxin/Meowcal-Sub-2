@@ -917,9 +917,16 @@ export function App(): JSX.Element {
     }
   }, []);
 
-  const refreshEngine = useCallback(async (): Promise<void> => {
-    const engine = await api.getEngineStatus().catch(() => null);
-    if (engine) store.set({ engine });
+  const engineRequest = useRef<Promise<void>>();
+  const refreshEngine = useCallback((): Promise<void> => {
+    engineRequest.current ??= api
+      .getEngineStatus()
+      .then((engine) => store.set({ engine }))
+      .catch(() => {})
+      .finally(() => {
+        engineRequest.current = undefined;
+      });
+    return engineRequest.current;
   }, []);
 
   const startSync = useCallback(async (intent: StartIntent) => {
@@ -1086,11 +1093,12 @@ export function App(): JSX.Element {
   // The engine installs in the background and starts with the first session, so
   // the badge has to keep asking rather than trust the bootstrap snapshot.
   useEffect(() => {
+    if (repair.working) return;
     const busy = engineStatus?.phase === "installing";
     const period = busy ? 1000 : 15000;
     const timer = window.setInterval(() => void refreshEngine(), period);
     return () => window.clearInterval(timer);
-  }, [engineStatus?.phase, refreshEngine]);
+  }, [engineStatus?.phase, repair.working, refreshEngine]);
 
   const [preferredSettingsSection, setPreferredSettingsSection] = useState<"sources" | "repair">();
   const openSettingsAt = useCallback(

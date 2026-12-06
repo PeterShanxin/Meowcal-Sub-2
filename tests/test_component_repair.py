@@ -81,7 +81,9 @@ def test_same_size_dll_damage_recovers_from_verified_cache_offline(bge):
     assert repair._check_bge(False, lambda _: None) == {"state": "restored"}
     assert dll.read_bytes() == b"library"
     paths.runtime_archive.unlink()
-    assert repair._check_bge(True, lambda _: None) == {"state": "healthy"}
+    messages = []
+    assert repair._check_bge(True, messages.append) == {"state": "healthy"}
+    assert messages == [f"Matching files: {count}/3" for count in range(4)]
     repair.bge_runtime.shutdown.assert_called_once()
 
 

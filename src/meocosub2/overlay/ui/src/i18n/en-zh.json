@@ -370,5 +370,19 @@
   "Subtitle recognition": "字幕识别",
   "Subtitle matching": "字幕匹配",
   "Downloading matching runtime: {percent}%": "正在下载匹配运行时：{percent}%",
-  "Downloading matching model: {percent}%": "正在下载匹配模型：{percent}%"
+  "Downloading matching model: {percent}%": "正在下载匹配模型：{percent}%",
+  "Verifying translation engine files…": "正在校验翻译引擎文件…",
+  "Verifying the translation model…": "正在校验翻译模型…",
+  "Restoring translation files…": "正在恢复翻译文件…",
+  "Verifying translation acceleration…": "正在校验翻译加速组件…",
+  "Restoring translation acceleration…": "正在恢复翻译加速组件…",
+  "Starting the translation engine…": "正在启动翻译引擎…",
+  "Testing a sample translation…": "正在翻译测试样句…",
+  "Restarting the translation engine…": "正在重启翻译引擎…",
+  "Verifying the translation model · {percent}%": "正在校验翻译模型 · {percent}%",
+  "Testing translation performance · trial {current} of {total}": "正在测试翻译性能 · 第 {current}/{total} 次",
+  "Verifying subtitle matching · {checked}/{total} files": "正在校验字幕匹配文件 · {checked}/{total}",
+  "Elapsed {time}": "已用时 {time}",
+  "Starting the selected translation engine…": "正在启动选定的翻译引擎…",
+  "Retry acceleration download ({size})": "重新下载加速组件（{size}）"
 }

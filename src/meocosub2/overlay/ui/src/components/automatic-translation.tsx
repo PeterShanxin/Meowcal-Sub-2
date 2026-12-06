@@ -6,7 +6,7 @@ import { engineInstallProgress } from "../lib/engine-install-progress";
 import type { AutomaticProfile, EngineStatus } from "../lib/types";
 import "./automatic-translation.css";
 
-function downloadSize(bytes: number): string {
+export function downloadSize(bytes: number): string {
   return new Intl.NumberFormat(getLocale(), {
     style: "unit",
     unit: "megabyte",

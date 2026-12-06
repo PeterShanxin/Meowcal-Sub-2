@@ -159,9 +159,13 @@ receipt. File timestamps do not determine whether Core needs downloading.
 
 ## Check and repair
 
-The authenticated studio route `POST /api/engine/repair` calls Core's `checkRepair` with `allowDownload` false for the first pass. `requireTranslation` is set for a prepared session that needs translation or when the viewer requests translation setup. Core verifies its translation and acceleration files and reports each result independently. A follow-up download requires a separate click. Checking files does not request performance calibration.
+The authenticated studio route `POST /api/engine/repair` calls Core's `checkRepair` with `allowDownload` false for the first pass. `requireTranslation` is set for a prepared session that needs translation or when the viewer requests translation setup. Core verifies its translation and acceleration files and reports each result independently. A follow-up download requires a separate click. Core reuses a healthy calibration and retests after replacing damaged acceleration files.
 
 Sub 2 verifies the selected OCR path by recognizing a small generated blank image. An explicit language-pack action refreshes Windows recognition languages and repeats recognition. The independent BGE verifier checks the GGUF, executable and runtime DLLs against the shipped manifest. It can extract a trusted cached runtime archive offline. A never-installed matcher stays optional. Repair runs while sync, session preparation and background subtitle translation are idle.
+
+The studio supplies a new `operationId` to each repair or optional acceleration download. While the request is running, `GET /api/engine/repair/progress?operationId=…` reads the local setup job and returns its current worker message and completed findings. Unknown or finished operations return JSON `null`. Core model verification reports its own byte percentage, Automatic trials report the current trial, and the BGE verifier reports counted manifest files. The studio stops polling after the result and starts an explicit retry with a fresh ID.
+
+When translation is verified and acceleration is uninstalled, the result reads the Automatic profile. An eligible `canDownload` result supplies the component size even after the one-time offer was skipped. An explicit click calls `configureAutomatic` with `action: "download"`, then reruns the offline check. A setup failure retains the other findings and permits a retry.
 
 ## HY-MT download progress
 

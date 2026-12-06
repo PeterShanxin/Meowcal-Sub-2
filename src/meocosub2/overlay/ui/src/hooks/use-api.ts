@@ -19,9 +19,15 @@ export class ComponentError extends Error {
 
 const API_BASE = "";
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const init: RequestInit = {
     method,
+    signal,
     headers: {
       "Content-Type": "application/json",
       "X-Meowcal-Token": accessToken,
@@ -91,6 +97,11 @@ export interface RepairResult {
   ocrLanguage: string;
 }
 
+export interface RepairProgress {
+  message: string;
+  completed: Partial<RepairResult["components"]>;
+}
+
 export interface PrepareBody {
   mode: "subtitle_pair" | "ocr_fallback" | "auto_candidates";
   matchId?: string | null;
@@ -147,16 +158,33 @@ export const api = {
     request<BackendSnapshot["config"]>("PUT", "/api/config", payload),
   getLanguages: () => request<LanguagesPayload>("GET", "/api/languages"),
   getEngineStatus: () => request<EngineStatus>("GET", "/api/engine/status"),
-  checkRepair: (allowDownload: boolean, requireTranslation: boolean, ocrPack?: string) =>
+  checkRepair: (
+    operationId: string,
+    allowDownload: boolean,
+    requireTranslation: boolean,
+    ocrPack?: string,
+  ) =>
     request<RepairResult>("POST", "/api/engine/repair", {
       allowDownload,
       requireTranslation,
       ocrPack,
+      operationId,
     }),
+  getRepairProgress: (id: string, signal: AbortSignal) =>
+    request<RepairProgress | null>(
+      "GET",
+      `/api/engine/repair/progress?operationId=${encodeURIComponent(id)}`,
+      undefined,
+      signal,
+    ),
   installEngine: () => request<EngineStatus>("POST", "/api/engine/install"),
   getAutomaticProfile: () => request<AutomaticProfile | null>("GET", "/api/engine/automatic"),
-  configureAutomatic: (action: AutomaticAction, intent?: StartIntent) =>
-    request<AutomaticProfile | null>("POST", "/api/engine/automatic", { action, ...intent }),
+  configureAutomatic: (action: AutomaticAction, intent?: StartIntent, operationId?: string) =>
+    request<AutomaticProfile | null>("POST", "/api/engine/automatic", {
+      action,
+      ...intent,
+      operationId,
+    }),
   installOcrLanguage: (languageTag: string) =>
     request<{ status: string }>("POST", "/api/ocr/install", { languageTag }),
   search: (

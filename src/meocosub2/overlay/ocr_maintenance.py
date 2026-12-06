@@ -14,7 +14,7 @@ from PIL import Image
 
 from meocosub2 import native_ocr
 from meocosub2.capture import available_ocr_languages, resolve_ocr_language
-from meocosub2.engine.repair import Component
+from meocosub2.engine.progress import Component
 from meocosub2.languages import normalize_ocr_language
 
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0

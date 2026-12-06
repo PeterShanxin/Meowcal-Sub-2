@@ -1,11 +1,34 @@
+import { useEffect, useState } from "react";
 import type { AssetRepair } from "../../hooks/use-asset-repair";
 import type { RepairComponent, RepairResult } from "../../hooks/use-api";
 import { localizeError, localizeMessage, t } from "../../i18n";
-import { engineInstallProgress } from "../../lib/engine-install-progress";
+import { repairProgress } from "../../lib/repair-progress";
 import type { EngineStatus } from "../../lib/types";
+import { downloadSize } from "../automatic-translation";
 import "./repair-section.css";
 
 type State = RepairResult["components"][RepairComponent]["state"];
+
+function RunningCheck({ startedAt, message }: { startedAt: number; message: string }): JSX.Element {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(performance.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
+  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  const { label, percent } = repairProgress(message);
+  return (
+    <div className="repair-running">
+      <div className="repair-current" role="status">
+        <span className="repair-spinner" aria-hidden="true" />
+        {label}
+      </div>
+      <small>{t("Elapsed {time}", { time })}</small>
+      {percent !== undefined && <progress aria-label={label} max={100} value={percent} />}
+    </div>
+  );
+}
 
 export function RepairSection({
   engine,
@@ -32,6 +55,7 @@ export function RepairSection({
   };
   const blocked = working || syncing || engine?.phase === "installing";
   const rows = Object.keys(names) as RepairComponent[];
+  const findings = report?.components ?? repair.progress?.completed;
   const needsFiles = rows.some(
     (key) =>
       key !== "ocr" &&
@@ -65,17 +89,17 @@ export function RepairSection({
           </button>
         )}
       </div>
+      {repair.startedAt !== undefined && (
+        <RunningCheck
+          startedAt={repair.startedAt}
+          message={repair.progress?.message ?? "Checking local files…"}
+        />
+      )}
       <div role="status">
-        {working && (
-          <p>
-            {engine?.phase === "installing"
-              ? engineInstallProgress(engine.message)
-              : t("Checking local files…")}
-          </p>
-        )}
         {!working && report && (
           <p>
-            {Object.values(report.components).some(
+            {repair.accelerationError ||
+            Object.values(report.components).some(
               (item) => item.state === "failed" || item.state === "needsDownload",
             )
               ? t("Some components need attention. See the results below.")
@@ -85,17 +109,40 @@ export function RepairSection({
         {syncing && <p>{t("Stop sync before checking local files.")}</p>}
       </div>
       {error && <p role="alert">{localizeError(error)}</p>}
-      {report && (
+      {findings && (
         <dl className="repair-results" aria-live="polite">
           {rows.map((key) => {
-            const item = report.components[key];
+            const item = findings[key];
+            if (!item) return null;
             return (
               <div key={key} data-state={item.state}>
                 <dt>{names[key]}</dt>
                 <dd>
                   <strong>{states[item.state]}</strong>
                   {item.detail && <small>{localizeMessage(item.detail)}</small>}
-                  {key === "translation" && item.state === "notInstalled" && (
+                  {key === "acceleration" && repair.accelerationError && (
+                    <small role="alert">{localizeError(repair.accelerationError)}</small>
+                  )}
+                  {report &&
+                    key === "acceleration" &&
+                    item.state === "notInstalled" &&
+                    !engine?.cpuLocked &&
+                    repair.accelerationBytes !== undefined && (
+                      <button
+                        type="button"
+                        disabled={blocked}
+                        onClick={() => void repair.installAcceleration()}
+                      >
+                        {repair.accelerationError
+                          ? t("Retry acceleration download ({size})", {
+                              size: downloadSize(repair.accelerationBytes),
+                            })
+                          : t("Download acceleration ({size})", {
+                              size: downloadSize(repair.accelerationBytes),
+                            })}
+                      </button>
+                    )}
+                  {report && key === "translation" && item.state === "notInstalled" && (
                     <button
                       type="button"
                       disabled={blocked}
@@ -104,7 +151,7 @@ export function RepairSection({
                       {t("Set up local translation")}
                     </button>
                   )}
-                  {key === "ocr" && item.state === "needsDownload" && (
+                  {report && key === "ocr" && item.state === "needsDownload" && (
                     <button
                       type="button"
                       disabled={blocked}

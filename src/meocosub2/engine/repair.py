@@ -5,24 +5,17 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
-from typing import Any, Literal, NotRequired, cast
-
-from typing_extensions import TypedDict
+from typing import Any, cast
 
 from meocosub2.core_client import CoreClient, CoreClientError
 from meocosub2.engine import PROFILE_DOWNLOAD_TIMEOUT_S, install
 from meocosub2.engine import runtime as bge_runtime
 from meocosub2.engine.manifest import load_manifest
 from meocosub2.engine.paths import file_matches, own_paths, runtime_matches
+from meocosub2.engine.progress import Component, InstallJob, State
 
 logger = logging.getLogger(__name__)
-State = Literal["healthy", "restored", "notInstalled", "needsDownload", "failed"]
 STATES = {"healthy", "restored", "notInstalled", "needsDownload", "failed"}
-
-
-class Component(TypedDict):
-    state: State
-    detail: NotRequired[str]
 
 
 def _component(value: Any) -> Component:
@@ -50,9 +43,23 @@ def _check_bge(allow_download: bool, progress: Callable[[str], None]) -> Compone
         paths.embedding_model_dir.mkdir(parents=True, exist_ok=True)
     recovered = install.restore_previous_runtime(paths, runtime)
     model = manifest.embedding.artifact
-    runtime_ok = runtime_matches(paths.runtime_dir, runtime)
-    if runtime_ok and file_matches(paths.embedding_model, model.size_bytes, model.sha256):
-        return {"state": "restored" if recovered else "healthy"}
+    # Count only files whose stat/hash check finished, including a failed check.
+    total = len(runtime.libraries) + 2
+    checked = 0
+
+    def checked_file() -> None:
+        nonlocal checked
+        checked += 1
+        progress(f"Matching files: {checked}/{total}")
+
+    progress(f"Matching files: 0/{total}")
+    runtime_ok = runtime_matches(paths.runtime_dir, runtime, checked_file)
+    if runtime_ok:
+        model_ok = file_matches(paths.embedding_model, model.size_bytes, model.sha256)
+        checked_file()
+        if model_ok:
+            return {"state": "restored" if recovered else "healthy"}
+    progress("Checking the matching runtime cache…")
     if not allow_download and (
         runtime_ok
         or not file_matches(
@@ -60,6 +67,7 @@ def _check_bge(allow_download: bool, progress: Callable[[str], None]) -> Compone
         )
     ):
         return {"state": "needsDownload"}
+    progress("Restoring subtitle matching files…")
     bge_runtime.shutdown()
     installed = install.install_embedding(
         paths,
@@ -76,14 +84,14 @@ async def check_components(
     bge_lock: asyncio.Lock,
     require_translation: bool,
     allow_download: bool,
-    progress: Callable[[str], None],
+    job: InstallJob,
 ) -> dict[str, Component]:
     try:
         result = await core().request(
             "checkRepair",
             {"requireTranslation": require_translation, "allowDownload": allow_download},
             timeout_s=PROFILE_DOWNLOAD_TIMEOUT_S,
-            progress=progress,
+            progress=job.report,
         )
         rows = {key: _component(result.get(key)) for key in ("translation", "acceleration")}
     except (CoreClientError, OSError) as error:
@@ -91,10 +99,10 @@ async def check_components(
             key: Component(state="failed", detail=str(error))
             for key in ("translation", "acceleration")
         }
-    progress("Checking subtitle matching files…")
+    job.advance("Checking subtitle matching files…", rows)
     try:
         async with bge_lock:
-            work = asyncio.create_task(asyncio.to_thread(_check_bge, allow_download, progress))
+            work = asyncio.create_task(asyncio.to_thread(_check_bge, allow_download, job.report))
             try:
                 rows["matching"] = await asyncio.shield(work)
             except asyncio.CancelledError:

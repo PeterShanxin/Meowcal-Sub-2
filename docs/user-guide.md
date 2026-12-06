@@ -103,9 +103,13 @@ language** shows it.
 
 Open **Settings → Check & Repair**, then select **Check & Repair**. A translation or OCR setup error in the studio also has a **Check & Repair** button that starts the check immediately.
 
+During the check, the current stage and elapsed time stay visible. Model verification reports bytes checked as a percentage. Subtitle matching counts verified files. Performance tests show the current trial, and downloads show an estimate when available. Completed component results appear while the remaining checks continue.
+
 The results cover local translation, translation acceleration, subtitle recognition, and subtitle matching. The first pass verifies files and uses available local copies. Choose **Download and repair** for files that still need a download, or **Install … OCR pack** for the indicated Windows language. Windows may ask for administrator approval. A failed component has its own result, so you can see which others are ready. After reconnecting, use **Check again** or **Retry download**.
 
-Translation can remain optional for human subtitle tracks. Choose **Set up local translation** to add it. The check leaves an unused subtitle matching model uninstalled and preserves existing acceleration calibration.
+On supported devices, **Download acceleration** appears beside the optional translation acceleration result, even if you skipped the earlier offer. Its size is shown before you choose. Downloading runs the device performance test and then verifies the installed files. If it fails, retry from the same result.
+
+Translation can remain optional for human subtitle tracks. Choose **Set up local translation** to add it. The check leaves an unused subtitle matching model uninstalled and reuses valid acceleration calibration.
 
 ### Local translation
 

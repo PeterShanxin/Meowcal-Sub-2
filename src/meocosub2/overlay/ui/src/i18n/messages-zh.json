@@ -229,5 +229,12 @@
   "Checking local translation files...": "正在校验本地翻译文件…",
   "The installed accelerator is damaged and unavailable on the current profile.": "已安装的加速组件损坏，当前配置下无法使用。",
   "Windows returned an unreadable OCR installation result.": "无法读取 Windows 返回的 OCR 安装结果。",
-  "Windows did not complete the OCR installation. Try again or add the language in Windows Settings.": "Windows 未能完成 OCR 安装。请重试，或在 Windows 设置中添加该语言。"
+  "Windows did not complete the OCR installation. Try again or add the language in Windows Settings.": "Windows 未能完成 OCR 安装。请重试，或在 Windows 设置中添加该语言。",
+  "Checking the matching runtime cache…": "正在检查字幕匹配运行时缓存…",
+  "Restoring subtitle matching files…": "正在恢复字幕匹配文件…",
+  "Installing the Windows OCR language pack…": "正在安装 Windows 字幕识别语言包…",
+  "Verifying the installed OCR language pack…": "正在校验已安装的字幕识别语言包…",
+  "Preparing acceleration…": "正在准备加速组件…",
+  "Checking Windows, memory, and storage...": "正在检查 Windows、内存和存储空间…",
+  "Translation runtime verified.": "翻译运行时已通过校验。"
 }

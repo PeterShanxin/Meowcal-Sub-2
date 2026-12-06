@@ -5,6 +5,7 @@
 The next app release candidate bundles Meowcal Core 0.2.5. This entry describes
 the candidate. The currently published Sub 2 release is v0.4.3.
 
+- **Settings → Check & Repair** checks translation, acceleration, subtitle recognition and subtitle matching. It shows live progress, restores available local copies first, and offers downloads for remaining issues. On supported devices you can also install acceleration here after skipping the first offer.
 - Local translation measures performance and chooses between CPU, GPU, and a
   supported NPU. When an existing installation needs an optional acceleration
   component, **Start OCR and sync** offers it once after you select the capture
@@ -19,6 +20,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 
 下一次妙影 2 发行的候选版本将附带 Meowcal Core 0.2.5。以下是候选版本的变化。当前已发布的妙影 2 版本为 v0.4.3。
 
+- **设置 → 检查与修复**可检查翻译、翻译加速、字幕识别和字幕匹配。界面显示实时进度，优先使用本机副本修复，仍缺文件时再询问是否下载。支持加速的设备此前若跳过安装，也能在这里补装。
 - 本地翻译会实测性能，在 CPU、GPU 和受支持的 NPU 之间选择。旧版升级后，如果设备可用的加速组件尚未安装，点**开始识别并同步**并确认选区后，应用会对该组件提示一次。点**跳过并开始**即可用现有配置继续。
 - 停止同步后，可在**设置 → 翻译 → 翻译加速**下载组件或重新校准。开始时如果可选组件下载失败，应用会恢复本地翻译，并在控制栏提示。如果设置页提示当前使用 CPU、需要重启，请重启应用后再重新校准。
 

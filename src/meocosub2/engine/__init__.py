@@ -7,7 +7,7 @@ import logging
 import threading
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal
 
 from typing_extensions import TypedDict
 
@@ -17,11 +17,9 @@ from meocosub2.engine import runtime as embedding_runtime
 from meocosub2.engine.idle import TranslationCoreClient, TranslationIdle
 from meocosub2.engine.manifest import load_manifest
 from meocosub2.engine.paths import own_paths
+from meocosub2.engine.progress import Component, RepairSnapshot
 from meocosub2.engine.progress import EngineStatus as EngineStatus
 from meocosub2.engine.progress import InstallJob as _InstallJob
-
-if TYPE_CHECKING:
-    from meocosub2.engine.repair import Component
 
 logger = logging.getLogger(__name__)
 
@@ -184,13 +182,13 @@ def install_engine() -> EngineStatus:
 
 
 @contextmanager
-def setup_progress(message: str) -> Iterator[_InstallJob]:
+def setup_progress(message: str, operation_id: str | None = None) -> Iterator[_InstallJob]:
     global _install_job
     with _install_lock:
         if _install_job is not None and not _install_job.done:
             raise EngineStartError("Wait for the translation engine setup to finish.")
         previous_job = _install_job
-        job = _InstallJob(message=message)
+        job = _InstallJob(message=message, operation_id=operation_id)
         _install_job = job
     _invalidate_ready()
     try:
@@ -198,6 +196,13 @@ def setup_progress(message: str) -> Iterator[_InstallJob]:
     finally:
         with _install_lock:
             _install_job = None if job.supersedes_previous else previous_job
+
+
+def repair_progress(operation_id: str) -> RepairSnapshot | None:
+    # Reading a repair must never wait for the serialized Core connection.
+    with _install_lock:
+        job = _install_job
+        return job.snapshot() if job is not None and job.operation_id == operation_id else None
 
 
 @translation_use()
@@ -209,7 +214,7 @@ async def check_repair(
     global _repair_error, _ready_generation, _released_ready
     _released_ready = True
     rows = await check_components(
-        _core, _embedding_install_lock, require_translation, allow_download, job.report
+        _core, _embedding_install_lock, require_translation, allow_download, job
     )
     with _install_lock:
         state = rows["translation"]["state"]
@@ -239,7 +244,9 @@ def _automatic_result(result: dict[str, Any]) -> AutomaticProfile:
     }
 
 
-async def automatic_profile(action: AutomaticAction | None = None) -> AutomaticProfile | None:
+async def automatic_profile(
+    action: AutomaticAction | None = None, operation_id: str | None = None
+) -> AutomaticProfile | None:
     """Query the optional profile or configure it with the owned translation Core."""
     client = _core()
     hello = client.hello_result
@@ -254,7 +261,9 @@ async def automatic_profile(action: AutomaticAction | None = None) -> AutomaticP
                 if action == "download"
                 else PROFILE_CALIBRATION_TIMEOUT_S
             )
-            with setup_progress("Checking Automatic translation performance...") as job:
+            with setup_progress(
+                "Checking Automatic translation performance...", operation_id
+            ) as job:
                 result = await client.request(
                     method, params, timeout_s=timeout_s, progress=job.report
                 )
