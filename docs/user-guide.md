@@ -293,6 +293,8 @@ The live dock has these controls:
   different cut of the video.
 - **Stop sync** ends the session.
 
+**Unreleased — idle model release.** After you stop sync, the translation model stays ready for a quick restart. Five minutes without translation activity releases its inference resources. Active background translation can finish first. The next session loads the model from your saved downloads and Automatic calibration.
+
 When the session has a warning, for example an OCR engine fallback, the dock's
 resting dot changes to **!**, and the open dock has a **!** button. The button
 replaces the controls with the warning text; select it again to return to the

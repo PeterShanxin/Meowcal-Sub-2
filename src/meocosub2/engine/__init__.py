@@ -6,6 +6,8 @@ import asyncio
 import logging
 import re
 import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -14,6 +16,7 @@ from typing_extensions import TypedDict
 from meocosub2.core_client import CoreClient, CoreClientError, CoreError, resolve_core_executable
 from meocosub2.engine import install as embedding_install
 from meocosub2.engine import runtime as embedding_runtime
+from meocosub2.engine.idle import TranslationCoreClient, TranslationIdle
 from meocosub2.engine.manifest import load_manifest
 from meocosub2.engine.paths import own_paths
 
@@ -100,11 +103,35 @@ _embedding_start_lock = asyncio.Lock()
 _embedding_install_lock = asyncio.Lock()
 
 
+def _release_translation() -> None:
+    global _released_ready
+    with _client_lock:
+        client = _client
+    if client is not None and client.process_generation is not None:
+        _released_ready |= _ready_generation is not None
+        _invalidate_ready()
+        client.close_sync()
+
+
+_idle = TranslationIdle(_release_translation)
+_released_ready = False
+
+
+@asynccontextmanager
+async def translation_use() -> AsyncIterator[None]:
+    async with _idle.use():
+        yield
+
+
+def translation_was_released() -> bool:
+    return _released_ready
+
+
 def _core() -> CoreClient:
     global _client
     with _client_lock:
         if _client is None:
-            _client = CoreClient(resolve_core_executable())
+            _client = TranslationCoreClient(resolve_core_executable(), _idle)
         return _client
 
 
@@ -258,9 +285,10 @@ async def automatic_profile(action: AutomaticAction | None = None) -> AutomaticP
     return _automatic_result(result)
 
 
+@translation_use()
 async def ensure_ready(timeout_s: float = STARTUP_TIMEOUT_S) -> None:
     """Ask Core to verify, start, and health-check the pinned HY-MT model."""
-    global _ready_generation, _repair_error
+    global _ready_generation, _repair_error, _released_ready
     client = _core()
     async with _translation_ready_lock:
         generation = client.process_generation
@@ -280,12 +308,14 @@ async def ensure_ready(timeout_s: float = STARTUP_TIMEOUT_S) -> None:
         if result.get("ready") is not True or generation is None:
             raise EngineStartError("Core returned an invalid ready configuration.")
         _ready_generation = generation
+        _released_ready = False
         with _install_lock:
             _repair_error = ""
             if _install_job is not None and _install_job.done:
                 _install_job.error = ""
 
 
+@translation_use()
 async def complete(request: dict[str, Any], timeout_s: float) -> dict[str, Any]:
     """Send one owned OpenAI-compatible request through Core."""
     await ensure_ready()
@@ -329,6 +359,7 @@ async def ensure_embedding_ready(timeout_s: float = STARTUP_TIMEOUT_S) -> str:
 def shutdown() -> None:
     """Stop every Core process and BGE process owned by this backend."""
     global _client
+    _idle.stop()
     with _client_lock:
         client, _client = _client, None
     _invalidate_ready()
@@ -351,4 +382,6 @@ __all__ = [
     "install_engine",
     "shutdown",
     "status",
+    "translation_use",
+    "translation_was_released",
 ]
