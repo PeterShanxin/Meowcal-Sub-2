@@ -111,6 +111,8 @@ On supported devices, **Download acceleration** appears beside the optional tran
 
 Translation can remain optional for human subtitle tracks. Choose **Set up local translation** to add it. The check leaves an unused subtitle matching model uninstalled and reuses valid acceleration calibration.
 
+[See the native installation and recovery workflow](evidence/2026-12-check-repair/README.md).
+
 ### Local translation
 
 Open **Settings → Translation** and choose **Download engine**. This downloads

@@ -66,6 +66,8 @@ Get-FileHash .\meowcal-sub-2-v*-windows-arm64-portable.zip -Algorithm SHA256
 
 使用人工字幕时，本地翻译可以保持未安装，也可以点击**设置本地翻译**补装。检查会复用仍然有效的加速校准结果，尚未使用的字幕匹配模型也会保持未安装。
 
+[查看实机补装和恢复过程](evidence/2026-12-check-repair/README.md)。
+
 ### 本地翻译
 
 打开**设置 → 翻译**，选择**下载翻译引擎**。这会下载约 1.1 GB 的模型数据和运行时。下载失败时，请选择**重新下载**。Meowcal Core 会校验翻译引擎，并把它与应用分开存放。GitHub 版可以导入早先的 Meowcal 安装中经过校验且版本匹配的文件。不需要安装 Sub 1。
