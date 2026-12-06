@@ -606,7 +606,7 @@ kbd[data-dim="true"] {
 }
 
 .settings-dialog {
-  transform-origin: center;
+  background: #121218;
   opacity: 0;
   transform: translateY(6px) scale(0.985);
 }

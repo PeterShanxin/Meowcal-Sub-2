@@ -673,6 +673,7 @@ def test_prepare_error_starts_repair_and_only_downloads_after_consent(search_ser
             error.get_by_role("button", name="Check & Repair").click()
         assert checked.value.post_data_json == {"allowDownload": False, "requireTranslation": True}
         dialog = page.get_by_role("dialog", name="Settings")
+        expect(dialog).to_have_css("background-color", "rgb(18, 18, 24)")
         expect(dialog.get_by_text("Download needed", exact=True)).to_be_visible()
         with page.expect_request("**/api/engine/repair") as downloaded:
             dialog.get_by_role("button", name="Download and repair").click()
