@@ -135,7 +135,7 @@ try {
 
     if ($Wanted -contains 'typescript') {
         Start-Stage 'typescript'
-        Invoke-Check 'tsc' { npx --prefix $UiDir tsc -b $UiDir }
+        Invoke-Check 'tsc' { npm --prefix $UiDir run typecheck }
         # The served bundle is committed, so a source or lockfile change must ship
         # with a rebuild. Vite output is byte-reproducible from the same inputs.
         Invoke-Check 'served studio bundle is current' {
@@ -201,7 +201,8 @@ try {
                 $env:MEOWCAL_CORE_EXE = $CoreResource
                 $env:PYTHONPATH = Join-Path $RepoRoot 'src'
                 python -m pytest -q `
-                    tests/test_core_client.py::test_real_core_process_handshake_and_status
+                    tests/test_core_client.py::test_real_core_process_handshake_and_status `
+                    tests/test_ppocr.py::test_real_pinned_ppocr_reads_a_caption_and_rejects_a_blank_frame
             }
             finally {
                 $env:MEOWCAL_CORE_EXE = $PreviousCoreExe
@@ -212,6 +213,9 @@ try {
             cargo clippy --manifest-path src-tauri\Cargo.toml --all-targets -- -D warnings
         }
         if ($Failures.Count -eq 0) { $LintCounts['clippy'] = 0 }
+        Invoke-Check 'cargo clippy (Microsoft Store)' {
+            cargo clippy --manifest-path src-tauri\Cargo.toml --features microsoft-store --all-targets -- -D warnings
+        }
         Invoke-Check 'cargo test' { cargo test --manifest-path src-tauri\Cargo.toml }
     }
 

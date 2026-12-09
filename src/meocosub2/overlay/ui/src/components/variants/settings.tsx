@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { BackendConfig, EngineStatus } from "../../lib/types";
 import { api } from "../../hooks/use-api";
-import { isTauri, tauri, type AppUpdateCheck } from "../../hooks/use-tauri";
+import { isTauri, tauri } from "../../hooks/use-tauri";
 import {
   FONT_PRESETS,
   loadFontScale,
@@ -9,7 +9,22 @@ import {
   setFontScale,
   type FontPresetName,
 } from "../../lib/font-scale";
+import {
+  getUiLanguage,
+  localizeError,
+  normalizePreference,
+  setUiLanguage,
+  t,
+  type UiLanguage,
+} from "../../i18n";
+import { engineInstallProgress } from "../../lib/engine-install-progress";
+import { AccelerationSettings } from "../automatic-translation";
 import { Kbd } from "../primitives";
+import { useSettingsDraft } from "./settings-draft";
+import { ProviderKeyLink } from "./provider-key-link";
+import type { AssetRepair } from "../../hooks/use-asset-repair";
+import { RepairSection } from "./repair-section";
+import { UpdatesSection } from "./updates-section";
 
 type SectionId =
   | "appearance"
@@ -19,6 +34,7 @@ type SectionId =
   | "translate"
   | "matching"
   | "updates"
+  | "repair"
   | "debug";
 
 interface Section {
@@ -26,15 +42,16 @@ interface Section {
   label: string;
 }
 
-const SECTIONS: Section[] = [
-  { id: "appearance", label: "Appearance" },
-  { id: "sources", label: "Subtitle sources" },
-  { id: "capture", label: "Capture" },
-  { id: "overlay", label: "Overlay style" },
-  { id: "translate", label: "Translation" },
-  { id: "matching", label: "Matching" },
-  { id: "updates", label: "Updates" },
-  { id: "debug", label: "Debug" },
+const sections = (): Section[] => [
+  { id: "appearance", label: t("Appearance") },
+  { id: "sources", label: t("Subtitle sources") },
+  { id: "capture", label: t("Capture") },
+  { id: "overlay", label: t("Overlay style") },
+  { id: "translate", label: t("Translation") },
+  { id: "matching", label: t("Matching") },
+  { id: "repair", label: t("Check & Repair") },
+  { id: "updates", label: t("Updates") },
+  { id: "debug", label: t("Debug") },
 ];
 
 const SETTINGS_CLOSE_ANIMATION_MS = 160;
@@ -54,17 +71,24 @@ export function SettingsView({
   open,
   engine,
   onInstallEngine,
+  repair,
+  preferredSection,
+  refreshEngine,
+  syncing,
 }: {
   initialConfig: BackendConfig;
   onClose: () => void;
   open: boolean;
   engine: EngineStatus | null;
   onInstallEngine: () => void;
+  repair: AssetRepair;
+  preferredSection?: SectionId;
+  refreshEngine: () => Promise<void>;
+  syncing: boolean;
 }): JSX.Element {
   const [section, setSection] = useState<SectionId>("sources");
-  const [draft, setDraft] = useState<BackendConfig>(initialConfig);
+  const { draft, setDraft, dirty, setDirty } = useSettingsDraft(initialConfig);
   const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
   const [banner, setBanner] = useState<{
     kind: "ok" | "error";
     text: string;
@@ -80,6 +104,7 @@ export function SettingsView({
 
   useEffect(() => {
     if (open) {
+      if (preferredSection) setSection(preferredSection);
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
@@ -99,7 +124,7 @@ export function SettingsView({
         return current;
       });
     }
-  }, [open]);
+  }, [open, preferredSection]);
 
   useEffect(() => {
     const el = backdropRef.current;
@@ -112,11 +137,6 @@ export function SettingsView({
       el.removeAttribute("aria-hidden");
     }
   }, [motionState]);
-
-  useEffect(() => {
-    setDraft(initialConfig);
-    setDirty(false);
-  }, [initialConfig]);
 
   useEffect(() => {
     if (motionState === "hidden") return;
@@ -197,9 +217,9 @@ export function SettingsView({
       const next = await api.putConfig(draft);
       setDraft(next);
       setDirty(false);
-      setBanner({ kind: "ok", text: "Settings saved." });
+      setBanner({ kind: "ok", text: t("Settings saved.") });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Save failed";
+      const msg = err instanceof Error ? localizeError(err.message) : t("Save failed");
       setBanner({ kind: "error", text: msg });
     } finally {
       setSaving(false);
@@ -230,7 +250,7 @@ export function SettingsView({
         className="settings-dialog glass-panel"
         role="dialog"
         aria-modal="true"
-        aria-label="Settings"
+        aria-label={t("Settings")}
         onMouseDown={(event) => event.stopPropagation()}
         style={{
           position: "relative",
@@ -247,8 +267,8 @@ export function SettingsView({
           type="button"
           ref={closeButtonRef}
           onClick={onClose}
-          aria-label="Close settings"
-          title="Close settings"
+          aria-label={t("Close settings")}
+          title={t("Close settings")}
           style={{
             position: "absolute",
             top: 14,
@@ -290,34 +310,36 @@ export function SettingsView({
               padding: "8px 10px 4px",
             }}
           >
-            Settings
+            {t("Settings")}
           </div>
-          {SECTIONS.filter((s) => s.id !== "updates" || isTauri()).map((s) => {
-            const active = s.id === section;
-            return (
-              <button
-                type="button"
-                key={s.id}
-                onClick={() => setSection(s.id)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: "8px 10px",
-                  border: "none",
-                  borderRadius: 7,
-                  cursor: "pointer",
-                  fontSize: 13,
-                  background: active ? "var(--accent-tint)" : "transparent",
-                  color: active ? "var(--accent-text)" : "#a8a8b2",
-                  borderLeft: `2px solid ${active ? "var(--accent-hex)" : "transparent"}`,
-                  textAlign: "left",
-                }}
-              >
-                <span style={{ flex: 1 }}>{s.label}</span>
-              </button>
-            );
-          })}
+          {sections()
+            .filter((s) => s.id !== "updates" || isTauri())
+            .map((s) => {
+              const active = s.id === section;
+              return (
+                <button
+                  type="button"
+                  key={s.id}
+                  onClick={() => setSection(s.id)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    padding: "8px 10px",
+                    border: "none",
+                    borderRadius: 7,
+                    cursor: "pointer",
+                    fontSize: 13,
+                    background: active ? "var(--accent-tint)" : "transparent",
+                    color: active ? "var(--accent-text)" : "#a8a8b2",
+                    borderLeft: `2px solid ${active ? "var(--accent-hex)" : "transparent"}`,
+                    textAlign: "left",
+                  }}
+                >
+                  <span style={{ flex: 1 }}>{s.label}</span>
+                </button>
+              );
+            })}
         </aside>
 
         <main
@@ -365,9 +387,21 @@ export function SettingsView({
                 update={update}
                 engine={engine}
                 onInstallEngine={onInstallEngine}
+                acceleration={
+                  open && (
+                    <AccelerationSettings
+                      engine={engine}
+                      syncing={syncing}
+                      refreshEngine={refreshEngine}
+                    />
+                  )
+                }
               />
             )}
             {section === "matching" && <MatchingSection draft={draft} update={update} />}
+            {section === "repair" && (
+              <RepairSection engine={engine} syncing={syncing} repair={repair} />
+            )}
             {section === "updates" && <UpdatesSection />}
             {section === "debug" && <DebugSection draft={draft} update={update} />}
           </div>
@@ -402,7 +436,7 @@ export function SettingsView({
                 opacity: dirty ? 1 : 0.4,
               }}
             >
-              Reset
+              {t("Reset")}
             </button>
             <div style={{ display: "flex", gap: 10 }}>
               <button
@@ -418,7 +452,7 @@ export function SettingsView({
                   cursor: "pointer",
                 }}
               >
-                Close settings <Kbd dim>Esc</Kbd>
+                {t("Close settings")} <Kbd dim>Esc</Kbd>
               </button>
               <button
                 type="button"
@@ -436,7 +470,7 @@ export function SettingsView({
                   opacity: dirty ? 1 : 0.5,
                 }}
               >
-                {saving ? "Saving…" : "Save changes"}
+                {saving ? t("Saving…") : t("Save changes")}
               </button>
             </div>
           </div>
@@ -672,7 +706,12 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
     }));
   return (
     <>
-      <Heading eyebrow="Subtitle sources" title="Where should we fetch subtitles?" />
+      <Heading eyebrow={t("Subtitle sources")} title={t("Where should we fetch subtitles?")} />
+      <p style={{ color: "var(--text-body)", fontSize: 13, lineHeight: 1.5, margin: "0 0 16px" }}>
+        {t(
+          "Choose a subtitle site, get a key or token from your account, then paste it below. Enable the source and save. One source is enough to search.",
+        )}
+      </p>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <div className="glass-panel" style={{ padding: 18 }}>
@@ -690,33 +729,34 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
             <Toggle
               checked={os.enabled}
               onChange={(v) => setOs({ enabled: v })}
-              label={os.enabled ? "Enabled" : "Disabled"}
+              label={os.enabled ? t("Enabled") : t("Disabled")}
             />
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-            <Field label="API key">
+            <Field label={t("API key")} hint={t("Sign in and create an API consumer.")}>
               <TextInput
                 value={os.apiKey}
                 onChange={(v) => setOs({ apiKey: v })}
                 type="password"
                 placeholder="sk-xxx"
               />
+              <ProviderKeyLink provider="opensubtitles" />
             </Field>
-            <Field label="Username">
+            <Field label={t("Username")}>
               <TextInput value={os.username} onChange={(v) => setOs({ username: v })} />
             </Field>
-            <Field label="Password">
+            <Field label={t("Password")}>
               <TextInput
                 value={os.password}
                 onChange={(v) => setOs({ password: v })}
                 type="password"
               />
             </Field>
-            <Field label="Org fallback" hint="Use org endpoint if primary fails">
+            <Field label={t("Org fallback")} hint={t("Use org endpoint if primary fails")}>
               <Toggle
                 checked={os.enableOrgFallback}
                 onChange={(v) => setOs({ enableOrgFallback: v })}
-                label={os.enableOrgFallback ? "On" : "Off"}
+                label={os.enableOrgFallback ? t("On") : t("Off")}
               />
             </Field>
           </div>
@@ -734,17 +774,18 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
             <Toggle
               checked={sd.enabled}
               onChange={(v) => setSubdl({ enabled: v })}
-              label={sd.enabled ? "Enabled" : "Disabled"}
+              label={sd.enabled ? t("Enabled") : t("Disabled")}
             />
           </div>
           <div style={{ marginTop: 12 }}>
-            <Field label="API key">
+            <Field label={t("API key")} hint={t("Generate a key in your account’s API panel.")}>
               <TextInput
                 value={sd.apiKey}
                 onChange={(v) => setSubdl({ apiKey: v })}
                 type="password"
-                placeholder="SubDL API key"
+                placeholder={t("SubDL API key")}
               />
+              <ProviderKeyLink provider="subdl" />
             </Field>
           </div>
         </div>
@@ -770,10 +811,13 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
                   },
                 }))
               }
-              label={as_.enabled ? "Enabled" : "Disabled"}
+              label={as_.enabled ? t("Enabled") : t("Disabled")}
             />
           </div>
-          <Field label="Token">
+          <Field
+            label={t("Token")}
+            hint={t("Sign in and copy the API token from your account panel.")}
+          >
             <TextInput
               value={as_.token}
               onChange={(v) =>
@@ -787,6 +831,7 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
               }
               type="password"
             />
+            <ProviderKeyLink provider="assrt" />
           </Field>
         </div>
 
@@ -801,21 +846,23 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
           >
             <div>
               <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-heading)" }}>
-                TMDb cross-lingual merge
+                {t("TMDb cross-lingual merge")}
               </div>
               <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
-                Collapses same show across languages (e.g. オーバーロード + Overlord) via TMDb IDs.
+                {t(
+                  "Collapses same show across languages (e.g. オーバーロード + Overlord) via TMDb IDs.",
+                )}
               </div>
             </div>
             <Toggle
               checked={tmdb.mergeEnabled}
               onChange={(v) => setTmdb({ mergeEnabled: v })}
-              label={tmdb.mergeEnabled ? "On" : "Off"}
+              label={tmdb.mergeEnabled ? t("On") : t("Off")}
             />
           </div>
           <Field
-            label="TMDb API key"
-            hint="Free at themoviedb.org → Settings → API. v3 auth. Leave blank to disable."
+            label={t("TMDb API key")}
+            hint={t("Copy your v3 API key. This is optional and does not enable subtitle search.")}
           >
             <TextInput
               value={tmdb.apiKey}
@@ -823,6 +870,7 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
               type="password"
               placeholder="tmdb-v3-key"
             />
+            <ProviderKeyLink provider="tmdb" />
           </Field>
         </div>
       </div>
@@ -835,11 +883,11 @@ function CaptureSection({ draft, update }: SectionProps): JSX.Element {
   const [x, y, w, h] = c.region;
   return (
     <>
-      <Heading eyebrow="Capture" title="Where should Meowcal watch?" />
+      <Heading eyebrow={t("Capture")} title={t("Where should Meowcal watch?")} />
 
       <div style={{ marginBottom: 24 }}>
         <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8 }}>
-          Capture region
+          {t("Capture region")}
         </div>
         <div
           style={{
@@ -877,7 +925,7 @@ function CaptureSection({ draft, update }: SectionProps): JSX.Element {
               fontWeight: 500,
             }}
           >
-            Subtitle zone
+            {t("Subtitle zone")}
           </div>
           <div
             className="mono"
@@ -911,12 +959,12 @@ function CaptureSection({ draft, update }: SectionProps): JSX.Element {
             alignItems: "center",
           }}
         >
-          Select new region <Kbd>C</Kbd>
+          {t("Select new region")} <Kbd>C</Kbd>
         </button>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
-        <Field label="Interval (ms)" hint="Lower = more CPU">
+        <Field label={t("Interval (ms)")} hint={t("Lower = more CPU")}>
           <NumberInput
             value={c.intervalMs}
             onChange={(v) =>
@@ -929,7 +977,7 @@ function CaptureSection({ draft, update }: SectionProps): JSX.Element {
             step={50}
           />
         </Field>
-        <Field label="OCR language" hint="Usually mirrors source language">
+        <Field label={t("OCR language")} hint={t("Usually mirrors source language")}>
           <TextInput
             value={c.ocrLanguage}
             onChange={(v) =>
@@ -944,7 +992,35 @@ function CaptureSection({ draft, update }: SectionProps): JSX.Element {
       </div>
 
       <div style={{ marginTop: 18 }}>
-        <Field label="Languages (source → target)">
+        <Field label={t("OCR engine")} hint={t("Applies when you start a session")}>
+          <select
+            aria-label={t("OCR engine")}
+            value={c.ocrEngine}
+            onChange={(event) =>
+              update((cfg) => ({
+                ...cfg,
+                capture: {
+                  ...cfg.capture,
+                  ocrEngine: event.target.value as BackendConfig["capture"]["ocrEngine"],
+                },
+              }))
+            }
+            style={{ ...inputStyle, outline: undefined, colorScheme: "dark" }}
+          >
+            <option value="auto">{t("Automatic")}</option>
+            <option value="ppOcrV6">PP-OCRv6</option>
+            <option value="windows">Windows OCR</option>
+          </select>
+        </Field>
+        <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 0 }}>
+          {t(
+            "Automatic keeps the installed Windows OCR language and uses PP-OCRv6 for supported missing packs. Korean uses Windows OCR.",
+          )}
+        </p>
+      </div>
+
+      <div style={{ marginTop: 18 }}>
+        <Field label={t("Languages (source → target)")}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <TextInput
               value={draft.languages.source}
@@ -978,13 +1054,14 @@ function OverlaySection({ draft, update }: SectionProps): JSX.Element {
   const entries = Object.entries(overlay).filter(([k]) => k !== "port" && !k.startsWith("_"));
   return (
     <>
-      <Heading eyebrow="Overlay" title="How should subtitles look?" />
+      <Heading eyebrow={t("Overlay")} title={t("How should subtitles look?")} />
       <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: -14, marginBottom: 18 }}>
-        In live mode the main window becomes the subtitle surface. These values tune font, color,
-        blur, animation, and position.
+        {t(
+          "In live mode the main window becomes the subtitle surface. These values tune font, color, blur, animation, and position.",
+        )}
       </p>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
-        <Field label="Overlay port" hint="Read-only; restart to change">
+        <Field label={t("Overlay port")} hint={t("Read-only; restart to change")}>
           <TextInput value={String(overlay.port ?? "8765")} onChange={() => {}} />
         </Field>
         {entries.map(([key, value]) => (
@@ -1017,6 +1094,7 @@ function coerce(original: unknown, next: string): unknown {
 }
 
 interface TranslateSectionProps extends SectionProps {
+  acceleration: React.ReactNode;
   engine: EngineStatus | null;
   onInstallEngine: () => void;
 }
@@ -1026,15 +1104,22 @@ function TranslateSection({
   update,
   engine,
   onInstallEngine,
+  acceleration,
 }: TranslateSectionProps): JSX.Element {
-  const t = draft.translation;
+  const translation = draft.translation;
   const installing = engine?.phase === "installing";
   return (
     <>
-      <Heading eyebrow="Translation" title="On-device translation" />
+      <Heading eyebrow={t("Translation")} title={t("On-device translation")} />
       <p style={{ margin: "0 0 18px", fontSize: 13, color: "var(--text-muted)", lineHeight: 1.6 }}>
-        Subtitles are translated on this machine by {engine?.model || "a local model"}. Nothing
-        captured from your screen leaves the device.
+        {engine?.model
+          ? t(
+              "Subtitles are translated on this machine by {model}. Nothing captured from your screen leaves the device.",
+              { model: engine.model },
+            )
+          : t(
+              "Subtitles are translated on this machine by a local model. Nothing captured from your screen leaves the device.",
+            )}
       </p>
       <div
         style={{
@@ -1043,23 +1128,25 @@ function TranslateSection({
           gap: 14,
           padding: "14px 16px",
           borderRadius: 12,
-          background: "var(--surface-2)",
-          border: "1px solid var(--border-soft)",
+          background: "var(--glass-soft)",
+          border: "var(--glass-border-soft)",
           marginBottom: 18,
         }}
       >
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 13, fontWeight: 600 }}>{engine?.message ?? "Checking..."}</div>
+          <div role={installing ? "status" : undefined} style={{ fontSize: 13, fontWeight: 600 }}>
+            {engine ? engineInstallProgress(engine.message) : t("Checking...")}
+          </div>
           {installing && (
             <div
-              style={{ marginTop: 8, height: 4, borderRadius: 2, background: "var(--border-soft)" }}
+              style={{ marginTop: 8, height: 4, borderRadius: 2, background: "var(--accent-ring)" }}
             >
               <div
                 style={{
                   width: `${engine?.installPercent ?? 0}%`,
                   height: "100%",
                   borderRadius: 2,
-                  background: "var(--accent)",
+                  background: "var(--accent-hex)",
                   transition: "width 400ms ease",
                 }}
               />
@@ -1068,14 +1155,15 @@ function TranslateSection({
         </div>
         {engine?.phase === "needsSetup" || engine?.phase === "failed" ? (
           <button type="button" className="settings-primary" onClick={onInstallEngine}>
-            {engine.phase === "failed" ? "Retry download" : "Download engine"}
+            {engine.phase === "failed" ? t("Retry download") : t("Download engine")}
           </button>
         ) : null}
       </div>
+      {acceleration}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
-        <Field label="Timeout (s)" hint="How long one line may take before it is dropped">
+        <Field label={t("Timeout (s)")} hint={t("How long one line may take before it is dropped")}>
           <NumberInput
-            value={t.timeoutS}
+            value={translation.timeoutS}
             onChange={(v) =>
               update((c) => ({ ...c, translation: { ...c.translation, timeoutS: v } }))
             }
@@ -1091,9 +1179,9 @@ function MatchingSection({ draft, update }: SectionProps): JSX.Element {
   const m = draft.matching;
   return (
     <>
-      <Heading eyebrow="Matching" title="How strict should OCR matching be?" />
+      <Heading eyebrow={t("Matching")} title={t("How strict should OCR matching be?")} />
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
-        <Field label="Fuzzy threshold" hint="0 – 100. Higher = stricter (default 65)">
+        <Field label={t("Fuzzy threshold")} hint={t("0 – 100. Higher = stricter (default 65)")}>
           <NumberInput
             value={m.fuzzyThreshold}
             onChange={(v) =>
@@ -1107,7 +1195,7 @@ function MatchingSection({ draft, update }: SectionProps): JSX.Element {
             step={1}
           />
         </Field>
-        <Field label="Window size" hint="Lookback for matching (lines)">
+        <Field label={t("Window size")} hint={t("Lookback for matching (lines)")}>
           <NumberInput
             value={m.windowSize}
             onChange={(v) =>
@@ -1124,83 +1212,14 @@ function MatchingSection({ draft, update }: SectionProps): JSX.Element {
   );
 }
 
-function UpdatesSection(): JSX.Element {
-  const [status, setStatus] = useState<AppUpdateCheck | null>(null);
-  const [checking, setChecking] = useState(false);
-  const [installing, setInstalling] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const check = async (): Promise<void> => {
-    setChecking(true);
-    setError(null);
-    try {
-      const result = await tauri.checkAppUpdate();
-      if (result) setStatus(result);
-    } catch (caught: unknown) {
-      setError(String(caught));
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  const install = async (version: string): Promise<void> => {
-    setInstalling(true);
-    setError(null);
-    try {
-      await tauri.installAppUpdate(version);
-    } catch (caught: unknown) {
-      setError(String(caught));
-    } finally {
-      setInstalling(false);
-    }
-  };
-  const available = status?.availableVersion;
-
-  return (
-    <section style={{ display: "grid", gap: 16 }}>
-      <div>
-        <h2 style={{ margin: "0 0 6px" }}>App updates</h2>
-        <p style={{ color: "var(--text-muted)", fontSize: 13, margin: 0 }}>
-          Signed installer releases check for updates when the app opens.
-        </p>
-      </div>
-      {status && (
-        <p style={{ margin: 0, fontSize: 13 }}>
-          Version {status.currentVersion}.{" "}
-          {status.availableVersion
-            ? `Version ${status.availableVersion} is ready to install.`
-            : status.enabled
-              ? "You are up to date."
-              : status.reason}
-        </p>
-      )}
-      {error && <p style={{ margin: 0, color: "var(--danger-text)" }}>{error}</p>}
-      <div style={{ display: "flex", gap: 10 }}>
-        <button type="button" disabled={checking || installing} onClick={() => void check()}>
-          {checking ? "Checking…" : "Check for updates"}
-        </button>
-        {available && (
-          <button
-            type="button"
-            disabled={checking || installing}
-            onClick={() => void install(available)}
-          >
-            {installing ? "Installing…" : "Install update"}
-          </button>
-        )}
-      </div>
-    </section>
-  );
-}
-
 function DebugSection({ draft, update }: SectionProps): JSX.Element {
   return (
     <>
-      <Heading eyebrow="Debug" title="Developer options" />
+      <Heading eyebrow={t("Debug")} title={t("Developer options")} />
       <Toggle
         checked={draft.debug.mode}
         onChange={(v) => update((c) => ({ ...c, debug: { ...c.debug, mode: v } }))}
-        label="Enable debug overlay (OCR timing + match visualiser)"
+        label={t("Send per-capture OCR diagnostics, including recognized text, to developer tools")}
       />
     </>
   );
@@ -1215,9 +1234,9 @@ function AppearanceSection(): JSX.Element {
   };
   return (
     <>
-      <Heading eyebrow="Appearance" title="Interface size" />
+      <Heading eyebrow={t("Appearance")} title={t("Interface size")} />
       <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: -12, marginBottom: 18 }}>
-        Scale the entire app interface. Applies instantly and persists across launches.
+        {t("Scale the entire app interface. Applies instantly and persists across launches.")}
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {presets.map((name) => {
@@ -1272,12 +1291,12 @@ function AppearanceSection(): JSX.Element {
                         fontWeight: 600,
                       }}
                     >
-                      Recommended
+                      {t("Recommended")}
                     </span>
                   )}
                 </div>
                 <div style={{ fontSize: 12, color: "var(--text-label)", marginTop: 2 }}>
-                  Interface scale {pct}%
+                  {t("Interface scale {percent}%", { percent: pct })}
                 </div>
               </div>
               <div
@@ -1296,6 +1315,42 @@ function AppearanceSection(): JSX.Element {
           );
         })}
       </div>
+      <LanguageField />
     </>
+  );
+}
+
+/** Applies at once and is saved straight away, like the interface size above it. */
+function LanguageField(): JSX.Element {
+  const [language, setLanguage] = useState<UiLanguage>(getUiLanguage);
+  const [error, setError] = useState<string | null>(null);
+  const choose = async (next: UiLanguage): Promise<void> => {
+    const previous = language;
+    setLanguage(next);
+    setUiLanguage(next);
+    setError(null);
+    try {
+      await api.putConfig({ ui: { language: next } });
+    } catch (err: unknown) {
+      setLanguage(previous);
+      setUiLanguage(previous);
+      setError(err instanceof Error ? localizeError(err.message) : t("Save failed"));
+    }
+  };
+  return (
+    <div style={{ marginTop: 24 }}>
+      <Field label={t("Interface language")} hint={error ?? t("Applies immediately.")}>
+        <select
+          aria-label={t("Interface language")}
+          value={language}
+          onChange={(event) => void choose(normalizePreference(event.target.value))}
+          style={{ ...inputStyle, outline: undefined, colorScheme: "dark" }}
+        >
+          <option value="system">{t("System")}</option>
+          <option value="en">English</option>
+          <option value="zh-CN">简体中文</option>
+        </select>
+      </Field>
+    </div>
   );
 }

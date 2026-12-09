@@ -1,23 +1,92 @@
 # Meowcal Core
 
-Meowcal Core supplies native Windows OCR and managed HY-MT inference through a
+Meowcal Core supplies Windows OCR, PP-OCRv6 and managed HY-MT inference through a
 versioned process API. Canonical source and Windows ARM64/x64 runtime releases
 live in [Meowcal-Sub](https://github.com/PeterShanxin/Meowcal-Sub/tree/main/core).
 Sub 2 consumes a runtime artifact; it does not import Rust source or launch the
-Sub 1 application.
+Sub 1 application. Change Core in that repository, not here. The
+[Core README](https://github.com/PeterShanxin/Meowcal-Sub/blob/main/core/README.md#api-1)
+owns the API 1 protocol; this document covers how Sub 2 uses it.
+
+## Versions and capabilities
+
+These are independent:
+
+| Item | Where it is set | What it means |
+| --- | --- | --- |
+| App version | The app manifests (see the [developer guide](developer-guide.md#build-a-windows-distribution)) | The Sub 2 release |
+| Core release version | `coreVersion` and `tag` in [`config/meowcal-core.lock.json`](../config/meowcal-core.lock.json) | The Core package every build of this checkout bundles |
+| API major | `apiVersion` in the lock | The protocol generation; the handshake rejects another major |
+| Capabilities | The Core handshake at run time | The optional features this Core process offers |
+
+The lock decides which Core a build contains. The handshake decides what the
+running Core can do. A Core upgrade does not enable a new capability by itself:
+Sub 2 uses a capability only where its own code requests it, after the
+handshake reports it. For example, PP-OCRv6 needs the `ocrPpOcrV6`
+capability, which Core 0.2.2 offers; the published App v0.2.2 bundles Core
+0.1.4 and has no PP-OCRv6 support.
 
 ## Ownership
 
 Core owns the HY-MT manifest, artifact verification, installation/recovery, GPU
-policy, managed inference process, and raw Windows OCR. Sub 2 owns screen capture,
+policy, managed inference process, and raw recognition. Sub 2 owns screen capture,
 OCR preprocessing and pass selection, subtitle search/matching, BGE embeddings,
 gap filling, prompts and output acceptance, the playback timeline, and UI.
 
 OCR has its own Core process, separate from translation. A model request cannot
 occupy the recognition transport. The raw OCR boundary returns recognized lines
-and geometry; the existing three-pass selection and white-mask corroboration
-remain in the capture pipeline. Sharing native recognition does not establish
-that one product's preprocessing is better for the other's workload.
+and geometry. Sharing native recognition does not establish that one product's
+preprocessing is better for the other's workload.
+
+## OCR engine selection
+
+`capture.ocr_engine` is `auto`, `windows`, or `ppOcrV6` (**Settings → Capture →
+OCR engine**). The OCR language follows the source language. The backend
+resolves the engine when a session starts and records the requested and
+resolved engine in the `ocr.engine.ready` event. A changed setting applies to
+the next start.
+
+| Setting | Session with a source file | Session without a source file |
+| --- | --- | --- |
+| Automatic | Windows OCR when the exact language pack is installed; otherwise PP-OCRv6 for a supported language; otherwise Windows OCR with a compatible pack | Windows OCR with the exact or a compatible pack; otherwise PP-OCRv6 for a supported language |
+| Windows OCR | Windows OCR with the exact or a compatible pack | Same |
+| PP-OCRv6 | PP-OCRv6 for a supported language; otherwise Windows OCR | Same |
+
+- PP-OCRv6 languages in Sub 2 are English, Chinese, Japanese, Spanish, French,
+  and German. Korean always uses Windows OCR.
+- Compatible Windows packs are Simplified and Traditional Chinese for each other,
+  and English (United Kingdom) for English (United States). The session records
+  a warning that names the substitution.
+- Sessions without a source file prefer Windows OCR because PP-OCRv6 reads more
+  scene text, and no source track can reject it (see
+  [OCR measurements](OCR_BENCHMARK.md)).
+- When Core lacks `ocrPpOcrV6`, the session uses Windows OCR with the warning
+  "PP-OCRv6 is unavailable. Using Windows OCR." When initialization fails, the
+  warning is "PP-OCRv6 could not start. Using Windows OCR." An explicit PP-OCRv6
+  setting with an unsupported language gives "PP-OCRv6 does not support this
+  language. Using Windows OCR."
+- When Windows OCR is the result and no usable pack is installed, start fails with
+  a message that names the missing language pack.
+
+The warnings above become the session warning when the session starts. The live
+dock shows it during the session, and it remains after the session stops until
+a later search, preparation, subtitle save, start, or error replaces it. `ocr.engine.ready` records
+the requested and resolved engine.
+
+PP-OCRv6 reads the original image once with two threads. Sub 2 removes lines
+shorter than 60% of the tallest detected line before matching.
+
+Windows OCR compares the original image, an equalized image, and a neutral-white
+text mask. The mask can recover rows hidden by scene texture only when it retains
+at least 80% of the ordered letters from a whole-scene read with at least three
+letters. This preserves colored or dim subtitles when white scenery produces
+unrelated text. Sub 2 ranks the eligible reads by recognized letters. In a CJK
+read, three or more different, separately spaced marks between letters count
+against that read. Scene edges can produce that pattern along with extra false
+letters. A spaced ellipsis or punctuation at the margin keeps its original
+weight. Each pass waits at most one second. A timeout returns the best prior read
+and terminates the owned OCR Core process; a new process handles later frames.
+Recognition never queues behind model inference.
 
 BGE retains its own model and process implementation and a separate runtime
 directory. It must not execute files from a Core installation without a lifetime
@@ -29,6 +98,10 @@ Sub 2 pins an exact Core version, API major, architecture, and artifact digest.
 The process handshake verifies version and required capabilities before any
 recognition, installation, or inference. Missing or incompatible runtimes are
 reported explicitly. There is no automatic selection of a global latest Core.
+
+Core's managed port is a preference, not its bound address. Translation stays
+on the Core RPC channel; Sub 2 does not publish that preference as a live HTTP
+endpoint. Readiness is cached only for the Core process generation that confirmed it.
 
 Cancelling an active subtitle translation discards the answer while the client
 drains its response within the original deadline, keeping the model loaded.
@@ -59,7 +132,14 @@ OCR uses `ocrRecognizeBgra`: a UTF-8 JSON header ending in a newline, followed
 by exactly `payloadBytes` raw BGRA bytes without a trailing delimiter. Control
 requests carry zero payload bytes. All JSON headers and responses are limited to
 256 KiB; packed OCR frames are limited to 4096 pixels per dimension and 64 MiB.
-The header carries language, dimensions, packed stride, and a 1–30000 ms timeout.
+The header carries dimensions, packed stride, and a 1–30000 ms timeout. Windows
+requests carry `language` and omit `engine` and `maxThreads`. PP-OCRv6 requests
+require the additive `ocrPpOcrV6` capability, set `engine: "ppOcrV6"` and
+`maxThreads: 2`, and omit `language`; the client rejects a request that mixes
+the two forms. Before capture, `ocrInitialize` loads the PP-OCRv6 model with its
+own cancellable budget, separate from the one-second frame deadline. The
+response must name `ppOcrV6` and no resolved language. Process replacement
+invalidates that initialization.
 The client deadline includes writing the complete header and pixels. Cancellation,
 a stalled write, or malformed framing terminates the owned OCR process before
 a later request starts a replacement. The handshake requires the binary OCR
@@ -76,6 +156,46 @@ the event loop; explicit language-list refresh replaces the cache, and OCR
 shutdown clears it. The launcher reuses prepared Core resources only when the
 release lock and executable, metadata, and license hashes match the preparation
 receipt. File timestamps do not determine whether Core needs downloading.
+
+## Check and repair
+
+The authenticated studio route `POST /api/engine/repair` calls Core's `checkRepair` with `allowDownload` false for the first pass. `requireTranslation` is set for a prepared session that needs translation or when the viewer requests translation setup. Core verifies its translation and acceleration files and reports each result independently. A follow-up download requires a separate click. Core reuses a healthy calibration and retests after replacing damaged acceleration files.
+
+Sub 2 verifies the selected OCR path by recognizing a small generated blank image. An explicit language-pack action refreshes Windows recognition languages and repeats recognition. The independent BGE verifier checks the GGUF, executable and runtime DLLs against the shipped manifest. It can extract a trusted cached runtime archive offline. A never-installed matcher stays optional. Repair runs while sync, session preparation and background subtitle translation are idle.
+
+The studio supplies a new `operationId` to each repair or optional acceleration download. While the request is running, `GET /api/engine/repair/progress?operationId=…` reads the local setup job and returns its current worker message and completed findings. Unknown or finished operations return JSON `null`. Core model verification reports its own byte percentage, Automatic trials report the current trial, and the BGE verifier reports counted manifest files. The studio stops polling after the result and starts an explicit retry with a fresh ID.
+
+When translation is verified and acceleration is uninstalled, the result reads the Automatic profile. An eligible `canDownload` result supplies the component size even after the one-time offer was skipped. An explicit click calls `configureAutomatic` with `action: "download"`, then reruns the offline check. A setup failure retains the other findings and permits a retry.
+
+## HY-MT download progress
+
+Settings renders Core's model percentage and optional ETA from the install
+progress message. During a stall, reconnection, or verification it displays
+the stage reported by Core. An older pinned Core continues to show percentage
+only. During repair, the independent BGE installer reports its own transfer percentage and estimates remaining time from bytes received.
+
+## Automatic translation profile
+
+Core advertises the optional `automaticProfile` capability. The studio reads it
+with `automaticProfile` and uses `configureAutomatic` with `claim`, `skip`,
+`download`, or `calibrate`. Core owns the profile, the saved calibration, and
+the one-time offer for each component. A short-lived control process handles
+status, claims, and skips so they can finish while the translation process is
+answering a subtitle.
+
+The download and recalibration actions run on the owned translation process after
+prefill stops. The studio starts the prepared session after the opted-in operation
+settles. If optional download fails while Start is pending, Sub 2 restores
+the verified base engine before OCR starts. The live dock shows its warning
+indicator, and the studio shows the full warning after Stop. The download
+request allows up to 3,800
+seconds for transfer and calibration. Recalibration without a download
+keeps its 330-second client deadline. An intervening Stop cancels the pending
+start while leaving the prepared subtitles available. Settings shares the model installer’s
+progress display for acceleration downloads and performance checks. Core builds
+without the capability bypass the offer and omit the settings controls.
+When the translation process reports a CPU safety lock, Settings explains that
+the app needs to be restarted before another calibration can run.
 
 ## Existing installations
 
@@ -97,6 +217,9 @@ owned by Sub 2. Importing an engine does not rewrite those files or change their
 schemas.
 
 ## Verification
+
+The [native Automatic acceptance record](AUTOMATIC_PROFILE_EVIDENCE.md)
+includes the upgrade journeys and subtitle file matching on Windows ARM64.
 
 The normal verifier includes consumer contract tests. Release acceptance also
 requires running both consumers against the actual pinned Core binary, native

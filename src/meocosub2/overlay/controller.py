@@ -3,32 +3,34 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import os
-import subprocess
-import tempfile
 import time
-from collections.abc import Awaitable, Callable
-from contextlib import suppress
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, replace
 from pathlib import Path
 from uuid import uuid4
 
 from meocosub2 import engine
 from meocosub2.bilingual import split_bilingual
-from meocosub2.capture import available_ocr_languages, resolve_ocr_language
+from meocosub2.capture import prepare_ocr
 from meocosub2.config import AppConfig, config_to_payload, overlay_style_payload, save_config
-from meocosub2.errors import TranslationError
+from meocosub2.core_client import CoreClientError
+from meocosub2.errors import OcrUnavailableError
 from meocosub2.event_log import log_event
-from meocosub2.gapfill import Answer, own_translation, unanswered
+from meocosub2.gapfill import unanswered
 from meocosub2.languages import (
     is_chinese_family,
     language_label,
-    normalize_ocr_language,
     normalize_source_language,
     source_language_mode,
     source_result_matches_requested_language,
+)
+from meocosub2.live_translation import (
+    LiveTranslator,
+    open_live_translator,
+    prepare_session_translation,
+    restore_session_translation,
 )
 from meocosub2.models import (
     AppProgress,
@@ -43,6 +45,9 @@ from meocosub2.models import (
     SubtitlePair,
     TargetAlignment,
 )
+from meocosub2.overlay.asset_repair import RepairReport, repair_assets
+from meocosub2.overlay.ocr_maintenance import install_ocr_language
+from meocosub2.overlay.source_downloads import SourceDownloads
 from meocosub2.overlay.subtitle_editor import (
     SaveEdits,
     editor_files,
@@ -71,13 +76,10 @@ from meocosub2.sync import (
     MATCHED,
     CandidateSession,
     DirectTranslationSession,
-    LiveTranslator,
-    open_live_translator,
     run_session_loop,
 )
 
 logger = logging.getLogger(__name__)
-CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 AUTO_SOURCE_CANDIDATE_LIMIT = 3
 AUTO_TARGET_CANDIDATE_LIMIT = 1
 # How many target files the viewer did not choose are weighed against the source,
@@ -95,11 +97,6 @@ DOWNLOADS_KEPT_FOR_WATCHING = 2
 # Stands where a target file id would, for the translation a bilingual source
 # already carries. It names no downloadable file, so it never reaches a provider.
 SOURCE_OWN_TRANSLATION = "__source__"
-# Human tracks can carry a session without the optional translation engine.
-NO_ENGINE_WARNING = (
-    "Local translation is not installed. Human subtitles remain available after a match, "
-    "but untranslated gaps cannot be filled. Run setup from Settings to add it."
-)
 
 
 def _pair_target_mode(own_translation: bool, target_lines: list[SubtitleLine]) -> str:
@@ -198,18 +195,6 @@ def search_match_payload(match: AggregatedTitleMatch) -> dict[str, object]:
     }
 
 
-OCR_CAPABILITY_TAGS: dict[str, tuple[str, ...]] = {
-    "en-US": ("en-US",),
-    "zh-CN": ("zh-CN", "zh-Hans", "zh-Hans-CN"),
-    "zh-TW": ("zh-TW", "zh-Hant", "zh-Hant-TW"),
-    "ja-JP": ("ja-JP", "ja"),
-    "ko-KR": ("ko-KR", "ko"),
-    "es-ES": ("es-ES", "es"),
-    "fr-FR": ("fr-FR", "fr"),
-    "de-DE": ("de-DE", "de"),
-}
-
-
 class GuiController:
     def __init__(
         self,
@@ -222,20 +207,17 @@ class GuiController:
         self._config_path = config_path
         self._lock = asyncio.Lock()
         self._sync_task: asyncio.Task[None] | None = None
+        self._start_generation = 0
+        self._translation_setup = False
         # Answers the target file's gaps while the app is idle, so the session
         # starts with fewer of them left to answer against the viewer's reads.
         self._prefill_task: asyncio.Task[None] | None = None
         self._prepared_runtime: PreparedRuntime | None = None
-        # The source the target step read, kept so preparation does not fetch it
-        # a second time. Only OpenSubtitles answers a repeat download from disk.
-        self._inspected_source: tuple[str, Path] | None = None
+        self._source_downloads = SourceDownloads()
+        self._prepare_owner: asyncio.Task | None = None
         self._runtime_port = config.overlay_port
         self._aggregator = SubtitleSearchAggregator(config)
         self._search_catalog: AggregatedSearchCatalog | None = None
-        # Which search a preparation was made from. Results are selectable
-        # before every provider has answered, so the last one landing must
-        # not throw away a session prepared from the same search's interim.
-        self._prepared_search_id: str | None = None
         # Guards progressive search updates: a slow provider from an earlier
         # search must not clobber the state of a search the user has since
         # retyped past.
@@ -247,6 +229,7 @@ class GuiController:
 
     def state_snapshot(self) -> dict[str, object]:
         snapshot = asdict(self._state)
+        snapshot["start_generation"] = self._start_generation
         snapshot["config"] = config_to_payload(self.config)
         return snapshot
 
@@ -258,87 +241,79 @@ class GuiController:
         return status.payload()
 
     async def install_engine_payload(self) -> dict[str, object]:
-        status = await asyncio.to_thread(engine.install_engine)
-        return status.payload()
+        async with self._exclusive_setup("Finish preparing or stop sync before repairing files."):
+            status = await asyncio.to_thread(engine.install_engine)
+            return status.payload()
+
+    async def automatic_profile(
+        self,
+        action: engine.AutomaticAction | None = None,
+        session_id: str | None = None,
+        start_generation: int | None = None,
+        operation_id: str | None = None,
+    ) -> engine.AutomaticProfile | None:
+        has_start_intent = session_id is not None or start_generation is not None
+        if action == "claim" or has_start_intent:
+            self._ready_to_start(session_id, start_generation)
+        if action not in {"download", "calibrate"}:
+            return await engine.automatic_profile(action)
+        async with self._exclusive_setup(
+            "Finish preparing or stop sync before changing acceleration."
+        ):
+            generation = self._start_generation
+            try:
+                return await engine.automatic_profile(action, operation_id)
+            except (CoreClientError, TimeoutError):
+                if (
+                    action == "download"
+                    and has_start_intent
+                    and self._start_generation == generation
+                ):
+                    # Core stops the warmed worker for setup. Restore it before
+                    # the first subtitle starts its shorter per-line deadline.
+                    await prepare_session_translation(required=False)
+                raise
+
+    @asynccontextmanager
+    async def _exclusive_setup(self, message: str) -> AsyncIterator[None]:
+        if (
+            self._translation_setup
+            or self._prepare_owner is not None
+            or self._state.status == "stopping"
+            or (self._sync_task is not None and not self._sync_task.done())
+        ):
+            raise RuntimeError(message)
+        self._translation_setup = True
+        try:
+            await self._stop_prefill()
+            yield
+        finally:
+            self._translation_setup = False
+
+    async def check_repair(
+        self,
+        allow_download: bool,
+        require_translation: bool,
+        ocr_pack: str | None = None,
+        operation_id: str | None = None,
+    ) -> RepairReport:
+        if self._prefill_task is not None and not self._prefill_task.done():
+            raise RuntimeError(
+                "Wait for background subtitle translation to finish before checking files."
+            )
+        async with self._exclusive_setup("Finish preparing or stop sync before repairing files."):
+            prepared = self._state.prepared_session
+            required = require_translation or (
+                prepared is not None
+                and (prepared.used_translation or prepared.session_mode == "ocr_fallback")
+            )
+            return await repair_assets(
+                self.config, required, allow_download, ocr_pack, operation_id
+            )
 
     async def install_ocr_language(self, language_tag: str) -> dict[str, object]:
-        normalized = normalize_ocr_language(language_tag)
-        capability_tags = OCR_CAPABILITY_TAGS.get(normalized)
-        if capability_tags is None:
-            raise ValueError(f"Unsupported OCR language: {language_tag}")
-
-        before_languages = {normalize_ocr_language(code) for code in available_ocr_languages()}
-        result_path = Path(tempfile.gettempdir()) / f"meowcal-sub2-ocr-install-{uuid4().hex}.json"
-        pattern_list = ", ".join(f"'{tag}'" for tag in capability_tags)
-        escaped_result_path = str(result_path).replace("'", "''")
-        escaped_label = normalized.replace("'", "''")
-        inner_script = (
-            f"$patterns = @({pattern_list}); "
-            f"Write-Host 'Installing OCR language pack: {escaped_label}...' -ForegroundColor Cyan; "
-            "$caps = @(); "
-            "foreach ($pattern in $patterns) { "
-            '  $caps += Get-WindowsCapability -Online | Where-Object { $_.Name -Like "Language.OCR*$pattern*" }; '
-            "} "
-            "$caps = @($caps | Sort-Object Name -Unique); "
-            "$supported = ($caps.Count -gt 0); "
-            "if ($supported) { "
-            "  $pending = @($caps | Where-Object { $_.State -ne 'Installed' }); "
-            "  if ($pending.Count -gt 0) { $pending | Add-WindowsCapability -Online | Out-Null }; "
-            "  $caps = @(); "
-            "  foreach ($pattern in $patterns) { "
-            '    $caps += Get-WindowsCapability -Online | Where-Object { $_.Name -Like "Language.OCR*$pattern*" }; '
-            "  } "
-            "  $caps = @($caps | Sort-Object Name -Unique); "
-            "  $installed = (@($caps | Where-Object { $_.State -eq 'Installed' }).Count -gt 0); "
-            "  $message = if ($installed) { 'OCR language pack is installed.' } else { 'OCR capability install completed, but Windows still does not report it as installed.' }; "
-            "} else { "
-            "  $installed = $false; "
-            "  $message = 'OCR language pack is not available on this system.'; "
-            "} "
-            "$payload = @{ supported = $supported; installed = $installed; message = $message; capabilities = @($caps | ForEach-Object { @{ name = $_.Name; state = $_.State } }) }; "
-            f"$payload | ConvertTo-Json -Compress | Set-Content -LiteralPath '{escaped_result_path}';"
-        )
-
-        outer_args = [
-            "powershell",
-            "-NoProfile",
-            "-Command",
-            "Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile -Command "
-            + inner_script.replace("'", "''")
-            + "'",
-        ]
-
-        await asyncio.to_thread(
-            subprocess.run,
-            outer_args,
-            check=False,
-            creationflags=CREATE_NO_WINDOW,
-        )
-        payload: dict[str, object] = {
-            "requested": normalized,
-            "supported": False,
-            "installed": False,
-            "message": f"{normalized} OCR pack is not available on this system.",
-            "capabilities": [],
-        }
-        try:
-            if result_path.exists():
-                payload.update(json.loads(result_path.read_text(encoding="utf-8")))
-        finally:
-            result_path.unlink(missing_ok=True)
-
-        after_languages = {normalize_ocr_language(code) for code in available_ocr_languages()}
-        payload["availableLanguages"] = sorted(after_languages)
-        payload["installed"] = normalized in after_languages
-        payload["changed"] = normalized not in before_languages and payload["installed"]
-        if payload["installed"]:
-            payload["message"] = "OCR language pack is installed."
-        elif payload.get("supported"):
-            payload["message"] = (
-                "Windows finished the install flow, but the OCR language still is not available. "
-                "Restart Windows or install the full language pack, or switch the source language."
-            )
-        return payload
+        async with self._exclusive_setup("Finish preparing or stop sync before repairing files."):
+            return await install_ocr_language(language_tag)
 
     async def save_config_payload(self, payload: dict[str, object]) -> dict[str, object]:
         logger.info("Saving config")
@@ -358,6 +333,7 @@ class GuiController:
         self._aggregator = SubtitleSearchAggregator(new_config)
         if _search_inputs_changed(previous_config, new_config):
             self._clear_search_state()
+            await self._stop_prefill()
         self._state.source_language = new_config.source_language
         self._state.target_language = new_config.target_language
         await self._emit_app_state()
@@ -373,6 +349,10 @@ class GuiController:
         them fell through to OCR translation while reporting that no subtitle
         matched the language.
         """
+        self._active_search_id = None
+        self._start_generation += 1
+        self._prepare_owner = None
+        self._source_downloads.clear()
         self._search_catalog = None
         self._state.search_results = []
         self._state.search_matches = []
@@ -380,6 +360,12 @@ class GuiController:
         self._state.selected_feature_id = None
         self._state.selected_source_file_id = None
         self._state.selected_target_file_id = None
+        if self._sync_task is None or self._sync_task.done():
+            self._prepared_runtime = None
+            self._state.prepared_session = None
+            self._state.status = "idle"
+            self._state.progress = AppProgress()
+            self._state.gap_fill = None
 
     async def search(self, request: SearchRequest) -> dict[str, object]:
         correlation_id = request.correlation_id or f"search-{uuid4().hex[:12]}"
@@ -399,7 +385,8 @@ class GuiController:
             source_language=request.source_language,
             target_language=request.target_language,
         )
-        self._active_search_id = correlation_id
+        self._clear_search_state()
+        self._active_search_id = search_id = uuid4().hex
         async with self._lock:
             self._state.status = "searching"
             self._state.title = request.title
@@ -410,13 +397,14 @@ class GuiController:
             self._state.progress = AppProgress(
                 stage="search", message="Searching subtitle sources..."
             )
+        await self._stop_prefill()
         await self._emit_app_state()
         await self._emit_app_progress()
 
         async def on_provider_update(
             succeeded_codes: list[str], settled_codes: list[str], interim: AggregatedSearchCatalog
         ) -> None:
-            if self._active_search_id != correlation_id:
+            if self._active_search_id != search_id:
                 return  # A newer search has already replaced this one.
             done_labels = [
                 provider.provider_label
@@ -444,7 +432,7 @@ class GuiController:
             else:
                 message = f"Waiting on {', '.join(pending_labels)}…"
             async with self._lock:
-                if self._active_search_id != correlation_id:
+                if self._active_search_id != search_id:
                     return
                 # Stored with the results it describes, not when the search
                 # finishes. These results are selectable the moment they are
@@ -457,9 +445,10 @@ class GuiController:
                     search_match_payload(match) for match in interim.matches
                 ]
                 self._state.search_works = [search_work_payload(work) for work in interim.works]
-                self._state.progress = AppProgress(
-                    stage="search", message=message, current=len(settled_codes), total=total
-                )
+                if self._state.status == "searching":
+                    self._state.progress = AppProgress(
+                        stage="search", message=message, current=len(settled_codes), total=total
+                    )
             await self._emit_app_state()
             await self._emit_app_progress()
 
@@ -482,7 +471,7 @@ class GuiController:
                 error_type=type(exc).__name__,
                 error=str(exc),
             )
-            if self._active_search_id == correlation_id:
+            if self._active_search_id == search_id:
                 await self._set_error(str(exc))
             raise
 
@@ -491,27 +480,16 @@ class GuiController:
         works = [search_work_payload(work) for work in catalog.works]
         # A newer search may have already replaced this one's state; still hand
         # the caller its own results, just don't clobber the newer state with them.
-        if self._active_search_id == correlation_id:
-            prepared_here = self._prepared_search_id == correlation_id
-            if not prepared_here:
-                # These answers were for a session this search has just thrown
-                # away, and the engine has better things to do with the slot.
-                await self._stop_prefill()
+        if self._active_search_id == search_id:
             async with self._lock:
                 self._search_catalog = catalog
-                self._state.status = "idle"
                 self._state.search_results = payload
                 self._state.search_matches = matches
                 self._state.search_works = works
-                self._state.progress = AppProgress()
-                self._state.warning_message = _search_warning_message(request, catalog.warnings)
-                if not prepared_here:
-                    self._state.selected_feature_id = None
-                    self._state.selected_source_file_id = None
-                    self._state.selected_target_file_id = None
-                    self._state.prepared_session = None
-                    self._prepared_runtime = None
-                    self._state.gap_fill = None
+                if self._state.status == "searching":
+                    self._state.status = "idle"
+                    self._state.progress = AppProgress()
+                    self._state.warning_message = _search_warning_message(request, catalog.warnings)
             await self._emit_app_state()
             log_event(
                 "search.completed",
@@ -645,6 +623,7 @@ class GuiController:
                 search_work_payload(work) for work in self._search_catalog.works
             ]
             if match_id is not None:
+                self._prepare_owner = None
                 self._state.selected_feature_id = match_id
                 self._state.selected_source_file_id = None
                 self._state.selected_target_file_id = None
@@ -1007,32 +986,78 @@ class GuiController:
         if self._sync_task and not self._sync_task.done():
             await self._set_error("Stop the active session before preparing another one.")
             raise RuntimeError("A session is already running.")
-        # Whatever it was filling belongs to the selection being replaced.
-        await self._stop_prefill()
-        async with self._lock:
-            self._state.gap_fill = None
-        if mode not in {"subtitle_pair", "ocr_fallback", "auto_candidates"}:
+        if self._translation_setup:
+            raise RuntimeError("Wait for translation acceleration setup to finish.")
+        owner = asyncio.current_task()
+        self._prepare_owner = owner
+        self._start_generation += 1
+        try:
+            await self._stop_prefill()
+            async with self._prepare_write():
+                self._state.gap_fill = None
+            if mode == "subtitle_pair":
+                if source_file_id is None:
+                    raise ValueError(
+                        "Select a source subtitle before preparing a subtitle-pair session."
+                    )
+                return await self._prepare_subtitle_pair_session(
+                    feature_id, source_file_id, target_file_id
+                )
+            feature_id = feature_id or self._state.selected_feature_id
+            if mode == "auto_candidates":
+                return await self._prepare_auto_candidate_session(feature_id)
+            if mode == "ocr_fallback":
+                return await self._prepare_ocr_fallback_session(feature_id, target_file_id)
             raise ValueError(f"Unsupported session mode: {mode}")
-        if mode == "auto_candidates":
-            return await self._prepare_auto_candidate_session(
-                feature_id or self._state.selected_feature_id
-            )
-        if mode == "ocr_fallback":
-            return await self._prepare_ocr_fallback_session(
-                feature_id or self._state.selected_feature_id, target_file_id
-            )
-        if source_file_id is None:
-            raise ValueError("Select a source subtitle before preparing a subtitle-pair session.")
-        return await self._prepare_subtitle_pair_session(feature_id, source_file_id, target_file_id)
+        except Exception as exc:
+            self._require_current_prepare()
+            await self._set_error(str(exc), preparing=True)
+            raise
+        finally:
+            if self._prepare_owner is owner:
+                self._prepare_owner = None
 
-    async def _downloaded_source(
-        self, source_file_id: str, entry: AggregatedSubtitleResult
-    ) -> Path:
-        """The chosen source, reusing the copy the target step already fetched."""
-        inspected = self._inspected_source
-        if inspected is not None and inspected[0] == source_file_id and inspected[1].exists():
-            return inspected[1]
-        return await self._aggregator.download(entry)
+    def _require_current_prepare(self) -> None:
+        if self._prepare_owner is not asyncio.current_task():
+            raise RuntimeError("Subtitle selection changed. Use the current selection.")
+
+    @asynccontextmanager
+    async def _prepare_write(self) -> AsyncIterator[None]:
+        async with self._lock:
+            self._require_current_prepare()
+            yield
+
+    async def _begin_prepare(
+        self,
+        feature_id: str | None,
+        source_id: str | None,
+        target_id: str | None,
+        progress: AppProgress,
+    ) -> None:
+        async with self._prepare_write():
+            self._state.status = "preparing"
+            self._state.selected_feature_id = feature_id
+            self._state.selected_source_file_id = source_id
+            self._state.selected_target_file_id = target_id
+            self._state.error_message = ""
+            self._state.warning_message = ""
+            self._state.progress = progress
+        await self._emit_app_state()
+        await self._emit_app_progress()
+        self._require_current_prepare()
+
+    async def _commit_prepare(
+        self, session: PreparedSession, runtime: PreparedRuntime, message: str, warning: str
+    ) -> None:
+        async with self._prepare_write():
+            self._prepared_runtime = runtime
+            self._state.prepared_session = session
+            self._state.status = "idle"
+            self._state.progress = AppProgress(stage="ready", message=message, current=1, total=1)
+            self._state.warning_message = warning
+            self._prepare_owner = None
+        await self._emit_app_state()
+        await self._emit_app_progress()
 
     async def inspect_source(
         self, source_file_id: str, feature_id: str | None = None
@@ -1046,24 +1071,20 @@ class GuiController:
         anyway, so the answer costs nothing extra and nothing from a metered
         provider's daily allowance.
         """
-        source_result = self._find_search_result(source_file_id)
         entry = self._catalog_result(source_file_id)
-        if source_result is None or entry is None:
+        if entry is None:
             raise ValueError(
                 "Selected source subtitle was not found in the current search results."
             )
-        path = await self._aggregator.download(entry)
-        # Preparation asks for this same file moments later, and only
-        # OpenSubtitles answers a second time from disk - SubDL and ASSRT fetch
-        # it again. Keeping the path spares the viewer a download between
-        # choosing a target and the session starting.
-        self._inspected_source = (source_file_id, path)
+        if feature_id and entry.match_id != feature_id:
+            raise ValueError("Selected source subtitle does not belong to the chosen title.")
+        path = await self._source_downloads.get(entry, self._aggregator.download)
         lines = load_subtitle_file(path)
         report = split_bilingual(lines, self._state.source_language, self._state.target_language)
         return {
             "sourceFileId": source_file_id,
-            "fileName": str(source_result.get("fileName") or ""),
-            "featureId": feature_id or self._feature_id_for_result(source_result),
+            "fileName": entry.file_name,
+            "featureId": entry.match_id,
             "carriesTranslation": report.is_bilingual,
             "totalCues": report.total_cues,
             "translatedCues": report.split_cues,
@@ -1075,78 +1096,57 @@ class GuiController:
         source_file_id: str,
         target_file_id: str | None,
     ) -> dict[str, object]:
-        source_result = self._find_search_result(source_file_id)
-        if source_result is None:
+        source_entry = self._catalog_result(source_file_id)
+        if source_entry is None:
             raise ValueError(
                 "Selected source subtitle was not found in the current search results."
             )
+        effective_feature_id = feature_id or source_entry.match_id
+        if source_entry.match_id != effective_feature_id:
+            raise ValueError("Selected source subtitle does not belong to the chosen title.")
         own_translation = target_file_id == SOURCE_OWN_TRANSLATION
-        target_result = (
-            self._find_search_result(target_file_id)
-            if target_file_id and not own_translation
-            else None
-        )
-        if target_file_id is not None and not own_translation and target_result is None:
-            raise ValueError(
-                "Selected target subtitle was not found in the current search results."
-            )
-        effective_feature_id = feature_id or self._feature_id_for_result(source_result)
-
-        async with self._lock:
-            self._state.status = "preparing"
-            self._state.selected_feature_id = effective_feature_id
-            self._state.selected_source_file_id = source_file_id
-            self._state.selected_target_file_id = target_file_id
-            self._state.error_message = ""
-            self._state.warning_message = ""
-            self._state.progress = AppProgress(
-                stage="download", message="Downloading subtitle files...", current=0, total=2
-            )
-        await self._emit_app_state()
-        await self._emit_app_progress()
-
-        source_entry = self._catalog_result(source_file_id)
-        if source_entry is None:
-            raise ValueError("Selected source subtitle could not be resolved.")
         target_entry = (
-            self._catalog_result(target_file_id) if target_file_id and not own_translation else None
+            None if own_translation else self._selected_target(target_file_id, effective_feature_id)
         )
+        await self._begin_prepare(
+            effective_feature_id,
+            source_file_id,
+            target_file_id,
+            AppProgress(
+                stage="download", message="Downloading subtitle files...", current=0, total=2
+            ),
+        )
+        source_path = await self._source_downloads.get(source_entry, self._aggregator.download)
+        await self._set_progress("download", "Downloaded source subtitles.", 1, 2)
+        target_path: Path | None = None
+        if target_entry is not None:
+            target_path = await self._aggregator.download(target_entry)
+        await self._set_progress("download", "Downloaded subtitle files.", 2, 2)
 
-        try:
-            source_path = await self._downloaded_source(source_file_id, source_entry)
-            await self._set_progress("download", "Downloaded source subtitles.", 1, 2)
-            target_path: Path | None = None
-            if target_entry is not None:
-                target_path = await self._aggregator.download(target_entry)
-            await self._set_progress("download", "Downloaded subtitle files.", 2, 2)
+        checks: list[SubtitleCheck] = []
+        source_lines = load_subtitle_file(source_path, checks=checks)
+        target_lines = load_subtitle_file(target_path, checks=checks) if target_path else []
 
-            checks: list[SubtitleCheck] = []
-            source_lines = load_subtitle_file(source_path, checks=checks)
-            target_lines = load_subtitle_file(target_path, checks=checks) if target_path else []
+        # Split first, whatever the viewer chose. It leaves every cue's text
+        # in one language, which is what the plate draws and what the model
+        # is asked to translate - an unsplit bilingual cue put both scripts
+        # on the plate and handed the model a string containing its own
+        # answer. Carried translations remain source-aligned fallbacks;
+        # a separate target file keeps its own cue identity and timing.
+        bilingual = split_bilingual(
+            source_lines, self._state.source_language, self._state.target_language
+        )
+        # Taken before anything is paired, so it holds only what the file
+        # answers by itself - the floor every candidate is measured over,
+        # since each of them falls back to it alike.
+        carried = [line.translated for line in source_lines]
 
-            # Split first, whatever the viewer chose. It leaves every cue's text
-            # in one language, which is what the plate draws and what the model
-            # is asked to translate - an unsplit bilingual cue put both scripts
-            # on the plate and handed the model a string containing its own
-            # answer. Carried translations remain source-aligned fallbacks;
-            # a separate target file keeps its own cue identity and timing.
-            bilingual = split_bilingual(
-                source_lines, self._state.source_language, self._state.target_language
-            )
-            # Taken before anything is paired, so it holds only what the file
-            # answers by itself - the floor every candidate is measured over,
-            # since each of them falls back to it alike.
-            carried = [line.translated for line in source_lines]
-
-            # Matched lines are translated as they appear rather than up front:
-            # a local 1.8B model needs hours for a whole subtitle file. It is
-            # needed only where nothing else answered - neither a target file
-            # nor the source's own rows.
-            used_translation = not target_lines and not bilingual.split_cues
-            engine_warning = await self._start_translation_engine(required=used_translation)
-        except Exception as exc:
-            await self._set_error(str(exc))
-            raise
+        # Matched lines are translated as they appear rather than up front:
+        # a local 1.8B model needs hours for a whole subtitle file. It is
+        # needed only where nothing else answered - neither a target file
+        # nor the source's own rows.
+        used_translation = not target_lines and not bilingual.split_cues
+        engine_warning = await prepare_session_translation(required=used_translation)
 
         # A file that answers itself has nothing to be compared against, and
         # weighing rivals would download them for advice that cannot apply.
@@ -1163,43 +1163,29 @@ class GuiController:
             title=self._state.title,
             source_language=self._state.source_language,
             target_language=self._state.target_language,
-            resolved_source_language=str(
-                source_result.get("language") or self._state.source_language
-            ),
+            resolved_source_language=source_entry.language or self._state.source_language,
             source_language_mode=source_language_mode(
                 self._state.source_language,
-                str(source_result.get("language") or self._state.source_language),
+                source_entry.language or self._state.source_language,
             ),
             session_mode="subtitle_pair",
             target_match_mode=_pair_target_mode(own_translation, target_lines),
             feature_id=effective_feature_id,
             source_file_id=source_file_id,
-            source_file_name=str(source_result.get("fileName") or ""),
-            source_provider=str(
-                source_result.get("providerLabel") or source_result.get("provider") or ""
-            ),
+            source_file_name=source_entry.file_name,
+            source_provider=source_entry.provider_label or source_entry.provider,
             source_path=str(source_path),
             source_line_count=len(source_lines),
-            target_file_id=SOURCE_OWN_TRANSLATION
+            target_file_id=target_file_id,
+            target_file_name=source_entry.file_name
             if own_translation
-            else (
-                str(target_result.get("resultId") or target_file_id)
-                if target_result is not None
-                else None
-            ),
-            target_file_name=str(source_result.get("fileName") or "")
-            if own_translation
-            else (str(target_result.get("fileName") or "") if target_result is not None else None),
-            target_provider=str(
-                target_result.get("providerLabel") or target_result.get("provider") or ""
-            )
-            if target_result is not None
+            else (target_entry.file_name if target_entry else None),
+            target_provider=(target_entry.provider_label or target_entry.provider)
+            if target_entry
             else None,
             target_path=str(target_path) if target_path is not None else None,
             target_line_count=bilingual.split_cues if own_translation else len(target_lines),
-            translated_line_count=sum(
-                bool(pair.presentation.answer(line)) for line in source_lines
-            ),
+            translated_line_count=sum(pair.presentation.has_answer(line) for line in source_lines),
             used_translation=used_translation,
             target_alignment=alignment,
             target_clock_unverified=bool(target_lines)
@@ -1207,44 +1193,31 @@ class GuiController:
             subtitle_checks=checks,
         )
 
-        async with self._lock:
-            self._prepared_search_id = self._active_search_id
-            self._prepared_runtime = PreparedRuntime(
-                session_mode="subtitle_pair",
-                target_lines=target_lines,
-                feature_id=effective_feature_id,
-                source_candidates=[
-                    SourceSubtitleCandidate(
-                        result_id=source_file_id,
-                        file_name=str(source_result.get("fileName") or ""),
-                        provider=str(
-                            source_result.get("providerLabel")
-                            or source_result.get("provider")
-                            or ""
-                        ),
-                        language=str(source_result.get("language") or ""),
-                        path=str(source_path),
-                        pair=pair,
-                    )
-                ],
-            )
-            self._state.prepared_session = session
-            self._state.status = "idle"
-            self._state.progress = AppProgress(
-                stage="ready", message="Session prepared.", current=1, total=1
-            )
-            warnings = []
-            if session.source_language_mode != "exact":
-                warnings.append(
-                    "Using a Chinese-family source subtitle fallback because no exact source language match was available."
+        runtime = PreparedRuntime(
+            session_mode="subtitle_pair",
+            target_lines=target_lines,
+            feature_id=effective_feature_id,
+            source_candidates=[
+                SourceSubtitleCandidate(
+                    result_id=source_file_id,
+                    file_name=source_entry.file_name,
+                    provider=source_entry.provider_label or source_entry.provider,
+                    language=source_entry.language,
+                    path=str(source_path),
+                    pair=pair,
                 )
-            if engine_warning:
-                warnings.append(engine_warning)
-            self._state.warning_message = " ".join(warnings)
-        await self._emit_app_state()
-        await self._emit_app_progress()
+            ],
+        )
+        warnings = []
+        if session.source_language_mode != "exact":
+            warnings.append(
+                "Using a Chinese-family source subtitle fallback because no exact source language match was available."
+            )
+        if engine_warning:
+            warnings.append(engine_warning)
+        await self._commit_prepare(session, runtime, "Session prepared.", " ".join(warnings))
         if not engine_warning:
-            await self._start_prefill(source_lines, pair.presentation.answer)
+            await self._start_prefill(pair, expected_runtime=runtime)
         return asdict(session)
 
     async def _prepare_auto_candidate_session(self, feature_id: str | None) -> dict[str, object]:
@@ -1273,78 +1246,68 @@ class GuiController:
             )
 
         total_downloads = len(source_entries) + (1 if target_entry is not None else 0)
-        async with self._lock:
-            self._state.status = "preparing"
-            self._state.selected_feature_id = feature_id
-            self._state.selected_source_file_id = None
-            self._state.selected_target_file_id = target_entry.result_id if target_entry else None
-            self._state.error_message = ""
-            self._state.warning_message = ""
-            self._state.progress = AppProgress(
+        await self._begin_prepare(
+            feature_id,
+            None,
+            target_entry.result_id if target_entry else None,
+            AppProgress(
                 stage="download",
                 message="Downloading subtitle candidates...",
                 current=0,
                 total=total_downloads,
-            )
-        await self._emit_app_state()
-        await self._emit_app_progress()
+            ),
+        )
 
-        try:
-            downloaded = 0
-            source_candidates: list[SourceSubtitleCandidate] = []
-            checks: list[SubtitleCheck] = []
-            target_path: Path | None = None
-            target_lines = []
+        downloaded = 0
+        source_candidates: list[SourceSubtitleCandidate] = []
+        checks: list[SubtitleCheck] = []
+        target_path: Path | None = None
+        target_lines = []
 
-            for entry in source_entries:
-                source_path = await self._aggregator.download(entry)
-                downloaded += 1
-                await self._set_progress(
-                    "download",
-                    "Downloaded source subtitle candidates.",
-                    downloaded,
-                    total_downloads,
+        for entry in source_entries:
+            source_path = await self._source_downloads.get(entry, self._aggregator.download)
+            downloaded += 1
+            await self._set_progress(
+                "download",
+                "Downloaded source subtitle candidates.",
+                downloaded,
+                total_downloads,
+            )
+            source_lines = load_subtitle_file(source_path, checks=checks)
+            # Every candidate gets the same reading a manually chosen source
+            # does: one language per cue before anything else looks at it,
+            # and its own translation kept where it carries one.
+            split_bilingual(source_lines, self._state.source_language, self._state.target_language)
+            source_candidates.append(
+                SourceSubtitleCandidate(
+                    result_id=entry.result_id,
+                    file_name=entry.file_name,
+                    provider=entry.provider_label or entry.provider,
+                    language=entry.language,
+                    path=str(source_path),
+                    pair=SubtitlePair(source_lines=source_lines),
                 )
-                source_lines = load_subtitle_file(source_path, checks=checks)
-                # Every candidate gets the same reading a manually chosen source
-                # does: one language per cue before anything else looks at it,
-                # and its own translation kept where it carries one.
-                split_bilingual(
-                    source_lines, self._state.source_language, self._state.target_language
-                )
-                source_candidates.append(
-                    SourceSubtitleCandidate(
-                        result_id=entry.result_id,
-                        file_name=entry.file_name,
-                        provider=entry.provider_label or entry.provider,
-                        language=entry.language,
-                        path=str(source_path),
-                        pair=SubtitlePair(source_lines=source_lines),
-                    )
-                )
+            )
 
-            if target_entry is not None:
-                target_path = await self._aggregator.download(target_entry)
-                downloaded += 1
-                await self._set_progress(
-                    "download", "Downloaded target subtitles.", downloaded, total_downloads
-                )
-                target_lines = load_subtitle_file(target_path, checks=checks)
-                for candidate in source_candidates:
-                    candidate.pair = align_subtitles(candidate.pair.source_lines, target_lines)
-            # A candidate that answered itself needs the model no more than a
-            # paired target file does.
-            answered = any(
-                line.translated
-                for candidate in source_candidates
-                for line in candidate.pair.source_lines
+        if target_entry is not None:
+            target_path = await self._aggregator.download(target_entry)
+            downloaded += 1
+            await self._set_progress(
+                "download", "Downloaded target subtitles.", downloaded, total_downloads
             )
-            engine_warning = await self._start_translation_engine(
-                required=not target_lines and not answered
-            )
-        except Exception as exc:
-            await self._set_error(str(exc))
-            raise
+            target_lines = load_subtitle_file(target_path, checks=checks)
+            for candidate in source_candidates:
+                candidate.pair = align_subtitles(candidate.pair.source_lines, target_lines)
+        # A candidate that answered itself needs the model no more than a
+        # paired target file does.
+        answered = any(
+            line.translated
+            for candidate in source_candidates
+            for line in candidate.pair.source_lines
+        )
+        engine_warning = await prepare_session_translation(
+            required=not target_lines and not answered
+        )
 
         title = str(feature.get("displayLabel") or feature.get("title") or self._state.title)
         primary_source = source_entries[0]
@@ -1381,7 +1344,7 @@ class GuiController:
                 1
                 for candidate in source_candidates
                 for line in candidate.pair.source_lines
-                if candidate.pair.presentation.answer(line)
+                if candidate.pair.presentation.has_answer(line)
             ),
             used_translation=not bool(target_lines),
             source_candidate_count=len(source_candidates),
@@ -1394,42 +1357,26 @@ class GuiController:
             subtitle_checks=checks,
         )
 
-        async with self._lock:
-            if str(self._state.selected_feature_id) != str(feature_id):
-                logger.debug(
-                    "Ignoring stale auto-prepare completion for feature_id=%s selected_feature_id=%s",
-                    feature_id,
-                    self._state.selected_feature_id,
-                )
-                raise RuntimeError(
-                    "Stale auto-prepare result ignored because another title is selected."
-                )
-            self._prepared_search_id = self._active_search_id
-            self._prepared_runtime = PreparedRuntime(
-                session_mode="auto_candidates",
-                target_lines=target_lines,
-                feature_id=feature_id,
-                source_candidates=source_candidates,
+        runtime = PreparedRuntime(
+            session_mode="auto_candidates",
+            target_lines=target_lines,
+            feature_id=feature_id,
+            source_candidates=source_candidates,
+        )
+        warnings = []
+        if session.source_language_mode != "exact":
+            warnings.append(
+                "Using Chinese-family source subtitle candidates because no exact source language match was available."
             )
-            self._state.prepared_session = session
-            self._state.status = "idle"
-            self._state.progress = AppProgress(
-                stage="ready", message="Automatic subtitle session prepared.", current=1, total=1
+        if target_entry is None:
+            warnings.append(
+                "No target subtitle matched the requested language. The session will translate matched source lines live."
             )
-            warnings = []
-            if session.source_language_mode != "exact":
-                warnings.append(
-                    "Using Chinese-family source subtitle candidates because no exact source language match was available."
-                )
-            if target_entry is None:
-                warnings.append(
-                    "No target subtitle matched the requested language. The session will translate matched source lines live."
-                )
-            if engine_warning:
-                warnings.append(engine_warning)
-            self._state.warning_message = " ".join(warnings)
-        await self._emit_app_state()
-        await self._emit_app_progress()
+        if engine_warning:
+            warnings.append(engine_warning)
+        await self._commit_prepare(
+            session, runtime, "Automatic subtitle session prepared.", " ".join(warnings)
+        )
         return asdict(session)
 
     async def _prepare_ocr_fallback_session(
@@ -1437,48 +1384,29 @@ class GuiController:
         feature_id: str | None,
         target_file_id: str | None,
     ) -> dict[str, object]:
-        if feature_id is None:
-            raise ValueError("Select a matched title before preparing an OCR fallback session.")
-        feature = self._find_search_match(feature_id)
-        if feature is None:
+        feature = self._find_search_match(feature_id) or {}
+        if feature_id is not None and not feature:
             raise ValueError("Selected title was not found in the current search matches.")
 
-        target_result = self._find_search_result(target_file_id) if target_file_id else None
-        if target_file_id is not None and target_result is None:
-            raise ValueError(
-                "Selected target subtitle was not found in the current search results."
-            )
-        if target_result is not None and not self._result_matches_feature(
-            target_result, feature_id
-        ):
-            raise ValueError("Selected target subtitle does not belong to the chosen title.")
-
-        async with self._lock:
-            self._state.status = "preparing"
-            self._state.selected_feature_id = feature_id
-            self._state.selected_source_file_id = None
-            self._state.selected_target_file_id = target_file_id
-            self._state.error_message = ""
-            self._state.warning_message = ""
-            self._state.progress = AppProgress(
+        target_entry = self._selected_target(target_file_id, feature_id)
+        await self._begin_prepare(
+            feature_id,
+            None,
+            target_file_id,
+            AppProgress(
                 stage="prepare", message="Preparing OCR fallback session...", current=0, total=1
-            )
-        await self._emit_app_state()
-        await self._emit_app_progress()
+            ),
+        )
 
-        try:
-            await self._start_translation_engine(required=True)
+        await prepare_session_translation(required=True)
+        self._require_current_prepare()
 
-            checks: list[SubtitleCheck] = []
-            target_path: Path | None = None
-            target_lines = []
-            target_entry = self._catalog_result(target_file_id) if target_file_id else None
-            if target_entry is not None:
-                target_path = await self._aggregator.download(target_entry)
-                target_lines = load_subtitle_file(target_path, checks=checks)
-        except Exception as exc:
-            await self._set_error(str(exc))
-            raise
+        checks: list[SubtitleCheck] = []
+        target_path: Path | None = None
+        target_lines = []
+        if target_entry is not None:
+            target_path = await self._aggregator.download(target_entry)
+            target_lines = load_subtitle_file(target_path, checks=checks)
 
         title = str(feature.get("displayLabel") or feature.get("title") or self._state.title)
         session = PreparedSession(
@@ -1490,17 +1418,12 @@ class GuiController:
             source_language_mode="exact",
             session_mode="ocr_fallback",
             target_match_mode="target_subtitle_match" if target_lines else "direct_translation",
+            source_summary="On-screen OCR",
             feature_id=feature_id,
-            target_file_id=str(target_result.get("resultId") or target_file_id)
-            if target_result is not None
-            else None,
-            target_file_name=str(target_result.get("fileName") or "")
-            if target_result is not None
-            else None,
-            target_provider=str(
-                target_result.get("providerLabel") or target_result.get("provider") or ""
-            )
-            if target_result is not None
+            target_file_id=target_file_id,
+            target_file_name=target_entry.file_name if target_entry else None,
+            target_provider=(target_entry.provider_label or target_entry.provider)
+            if target_entry
             else None,
             target_path=str(target_path) if target_path is not None else None,
             target_line_count=len(target_lines),
@@ -1508,62 +1431,91 @@ class GuiController:
             subtitle_checks=checks,
         )
 
-        async with self._lock:
-            self._prepared_search_id = self._active_search_id
-            self._prepared_runtime = PreparedRuntime(
-                session_mode="ocr_fallback",
-                target_lines=target_lines,
-                feature_id=feature_id,
-            )
-            self._state.prepared_session = session
-            self._state.status = "idle"
-            self._state.progress = AppProgress(
-                stage="ready", message="OCR fallback session prepared.", current=1, total=1
-            )
-            self._state.warning_message = "No source subtitle matched the requested language. The session will use OCR plus live AI translation."
-        await self._emit_app_state()
-        await self._emit_app_progress()
+        runtime = PreparedRuntime(
+            session_mode="ocr_fallback",
+            target_lines=target_lines,
+            feature_id=feature_id,
+        )
+        await self._commit_prepare(
+            session,
+            runtime,
+            "OCR fallback session prepared.",
+            "No source subtitle matched the requested language. The session will use OCR plus live AI translation.",
+        )
         return asdict(session)
 
-    async def start_session(self, session_id: str | None = None) -> dict[str, object]:
-        logger.info("Start session: session_id=%s", session_id)
-        log_event("session.start.requested", layer="backend", session_id=session_id)
-        if self._prepared_runtime is None or self._state.prepared_session is None:
+    def _ready_to_start(
+        self, session_id: str | None, start_generation: int | None
+    ) -> tuple[PreparedSession, PreparedRuntime]:
+        if start_generation is not None and start_generation != self._start_generation:
+            raise RuntimeError("This start was interrupted. Press Start again.")
+        if self._state.status == "stopping":
+            raise RuntimeError("Wait for the session to finish stopping.")
+        if self._translation_setup:
+            raise RuntimeError("Wait for translation acceleration setup to finish.")
+        if (
+            self._prepare_owner is not None
+            or self._prepared_runtime is None
+            or self._state.prepared_session is None
+        ):
             raise ValueError("Prepare a session before starting sync.")
         if session_id and session_id != self._state.prepared_session.session_id:
             raise ValueError("Prepared session does not match the requested session ID.")
         if self._sync_task and not self._sync_task.done():
             raise RuntimeError("A session is already running.")
-
         if len(self.config.capture_region) != 4 or self.config.capture_region[2] <= 0:
             raise ValueError("Select the capture region before starting sync.")
+        return self._state.prepared_session, self._prepared_runtime
 
-        resolution = resolve_ocr_language(self.config.ocr_language)
-        if (
-            resolution.warning_message
-            and resolution.resolved_language == resolution.requested_language
-            and "not installed" in resolution.warning_message.lower()
-        ):
-            raise RuntimeError(resolution.warning_message)
-        # Before the loop starts, not alongside it: the engine answers one
-        # request at a time, and an in-flight fill would hold the slot the
-        # session's first read waits on.
-        await self._stop_prefill()
-        async with self._lock:
-            current = self._state.prepared_session
-            if current is None or (session_id and session_id != current.session_id):
+    async def start_session(
+        self, session_id: str | None = None, start_generation: int | None = None
+    ) -> dict[str, object]:
+        logger.info("Start session: session_id=%s", session_id)
+        log_event("session.start.requested", layer="backend", session_id=session_id)
+        prepared, runtime = self._ready_to_start(session_id, start_generation)
+        config = self.config
+        generation = self._start_generation
+
+        def check_selection() -> None:
+            if (
+                self._state.prepared_session is not prepared
+                or self._prepared_runtime is not runtime
+                or self._start_generation != generation
+            ):
                 raise ValueError("Subtitles changed. Start the newly prepared session.")
-            self._state.status = "running"
-            self._state.error_message = ""
-            self._state.warning_message = resolution.warning_message
-            message = _running_message(self._prepared_runtime)
-            self._state.progress = AppProgress(stage="sync", message=message, current=1, total=1)
+            self._ready_to_start(session_id, generation)
+
+        async with engine.translation_use():
+            resolution = await prepare_ocr(
+                config.ocr_language,
+                config.ocr_engine,
+                prefer_windows=not runtime.source_candidates,
+            )
+            if not resolution.available:
+                raise OcrUnavailableError(resolution.warning_message)
+            await self._stop_prefill()
+            check_selection()
+            warning = await restore_session_translation(runtime, resolution.warning_message)
+            async with self._lock:
+                check_selection()
+                self._state.status = "running"
+                self._state.error_message = ""
+                self._state.warning_message = warning
+                self._state.progress = AppProgress(
+                    stage="sync", message=_running_message(runtime), current=1, total=1
+                )
+                self._sync_task = asyncio.create_task(
+                    self._run_sync_loop(runtime, replace(config, ocr_engine=resolution.engine))
+                )
+        log_event(
+            "ocr.engine.ready",
+            layer="backend",
+            session_id=prepared.session_id,
+            data={"requested": config.ocr_engine, "engine": resolution.engine},
+        )
         await self._emit_app_state()
         await self._emit_app_progress()
 
-        self._sync_task = asyncio.create_task(
-            self._run_sync_loop(self._prepared_runtime, self.config)
-        )
         return {"status": self._state.status}
 
     def _editable_session(self, session_id: str) -> tuple[PreparedSession, PreparedRuntime]:
@@ -1590,7 +1542,7 @@ class GuiController:
                 (self._config_path or default_config_path()).parent / "subtitles" / "corrected"
             )
         with stage_tracks(session, runtime, body, directory) as (updated, rebuilt):
-            engine_warning = await self._start_translation_engine(required=updated.used_translation)
+            engine_warning = await prepare_session_translation(required=updated.used_translation)
             async with self._lock:
                 self._editable_session(body.sessionId)
                 validate_revisions(track_paths(session, runtime), body.revisions)
@@ -1614,12 +1566,11 @@ class GuiController:
         await self._emit_app_event("subtitle", {"text": "", "source": MATCHED})
         if not engine_warning and len(rebuilt.source_candidates) == 1:
             pair = rebuilt.source_candidates[0].pair
-            await self._start_prefill(
-                pair.source_lines, pair.presentation.answer, expected_runtime=rebuilt
-            )
+            await self._start_prefill(pair, expected_runtime=rebuilt)
         return updated
 
     async def stop_session(self) -> dict[str, object]:
+        self._start_generation += 1
         logger.info("Stop session requested")
         log_event("session.stop.requested", layer="backend")
         task = self._sync_task
@@ -1628,7 +1579,6 @@ class GuiController:
                 self._state.status = "idle"
                 self._state.last_subtitle = ""
                 self._state.progress = AppProgress()
-                self._state.warning_message = ""
                 self._recount_gaps()
             await self._emit_app_state()
             await self._emit_app_event("subtitle", {"text": "", "source": MATCHED})
@@ -1654,7 +1604,6 @@ class GuiController:
             self._state.status = "idle"
             self._state.last_subtitle = ""
             self._state.progress = AppProgress()
-            self._state.warning_message = ""
             self._recount_gaps()
         await self._emit_app_state()
         await self._emit_app_event("subtitle", {"text": "", "source": MATCHED})
@@ -1672,7 +1621,7 @@ class GuiController:
         if runtime is None or current is None or len(runtime.source_candidates) != 1:
             return
         pair = runtime.source_candidates[0].pair
-        remaining = len(unanswered(pair.source_lines, pair.presentation.answer))
+        remaining = len(unanswered(pair.source_lines, pair.presentation.has_answer))
         self._state.gap_fill = replace(current, filled=current.total - remaining, active=False)
 
     def _make_debug_broadcast(self) -> Callable[[dict[str, object]], Awaitable[None]]:
@@ -1684,10 +1633,12 @@ class GuiController:
     async def broadcast_overlay_subtitle(self, subtitle_text: str, source: str = MATCHED) -> None:
         """Put a line on the plate, saying whether it came from a file or the model."""
         async with self._lock:
-            self._state.last_subtitle = subtitle_text
+            self._state.last_subtitle, self._state.last_subtitle_source = subtitle_text, source
         await self._emit_app_event("subtitle", {"text": subtitle_text, "source": source})
 
     async def shutdown(self) -> None:
+        self._prepare_owner = None
+        self._source_downloads.clear()
         await self._stop_prefill()
         task = self._sync_task
         if task is not None and not task.done():
@@ -1695,51 +1646,27 @@ class GuiController:
             with suppress(asyncio.CancelledError):
                 await task
 
-    async def _start_translation_engine(self, *, required: bool) -> str:
-        """Have the engine running before the session that needs it starts.
-
-        Called while preparing whatever the target file turned out to be. Until a
-        match anchors the clock the model is the only thing that can fill the
-        plate, and starting it on the first read spends that whole window
-        loading; it also answers the lines the target file has none for.
-
-        A session with a target file still plays without it, so a missing engine
-        is reported and stepped over. Returns the warning to show, empty when the
-        engine is up. Where nothing but the model can fill the plate the same
-        failure ends preparation, because the session would show nothing at all.
-        """
-        try:
-            await engine.ensure_ready()
-        except (engine.EngineStartError, engine.EngineInstallError) as exc:
-            if required:
-                raise TranslationError(str(exc)) from exc
-            logger.warning("Preparing without local translation: %s", exc)
-            return NO_ENGINE_WARNING
-        return ""
-
     async def _start_prefill(
         self,
-        lines: list[SubtitleLine],
-        answer: Answer = own_translation,
+        pair: SubtitlePair,
         *,
         expected_runtime: PreparedRuntime | None = None,
     ) -> None:
-        """Answer the target file's gaps while the viewer is still setting up.
-
-        Only where something already answers some of these cues - a paired
-        target file, or a bilingual source answering itself. Where nothing does,
-        every cue is a gap and this is a live-translation session: filling ahead
-        would spend the whole engine on the file's opening while the viewer
-        waits on the line in front of them.
-        """
-        if not any(answer(line) for line in lines):
+        """Use idle engine time to prepare the target or fill a partially covered track."""
+        has_answer = pair.presentation.has_answer
+        if pair.source_translation is None and not any(map(has_answer, pair.source_lines)):
             return
-        gaps = len(unanswered(lines, answer))
+        gaps = len(unanswered(pair.source_lines, has_answer))
         if not gaps:
             return
         async with self._lock:
-            if expected_runtime is not None and (
-                self._prepared_runtime is not expected_runtime or self._state.status != "idle"
+            if self._translation_setup or (
+                expected_runtime is not None
+                and (
+                    self._prepared_runtime is not expected_runtime
+                    or self._state.status != "idle"
+                    or self._prepare_owner is not None
+                )
             ):
                 return
             self._state.gap_fill = GapFillProgress(filled=0, total=gaps, active=True)
@@ -1750,16 +1677,17 @@ class GuiController:
         # the handle without cancelling would leave the earlier fill running
         # untracked, holding the engine's one slot for a file nobody chose.
         previous = self._prefill_task
-        self._prefill_task = asyncio.create_task(self._run_prefill(lines, answer))
+        self._prefill_task = asyncio.create_task(self._run_prefill(pair))
         if previous is not None and not previous.done():
             previous.cancel()
             with suppress(asyncio.CancelledError):
                 await previous
         await self._emit_app_state()
 
-    async def _run_prefill(self, lines: list[SubtitleLine], answer: Answer) -> None:
+    @engine.translation_use()
+    async def _run_prefill(self, pair: SubtitlePair) -> None:
         try:
-            await fill_before_the_session(lines, self.config, self._report_prefill, answer)
+            await fill_before_the_session(pair, self.config, self._report_prefill)
         except asyncio.CancelledError:
             # The state is settled by whoever cancelled, which can await this
             # task where a callback running under cancellation could not.
@@ -1773,7 +1701,7 @@ class GuiController:
     async def _report_prefill(self, filled: int) -> None:
         async with self._lock:
             current = self._state.gap_fill
-            if current is None:
+            if self._prefill_task is not asyncio.current_task() or current is None:
                 return
             self._state.gap_fill = replace(current, filled=filled)
         await self._emit_app_state()
@@ -1801,13 +1729,12 @@ class GuiController:
         with suppress(asyncio.CancelledError):
             await task
         async with self._lock:
-            if self._state.gap_fill is not None:
+            if self._prefill_task is None and self._state.gap_fill is not None:
                 self._state.gap_fill = replace(self._state.gap_fill, active=False)
         await self._emit_app_state()
 
+    @engine.translation_use()
     async def _run_sync_loop(self, runtime: PreparedRuntime, config: AppConfig) -> None:
-        # Debug events ride alongside the normal broadcast path so the dashboard
-        # panel can inspect OCR timing without changing capture behavior.
         debug_cb = self._make_debug_broadcast() if config.debug_mode else None
         opened: list = []
         opening = asyncio.Lock()
@@ -1816,13 +1743,7 @@ class GuiController:
             return SemanticIndex(await engine.ensure_embedding_ready())
 
         async def translator_factory() -> LiveTranslator:
-            """Open the translator once, however many reads ask for it at once.
-
-            Every unmatched read starts its own task, and until the engine is up
-            they all arrive here together. Checking `opened` without the lock
-            let each of them past - measured as nine engines started in twenty
-            seconds, one per waiting read, competing for the GPU.
-            """
+            """Share one engine startup across simultaneous subtitle requests."""
             async with opening:
                 if not opened:
                     opened.append(await open_live_translator(config))
@@ -1838,7 +1759,12 @@ class GuiController:
                     bias_source=lambda: self.config.sync_bias_ms,
                 )
             else:
-                session = DirectTranslationSession(runtime.target_lines, config, translator_factory)
+                session = DirectTranslationSession(
+                    runtime.target_lines,
+                    config,
+                    translator_factory,
+                    bias_source=lambda: self.config.sync_bias_ms,
+                )
             await run_session_loop(
                 session,
                 config,
@@ -1859,13 +1785,19 @@ class GuiController:
     def _catalog_result(self, result_id: str | None) -> AggregatedSubtitleResult | None:
         return self._search_catalog.find_result(result_id) if self._search_catalog else None
 
-    def _find_search_result(self, file_id: str | None) -> dict[str, object] | None:
+    def _selected_target(
+        self, file_id: str | None, feature_id: str | None
+    ) -> AggregatedSubtitleResult | None:
         if file_id is None:
             return None
-        for item in self._state.search_results:
-            if str(item.get("resultId") or item.get("id") or "") == str(file_id):
-                return item
-        return None
+        entry = self._catalog_result(file_id)
+        if entry is None:
+            raise ValueError(
+                "Selected target subtitle was not found in the current search results."
+            )
+        if entry.match_id != feature_id:
+            raise ValueError("Selected target subtitle does not belong to the chosen title.")
+        return entry
 
     def _find_search_match(self, feature_id: str | None) -> dict[str, object] | None:
         if feature_id is None:
@@ -1874,13 +1806,6 @@ class GuiController:
             if str(item.get("matchId") or item.get("id") or "") == str(feature_id):
                 return item
         return None
-
-    def _feature_id_for_result(self, result: dict[str, object]) -> str | None:
-        value = result.get("matchId") or result.get("id")
-        return str(value) if value not in {None, ""} else None
-
-    def _result_matches_feature(self, result: dict[str, object], feature_id: str) -> bool:
-        return str(result.get("matchId") or "") == str(feature_id)
 
     def _candidate_results_for_feature(
         self,
@@ -1950,6 +1875,7 @@ class GuiController:
         budget. A rival that will not arrive in time is simply not mentioned -
         preparation must not fail, or slow down noticeably, for advice.
         """
+        self._require_current_prepare()
         if not target_lines or chosen_entry is None:
             return []
         chosen = alignment_report(source_lines, target_lines, carried)
@@ -1976,6 +1902,7 @@ class GuiController:
 
         deadline = time.monotonic() + TARGET_ALIGNMENT_BUDGET_S
         for entry in rivals:
+            self._require_current_prepare()
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
@@ -2006,19 +1933,24 @@ class GuiController:
         return weighed
 
     async def _set_progress(self, stage: str, message: str, current: int, total: int) -> None:
-        async with self._lock:
+        async with self._prepare_write():
             self._state.progress = AppProgress(
                 stage=stage, message=message, current=current, total=total
             )
         await self._emit_app_progress()
+        self._require_current_prepare()
 
-    async def _set_error(self, message: str) -> None:
+    async def _set_error(self, message: str, *, preparing: bool = False) -> None:
         async with self._lock:
+            if preparing:
+                self._require_current_prepare()
             self._state.status = "error"
             self._state.error_message = message
             self._state.warning_message = ""
             self._state.progress = AppProgress()
         await self._emit_app_state()
+        if preparing:
+            self._require_current_prepare()
         await self._emit_app_event("error", {"message": message})
 
     async def _emit_app_state(self) -> None:

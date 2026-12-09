@@ -42,17 +42,26 @@ export interface AppUpdateCheck {
   enabled: boolean;
   currentVersion: string;
   availableVersion: string | null;
+  storeUpdateAvailable: boolean;
+  portableUpdateVersion: string | null;
   reason: string | null;
 }
 
 export const tauri = {
   enterLiveMode: (region: number[]) => invokeTauri<void>("enter_live_mode", { region }),
   exitLiveMode: () => invokeTauri<void>("exit_live_mode"),
+  openSubtitleProviderHelp: (provider: string) =>
+    invokeTauri<void>("open_subtitle_provider_help", { provider }),
   openAreaSelector: () => invokeTauri<void>("open_area_selector"),
   stopTranslation: () => invokeTauri<void>("stop_translation"),
   getApiBase: () => invokeTauri<string>("get_api_base"),
-  checkAppUpdate: () => invokeTauri<AppUpdateCheck>("check_app_update"),
+  checkAppUpdate: (automatic = false) =>
+    invokeTauri<AppUpdateCheck>("check_app_update", { automatic }),
+  openStoreUpdate: () => invokeTauri<void>("open_update_page"),
+  openPortableUpdate: (portableVersion: string) =>
+    invokeTauri<void>("open_update_page", { portableVersion }),
   installAppUpdate: (expectedVersion: string) =>
     invokeTauri<void>("install_app_update", { expectedVersion }),
+  setTrayLocale: (locale: string) => invokeTauri<void>("set_tray_locale", { locale }),
   listen: listenTauri,
 };

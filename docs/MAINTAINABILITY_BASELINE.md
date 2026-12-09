@@ -52,6 +52,26 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `overlay/controller.py` | 2107 | 2114 | Carry operation IDs through the shared setup guards for repair and optional acceleration. |
+| `overlay/ui/src/app.tsx` | 1737 | 1745 | Keep one engine status request in flight and pause it during repair. |
+| `overlay/controller.py` | 2169 | 2107 | Keep session ownership in the controller and move Windows OCR maintenance to its own module. |
+| `overlay/ui/src/app.tsx` | 1802 | 1737 | Keep the repair result available across Settings and session errors; move the actionable source warning to its component. |
+| `overlay/ui/src/components/palette.tsx` | 1610 | 1623 | Offer a direct component repair from a failed preparation or OCR start. |
+| `overlay/ui/src/components/variants/settings.tsx` | 1347 | 1356 | Expose the repair section and share its result with the studio entry points. |
+| `overlay/controller.py` | 2164 | 2169 | Guard the session owner through a cold restart and recheck the selected session before starting capture. The eviction policy stays in the engine module. |
+| `overlay/controller.py` | 2179 | 2164 | Move session engine readiness to the live translation module. |
+| `overlay/ui/src/app.tsx` | 1803 | 1802 | Render the failed-acceleration notice in the automatic translation component. |
+| `main.rs` | 1181 | 1183 | Register the provider help command. |
+| `app.tsx` | 1758 | 1766 | Route missing-credential notices to the subtitle source settings. |
+| `overlay/controller.py` | 2139 | 2179 | guard live sessions and prepared-session ownership while changing the translation profile |
+| `overlay/ui/src/app.tsx` | 1766 | 1803 | route both Start paths through the optional offer after capture selection and report failed acceleration setup |
+| `overlay/ui/src/components/variants/settings.tsx` | 1330 | 1347 | place automatic translation controls beside the existing engine status |
+| `settings.tsx` | 1314 | 1330 | Put provider account links next to their credential inputs. |
+| `app.tsx` | 1747 | 1750 | distinguish a new work from catalog enrichment of the same prepared source and target files |
+| `aggregator.py` | 1468 | 1481 | retain provider title aliases independently of movie identity, resolve missing IDs only from an unambiguous title/year identity, and preserve discovery of yearless ASSRT members |
+| `sync.py` | 938 | 965 | route capture and overlay callbacks to the ordered OCR fallback only when no file track is present |
+| `sync.py` | 941 | 983 | match changed rereads against the file, retain strong cue support, discard rejected-read caches, preserve the onset through a first failed read, and timestamp similar new cues from their own capture |
+| `timeline.py` | 455 | 524 | bound visible-cue support to its interval, settle it before motion resumes, preserve its onset, retain recent strong corroboration through brief ambiguity, distinguish initial lock from recovery, and withhold the old scene while confirming a seek |
 | `timeline.py` | 399 | 407 | apply observed freeze/resume onset without accumulating confirmation delay, and retain a confirmed pause through source OCR reanchors |
 | `timeline.py` | 407 | 418 | preserve a reliable pending freeze through supported sparse capture intervals with a five-second lease, withdrawing it on unavailable evidence and resetting it on reanchor |
 | `timeline.py` | 418 | 455 | distinguish captured onset from frame receipt, bound an in-flight capture at the sampling deadline, and expire unsupported or stale confirmed pauses independently of subtitle identity |
@@ -147,6 +167,41 @@ No module is to be split to satisfy a number. A cohesive exception is better
 than fake decomposition; these are recorded because they are real, not because
 they are scheduled.
 
+Subtitle selection records these measured limits: `overlay/controller.py`
+2182 → 2183 for the OCR source label; `overlay/ui/src/app.tsx` 1732 → 1747 for
+explicit OCR selection, current language state and inspection resets;
+`overlay/ui/src/components/palette.tsx` 1592 → 1598 for the OCR source choice and readable file variants;
+`subtitle_sources/aggregator.py` 1458 → 1468 for unambiguous same-year movie
+aliases; and `subtitle_sources/subdl.py` 651 → 649 after removing the unintended
+hearing-impaired filter.
+
+PP-OCRv6 integration records `config.py` 535 → 549 for the persisted recognizer
+choice and validation; `overlay/controller.py` 2183 → 2201 for asynchronous
+recognizer readiness, resolved session settings and startup guards; and
+`overlay/ui/src/components/variants/settings.tsx` 1301 → 1328 for the
+keyboard-accessible recognizer choice.
+
+The interface localization records `src-tauri/src/main.rs` 1175 → 1184 for tray
+labels in the saved language and the keys and language the splash and selector
+show; `config.py` 549 → 567 for the persisted interface language;
+`overlay/ui/src/app.tsx` 1746 → 1762 for following the saved language, relabelling
+the tray and rebuilding mapped rows when the language changes;
+`overlay/ui/src/components/palette.tsx` 1598 → 1613, `primitives.tsx` 391 → 394
+and `variants/settings.tsx` 1328 → 1382 for translated copy and the language
+control; and a ceiling of 404 for `components/subtitle-editor/workspace.tsx`,
+which crossed the new-file limit by routing its labels and hints through the
+catalog.
+
+The shared preparation commit and typed catalog selections reduced
+`overlay/controller.py` from 2,199 to 2,156 lines.
+
+Source-track translation keeps file-generation state with its prepared pair and
+uses the same live translator during setup and playback. This reduces the
+controller from 2,156 to 2,144 lines and the capture loop from 983 to 950.
+
+Checking translation coverage directly reduces the controller ceiling from
+2,141 lines to 2,139.
+
 ## Lint budgets
 
 | Tool | Budget | State |
@@ -206,9 +261,11 @@ by the manual Windows gate.
 
 ### Frontend — a named scope, not a percentage of everything
 
-`src/state/mappers.ts` is the only studio module under test today, at 89.94%
-statements, 78.33% branches, 71.42% functions, 89.94% lines. The floors are
-those figures rounded down.
+On pull requests, the x64 job also compares the proposed scope with its base commit. Modules still in the studio must stay covered, including detected renames. Removed files are reported by name. The local coverage check still works without Git history.
+
+The named scope includes studio mapping, session authentication, subtitle editing
+and UI state. Its floors remain 89% statements and lines, 78% branches and 71%
+functions.
 
 The scope is named in the baseline file rather than left implicit, because a
 coverage percentage is meaningless without saying what it is a percentage *of*.
@@ -219,6 +276,8 @@ cheapest way there is to make a coverage claim mean less than it says.
 A repository-wide frontend floor would be about 3% and would say nothing. Every
 module that gains tests joins the scope. The subtitle editor adds document IO,
 diagnostics, timing transforms, history, and their shared error types to this scope.
+The interface-language runtime (`src/i18n/index.ts`) and the translation coverage
+gate (`src/i18n/coverage.ts`) also belong to it.
 
 ## Proving the gates can fail
 

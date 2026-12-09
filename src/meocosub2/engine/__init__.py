@@ -4,21 +4,30 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import threading
-from dataclasses import dataclass, field
-from typing import Any
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
+from typing import Any, Literal
+
+from typing_extensions import TypedDict
 
 from meocosub2.core_client import CoreClient, CoreClientError, CoreError, resolve_core_executable
 from meocosub2.engine import install as embedding_install
 from meocosub2.engine import runtime as embedding_runtime
+from meocosub2.engine.idle import TranslationCoreClient, TranslationIdle
 from meocosub2.engine.manifest import load_manifest
 from meocosub2.engine.paths import own_paths
+from meocosub2.engine.progress import Component, RepairSnapshot
+from meocosub2.engine.progress import EngineStatus as EngineStatus
+from meocosub2.engine.progress import InstallJob as _InstallJob
 
 logger = logging.getLogger(__name__)
 
 STARTUP_TIMEOUT_S = 120.0
 INSTALL_TIMEOUT_S = 1810.0
+PROFILE_TIMEOUT_S = 3.0
+PROFILE_DOWNLOAD_TIMEOUT_S = 3800.0
+PROFILE_CALIBRATION_TIMEOUT_S = 330.0
 REPAIR_REQUIRED_MESSAGE = (
     "Local translation files are incomplete or damaged. Run setup from Settings to repair them."
 )
@@ -28,38 +37,16 @@ EngineInstallError = embedding_install.EngineInstallError
 EngineStartError = embedding_runtime.EngineStartError
 
 
-@dataclass(frozen=True)
-class EngineStatus:
-    phase: str
-    message: str
-    model: str = ""
-    endpoint: str | None = None
-    install_percent: int = 0
-    accelerator: str = ""
-
-    @property
-    def ready(self) -> bool:
-        return self.phase == "ready"
-
-    def payload(self) -> dict[str, object]:
-        return {
-            "phase": self.phase,
-            "message": self.message,
-            "model": self.model,
-            "endpoint": self.endpoint,
-            "ready": self.ready,
-            "installPercent": self.install_percent,
-            "accelerator": self.accelerator,
-        }
+AutomaticAction = Literal["claim", "skip", "download", "calibrate"]
 
 
-@dataclass
-class _InstallJob:
-    message: str = "Preparing the translation engine..."
-    percent: int = 0
-    error: str = ""
-    done: bool = False
-    thread: threading.Thread | None = field(default=None, repr=False)
+class AutomaticProfile(TypedDict):
+    componentId: str | None
+    downloadBytes: int
+    canDownload: bool
+    offer: bool
+    canCalibrate: bool
+    selected: str | None
 
 
 _client: CoreClient | None = None
@@ -69,16 +56,39 @@ _install_lock = threading.Lock()
 _repair_error = ""
 _translation_ready_lock = asyncio.Lock()
 _ready_generation: int | None = None
-_ready_endpoint: str | None = None
 _embedding_start_lock = asyncio.Lock()
 _embedding_install_lock = asyncio.Lock()
+
+
+def _release_translation() -> None:
+    global _released_ready
+    with _client_lock:
+        client = _client
+    if client is not None and client.process_generation is not None:
+        _released_ready |= _ready_generation is not None
+        _invalidate_ready()
+        client.close_sync()
+
+
+_idle = TranslationIdle(_release_translation)
+_released_ready = False
+
+
+@asynccontextmanager
+async def translation_use() -> AsyncIterator[None]:
+    async with _idle.use():
+        yield
+
+
+def translation_was_released() -> bool:
+    return _released_ready
 
 
 def _core() -> CoreClient:
     global _client
     with _client_lock:
         if _client is None:
-            _client = CoreClient(resolve_core_executable())
+            _client = TranslationCoreClient(resolve_core_executable(), _idle)
         return _client
 
 
@@ -93,19 +103,17 @@ def _model() -> str:
 
 def _status_from_result(result: dict[str, Any]) -> EngineStatus:
     model = str(result.get("model") or "")
+    cpu_locked = result.get("cpuLocked") is True
     if result.get("ready") is True:
         acceleration = str(result.get("acceleration") or "").upper()
-        managed = result.get("managedConfig")
-        port = managed.get("port") if isinstance(managed, dict) else None
-        endpoint = f"http://127.0.0.1:{port}" if isinstance(port, int) else None
         suffix = f" ({acceleration})" if acceleration else ""
         return EngineStatus(
             "ready",
             f"Local translation is ready{suffix}.",
             model,
-            endpoint=endpoint,
             install_percent=100,
             accelerator=acceleration,
+            cpu_locked=cpu_locked,
         )
     if result.get("installed") is True:
         return EngineStatus(
@@ -113,6 +121,7 @@ def _status_from_result(result: dict[str, Any]) -> EngineStatus:
             "Local translation is installed and starts with a session.",
             model,
             install_percent=100,
+            cpu_locked=cpu_locked,
         )
     return EngineStatus(
         "needsSetup",
@@ -154,16 +163,10 @@ def install_engine() -> EngineStatus:
         _install_job = job
     _invalidate_ready()
 
-    def progress(message: str) -> None:
-        job.message = message
-        match = re.search(r"\b(\d{1,3})%", message)
-        if match:
-            job.percent = max(0, min(99, int(match.group(1))))
-
     def run() -> None:
         global _repair_error
         try:
-            _core().request_sync("install", {}, timeout_s=INSTALL_TIMEOUT_S, progress=progress)
+            _core().request_sync("install", {}, timeout_s=INSTALL_TIMEOUT_S, progress=job.report)
             job.percent = 100
             with _install_lock:
                 _repair_error = ""
@@ -178,14 +181,116 @@ def install_engine() -> EngineStatus:
     return EngineStatus("installing", job.message, install_percent=job.percent)
 
 
-async def ensure_ready(timeout_s: float = STARTUP_TIMEOUT_S) -> str:
+@contextmanager
+def setup_progress(message: str, operation_id: str | None = None) -> Iterator[_InstallJob]:
+    global _install_job
+    with _install_lock:
+        if _install_job is not None and not _install_job.done:
+            raise EngineStartError("Wait for the translation engine setup to finish.")
+        previous_job = _install_job
+        job = _InstallJob(message=message, operation_id=operation_id)
+        _install_job = job
+    _invalidate_ready()
+    try:
+        yield job
+    finally:
+        with _install_lock:
+            _install_job = None if job.supersedes_previous else previous_job
+
+
+def repair_progress(operation_id: str) -> RepairSnapshot | None:
+    # Reading a repair must never wait for the serialized Core connection.
+    with _install_lock:
+        job = _install_job
+        return job.snapshot() if job is not None and job.operation_id == operation_id else None
+
+
+@translation_use()
+async def check_repair(
+    require_translation: bool, allow_download: bool, job: _InstallJob
+) -> dict[str, Component]:
+    from meocosub2.engine.repair import check_components
+
+    global _repair_error, _ready_generation, _released_ready
+    _released_ready = True
+    rows = await check_components(
+        _core, _embedding_install_lock, require_translation, allow_download, job
+    )
+    with _install_lock:
+        state = rows["translation"]["state"]
+        if state in {"healthy", "restored"}:
+            # Core has confirmed readiness on this worker generation.
+            _ready_generation = _core().process_generation
+            _released_ready = False
+        if state != "failed":
+            job.supersedes_previous = True
+            _repair_error = REPAIR_REQUIRED_MESSAGE if state == "needsDownload" else ""
+    return rows
+
+
+def _automatic_result(result: dict[str, Any]) -> AutomaticProfile:
+    component = result.get("componentId")
+    selected = result.get("selected")
+    download_bytes = result.get("downloadBytes")
+    return {
+        "componentId": component if isinstance(component, str) else None,
+        "downloadBytes": max(0, download_bytes) if type(download_bytes) is int else 0,
+        "canDownload": result.get("canDownload") is True,
+        "offer": result.get("offer") is True,
+        "canCalibrate": result.get("canCalibrate") is True,
+        "selected": selected
+        if isinstance(selected, str) and selected in {"cpu", "gpu", "npu"}
+        else None,
+    }
+
+
+async def automatic_profile(
+    action: AutomaticAction | None = None, operation_id: str | None = None
+) -> AutomaticProfile | None:
+    """Query the optional profile or configure it with the owned translation Core."""
+    client = _core()
+    hello = client.hello_result
+    if hello is not None and "automaticProfile" not in hello["capabilities"]:
+        return None
+    method = "automaticProfile" if action is None else "configureAutomatic"
+    params = {} if action is None else {"action": action}
+    try:
+        if action in {"download", "calibrate"}:
+            timeout_s = (
+                PROFILE_DOWNLOAD_TIMEOUT_S
+                if action == "download"
+                else PROFILE_CALIBRATION_TIMEOUT_S
+            )
+            with setup_progress(
+                "Checking Automatic translation performance...", operation_id
+            ) as job:
+                result = await client.request(
+                    method, params, timeout_s=timeout_s, progress=job.report
+                )
+        else:
+            # Use the same disk profile without queueing behind an in-flight
+            # translation from subtitle prefill or changing the warmed worker.
+            control = CoreClient(resolve_core_executable())
+            try:
+                result = await control.request(method, params, timeout_s=PROFILE_TIMEOUT_S)
+            finally:
+                await asyncio.to_thread(control.abort)
+    except CoreError as error:
+        if error.code == "UNKNOWN_METHOD":
+            return None
+        raise
+    return _automatic_result(result)
+
+
+@translation_use()
+async def ensure_ready(timeout_s: float = STARTUP_TIMEOUT_S) -> None:
     """Ask Core to verify, start, and health-check the pinned HY-MT model."""
-    global _ready_endpoint, _ready_generation, _repair_error
+    global _ready_generation, _repair_error, _released_ready
     client = _core()
     async with _translation_ready_lock:
         generation = client.process_generation
-        if generation is not None and generation == _ready_generation and _ready_endpoint:
-            return _ready_endpoint
+        if generation is not None and generation == _ready_generation:
+            return
         try:
             result = await client.request("ready", {}, timeout_s=timeout_s)
         except CoreError as error:
@@ -196,23 +301,18 @@ async def ensure_ready(timeout_s: float = STARTUP_TIMEOUT_S) -> str:
             raise EngineStartError(str(error)) from error
         except CoreClientError as error:
             raise EngineStartError(str(error)) from error
-        managed = result.get("managedConfig")
         generation = client.process_generation
-        if (
-            not isinstance(managed, dict)
-            or not isinstance(managed.get("port"), int)
-            or generation is None
-        ):
+        if result.get("ready") is not True or generation is None:
             raise EngineStartError("Core returned an invalid ready configuration.")
         _ready_generation = generation
-        _ready_endpoint = f"http://127.0.0.1:{managed['port']}"
+        _released_ready = False
         with _install_lock:
             _repair_error = ""
             if _install_job is not None and _install_job.done:
                 _install_job.error = ""
-        return _ready_endpoint
 
 
+@translation_use()
 async def complete(request: dict[str, Any], timeout_s: float) -> dict[str, Any]:
     """Send one owned OpenAI-compatible request through Core."""
     await ensure_ready()
@@ -234,9 +334,8 @@ async def complete(request: dict[str, Any], timeout_s: float) -> dict[str, Any]:
 
 
 def _invalidate_ready() -> None:
-    global _ready_endpoint, _ready_generation
+    global _ready_generation
     _ready_generation = None
-    _ready_endpoint = None
 
 
 async def ensure_embedding_ready(timeout_s: float = STARTUP_TIMEOUT_S) -> str:
@@ -257,6 +356,7 @@ async def ensure_embedding_ready(timeout_s: float = STARTUP_TIMEOUT_S) -> str:
 def shutdown() -> None:
     """Stop every Core process and BGE process owned by this backend."""
     global _client
+    _idle.stop()
     with _client_lock:
         client, _client = _client, None
     _invalidate_ready()
@@ -272,10 +372,13 @@ __all__ = [
     "EngineInstallError",
     "EngineStartError",
     "EngineStatus",
+    "automatic_profile",
     "complete",
     "ensure_embedding_ready",
     "ensure_ready",
     "install_engine",
     "shutdown",
     "status",
+    "translation_use",
+    "translation_was_released",
 ]
