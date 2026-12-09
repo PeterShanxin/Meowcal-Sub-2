@@ -85,10 +85,6 @@
 .subtitle-editor button {
   cursor: pointer;
 }
-.subtitle-editor button:hover:enabled {
-  border-color: var(--accent-text);
-  background: #30271d;
-}
 .subtitle-editor :disabled {
   opacity: 0.45;
   cursor: default;
@@ -208,6 +204,10 @@
   padding: 0;
   text-align: left;
   width: 100%;
+}
+.subtitle-editor button:hover:enabled {
+  border-color: var(--accent-text);
+  background: #30271d;
 }
 .editor-cues tr[aria-selected="true"] {
   background: #3b2c1c;
