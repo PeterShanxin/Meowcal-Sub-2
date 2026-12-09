@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,17 +22,33 @@ class InstallPaths:
     embedding_model_dir: Path
     embedding_model: Path
 
+    @property
+    def previous_runtime(self) -> Path:
+        return self.runtime_dir.with_name(self.runtime_dir.name + ".previous")
+
     def embedding_is_complete(self, manifest: Manifest, runtime: Runtime) -> bool:
-        return _matches(
+        return file_matches(
             self.executable, runtime.executable.size_bytes, runtime.executable.sha256
-        ) and _matches(
+        ) and file_matches(
             self.embedding_model,
             manifest.embedding.artifact.size_bytes,
             manifest.embedding.artifact.sha256,
         )
 
 
-def _matches(path: Path, expected_size: int, expected_sha256: str) -> bool:
+def runtime_matches(
+    directory: Path, runtime: Runtime, checked_file: Callable[[], None] | None = None
+) -> bool:
+    for item in (runtime.executable, *runtime.libraries):
+        matches = file_matches(directory / item.relative_path, item.size_bytes, item.sha256)
+        if checked_file is not None:
+            checked_file()
+        if not matches:
+            return False
+    return True
+
+
+def file_matches(path: Path, expected_size: int, expected_sha256: str) -> bool:
     try:
         if path.stat().st_size != expected_size:
             return False

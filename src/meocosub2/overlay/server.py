@@ -18,10 +18,13 @@ from pydantic import BaseModel, Field
 from meocosub2.auth import TOKEN_HEADER, TOKEN_QUERY, token_matches
 from meocosub2.capture import available_ocr_languages, capture_region_jpeg
 from meocosub2.config import AppConfig, overlay_style_payload
-from meocosub2.errors import SubtitleSourceError, TranslationError
+from meocosub2.core_client import CoreClientError
+from meocosub2.engine import AutomaticAction, AutomaticProfile
+from meocosub2.errors import OcrUnavailableError, SubtitleSourceError, TranslationError
 from meocosub2.event_log import log_event
 from meocosub2.languages import languages_payload
 from meocosub2.models import SearchRequest
+from meocosub2.overlay.asset_repair import repair_router, repairable_error
 from meocosub2.overlay.connections import StudioConnections
 from meocosub2.overlay.controller import GuiController
 from meocosub2.overlay.subtitle_editor import editor_router
@@ -79,6 +82,12 @@ class PrepareSessionBody(BaseModel):
 
 class StartSessionBody(BaseModel):
     sessionId: str | None = None
+    startGeneration: int | None = None
+
+
+class AutomaticProfileBody(StartSessionBody):
+    action: AutomaticAction
+    operationId: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class OcrInstallBody(BaseModel):
@@ -112,6 +121,7 @@ class OverlayServer:
 
         self.app = FastAPI(lifespan=lifespan)
         self.app.include_router(editor_router(self.controller))
+        self.app.include_router(repair_router(self.controller))
         self.app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
         @self.app.middleware("http")
@@ -162,7 +172,36 @@ class OverlayServer:
 
         @self.app.post("/api/engine/install")
         async def api_install_engine() -> dict[str, object]:
-            return await self.controller.install_engine_payload()
+            try:
+                return await self.controller.install_engine_payload()
+            except RuntimeError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+        @self.app.get("/api/engine/automatic")
+        async def api_get_automatic_profile() -> AutomaticProfile | None:
+            try:
+                return await self.controller.automatic_profile()
+            except CoreClientError:
+                logger.warning("Could not read the optional translation profile", exc_info=True)
+                return None
+
+        @self.app.post("/api/engine/automatic")
+        async def api_configure_automatic(body: AutomaticProfileBody) -> AutomaticProfile | None:
+            try:
+                return await self.controller.automatic_profile(
+                    body.action, body.sessionId, body.startGeneration, body.operationId
+                )
+            except CoreClientError as exc:
+                logger.warning(
+                    "Could not configure the optional translation profile", exc_info=True
+                )
+                raise HTTPException(
+                    status_code=503, detail="Acceleration setup could not finish."
+                ) from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            except RuntimeError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
 
         @self.app.post("/api/ocr/install")
         async def api_install_ocr_language(body: OcrInstallBody) -> dict[str, object]:
@@ -170,6 +209,8 @@ class OverlayServer:
                 return await self.controller.install_ocr_language(body.languageTag)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
+            except RuntimeError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
 
         @self.app.put("/api/config")
         async def api_put_config(payload: dict[str, object]) -> dict[str, object]:
@@ -289,13 +330,15 @@ class OverlayServer:
             except SubtitleSourceError as exc:
                 raise HTTPException(status_code=502, detail=str(exc)) from exc
             except TranslationError as exc:
-                raise HTTPException(status_code=502, detail=str(exc)) from exc
+                raise repairable_error(exc) from exc
             return {"session": session}
 
         @self.app.post("/api/session/start")
         async def api_start_session(body: StartSessionBody) -> dict[str, object]:
             try:
-                result = await self.controller.start_session(body.sessionId)
+                result = await self.controller.start_session(body.sessionId, body.startGeneration)
+            except (TranslationError, OcrUnavailableError) as exc:
+                raise repairable_error(exc) from exc
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
             except RuntimeError as exc:

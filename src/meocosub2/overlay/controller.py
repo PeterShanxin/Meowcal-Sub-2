@@ -3,11 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import os
-import subprocess
-import tempfile
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
@@ -17,20 +13,25 @@ from uuid import uuid4
 
 from meocosub2 import engine
 from meocosub2.bilingual import split_bilingual
-from meocosub2.capture import available_ocr_languages, prepare_ocr
+from meocosub2.capture import prepare_ocr
 from meocosub2.config import AppConfig, config_to_payload, overlay_style_payload, save_config
-from meocosub2.errors import TranslationError
+from meocosub2.core_client import CoreClientError
+from meocosub2.errors import OcrUnavailableError
 from meocosub2.event_log import log_event
 from meocosub2.gapfill import unanswered
 from meocosub2.languages import (
     is_chinese_family,
     language_label,
-    normalize_ocr_language,
     normalize_source_language,
     source_language_mode,
     source_result_matches_requested_language,
 )
-from meocosub2.live_translation import LiveTranslator, open_live_translator
+from meocosub2.live_translation import (
+    LiveTranslator,
+    open_live_translator,
+    prepare_session_translation,
+    restore_session_translation,
+)
 from meocosub2.models import (
     AppProgress,
     AppStateSnapshot,
@@ -44,6 +45,8 @@ from meocosub2.models import (
     SubtitlePair,
     TargetAlignment,
 )
+from meocosub2.overlay.asset_repair import RepairReport, repair_assets
+from meocosub2.overlay.ocr_maintenance import install_ocr_language
 from meocosub2.overlay.source_downloads import SourceDownloads
 from meocosub2.overlay.subtitle_editor import (
     SaveEdits,
@@ -77,7 +80,6 @@ from meocosub2.sync import (
 )
 
 logger = logging.getLogger(__name__)
-CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 AUTO_SOURCE_CANDIDATE_LIMIT = 3
 AUTO_TARGET_CANDIDATE_LIMIT = 1
 # How many target files the viewer did not choose are weighed against the source,
@@ -95,11 +97,6 @@ DOWNLOADS_KEPT_FOR_WATCHING = 2
 # Stands where a target file id would, for the translation a bilingual source
 # already carries. It names no downloadable file, so it never reaches a provider.
 SOURCE_OWN_TRANSLATION = "__source__"
-# Human tracks can carry a session without the optional translation engine.
-NO_ENGINE_WARNING = (
-    "Local translation is not installed. Human subtitles remain available after a match, "
-    "but untranslated gaps cannot be filled. Run setup from Settings to add it."
-)
 
 
 def _pair_target_mode(own_translation: bool, target_lines: list[SubtitleLine]) -> str:
@@ -198,18 +195,6 @@ def search_match_payload(match: AggregatedTitleMatch) -> dict[str, object]:
     }
 
 
-OCR_CAPABILITY_TAGS: dict[str, tuple[str, ...]] = {
-    "en-US": ("en-US",),
-    "zh-CN": ("zh-CN", "zh-Hans", "zh-Hans-CN"),
-    "zh-TW": ("zh-TW", "zh-Hant", "zh-Hant-TW"),
-    "ja-JP": ("ja-JP", "ja"),
-    "ko-KR": ("ko-KR", "ko"),
-    "es-ES": ("es-ES", "es"),
-    "fr-FR": ("fr-FR", "fr"),
-    "de-DE": ("de-DE", "de"),
-}
-
-
 class GuiController:
     def __init__(
         self,
@@ -223,6 +208,7 @@ class GuiController:
         self._lock = asyncio.Lock()
         self._sync_task: asyncio.Task[None] | None = None
         self._start_generation = 0
+        self._translation_setup = False
         # Answers the target file's gaps while the app is idle, so the session
         # starts with fewer of them left to answer against the viewer's reads.
         self._prefill_task: asyncio.Task[None] | None = None
@@ -243,6 +229,7 @@ class GuiController:
 
     def state_snapshot(self) -> dict[str, object]:
         snapshot = asdict(self._state)
+        snapshot["start_generation"] = self._start_generation
         snapshot["config"] = config_to_payload(self.config)
         return snapshot
 
@@ -254,87 +241,79 @@ class GuiController:
         return status.payload()
 
     async def install_engine_payload(self) -> dict[str, object]:
-        status = await asyncio.to_thread(engine.install_engine)
-        return status.payload()
+        async with self._exclusive_setup("Finish preparing or stop sync before repairing files."):
+            status = await asyncio.to_thread(engine.install_engine)
+            return status.payload()
+
+    async def automatic_profile(
+        self,
+        action: engine.AutomaticAction | None = None,
+        session_id: str | None = None,
+        start_generation: int | None = None,
+        operation_id: str | None = None,
+    ) -> engine.AutomaticProfile | None:
+        has_start_intent = session_id is not None or start_generation is not None
+        if action == "claim" or has_start_intent:
+            self._ready_to_start(session_id, start_generation)
+        if action not in {"download", "calibrate"}:
+            return await engine.automatic_profile(action)
+        async with self._exclusive_setup(
+            "Finish preparing or stop sync before changing acceleration."
+        ):
+            generation = self._start_generation
+            try:
+                return await engine.automatic_profile(action, operation_id)
+            except (CoreClientError, TimeoutError):
+                if (
+                    action == "download"
+                    and has_start_intent
+                    and self._start_generation == generation
+                ):
+                    # Core stops the warmed worker for setup. Restore it before
+                    # the first subtitle starts its shorter per-line deadline.
+                    await prepare_session_translation(required=False)
+                raise
+
+    @asynccontextmanager
+    async def _exclusive_setup(self, message: str) -> AsyncIterator[None]:
+        if (
+            self._translation_setup
+            or self._prepare_owner is not None
+            or self._state.status == "stopping"
+            or (self._sync_task is not None and not self._sync_task.done())
+        ):
+            raise RuntimeError(message)
+        self._translation_setup = True
+        try:
+            await self._stop_prefill()
+            yield
+        finally:
+            self._translation_setup = False
+
+    async def check_repair(
+        self,
+        allow_download: bool,
+        require_translation: bool,
+        ocr_pack: str | None = None,
+        operation_id: str | None = None,
+    ) -> RepairReport:
+        if self._prefill_task is not None and not self._prefill_task.done():
+            raise RuntimeError(
+                "Wait for background subtitle translation to finish before checking files."
+            )
+        async with self._exclusive_setup("Finish preparing or stop sync before repairing files."):
+            prepared = self._state.prepared_session
+            required = require_translation or (
+                prepared is not None
+                and (prepared.used_translation or prepared.session_mode == "ocr_fallback")
+            )
+            return await repair_assets(
+                self.config, required, allow_download, ocr_pack, operation_id
+            )
 
     async def install_ocr_language(self, language_tag: str) -> dict[str, object]:
-        normalized = normalize_ocr_language(language_tag)
-        capability_tags = OCR_CAPABILITY_TAGS.get(normalized)
-        if capability_tags is None:
-            raise ValueError(f"Unsupported OCR language: {language_tag}")
-
-        before_languages = {normalize_ocr_language(code) for code in available_ocr_languages()}
-        result_path = Path(tempfile.gettempdir()) / f"meowcal-sub2-ocr-install-{uuid4().hex}.json"
-        pattern_list = ", ".join(f"'{tag}'" for tag in capability_tags)
-        escaped_result_path = str(result_path).replace("'", "''")
-        escaped_label = normalized.replace("'", "''")
-        inner_script = (
-            f"$patterns = @({pattern_list}); "
-            f"Write-Host 'Installing OCR language pack: {escaped_label}...' -ForegroundColor Cyan; "
-            "$caps = @(); "
-            "foreach ($pattern in $patterns) { "
-            '  $caps += Get-WindowsCapability -Online | Where-Object { $_.Name -Like "Language.OCR*$pattern*" }; '
-            "} "
-            "$caps = @($caps | Sort-Object Name -Unique); "
-            "$supported = ($caps.Count -gt 0); "
-            "if ($supported) { "
-            "  $pending = @($caps | Where-Object { $_.State -ne 'Installed' }); "
-            "  if ($pending.Count -gt 0) { $pending | Add-WindowsCapability -Online | Out-Null }; "
-            "  $caps = @(); "
-            "  foreach ($pattern in $patterns) { "
-            '    $caps += Get-WindowsCapability -Online | Where-Object { $_.Name -Like "Language.OCR*$pattern*" }; '
-            "  } "
-            "  $caps = @($caps | Sort-Object Name -Unique); "
-            "  $installed = (@($caps | Where-Object { $_.State -eq 'Installed' }).Count -gt 0); "
-            "  $message = if ($installed) { 'OCR language pack is installed.' } else { 'OCR capability install completed, but Windows still does not report it as installed.' }; "
-            "} else { "
-            "  $installed = $false; "
-            "  $message = 'OCR language pack is not available on this system.'; "
-            "} "
-            "$payload = @{ supported = $supported; installed = $installed; message = $message; capabilities = @($caps | ForEach-Object { @{ name = $_.Name; state = $_.State } }) }; "
-            f"$payload | ConvertTo-Json -Compress | Set-Content -LiteralPath '{escaped_result_path}';"
-        )
-
-        outer_args = [
-            "powershell",
-            "-NoProfile",
-            "-Command",
-            "Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile -Command "
-            + inner_script.replace("'", "''")
-            + "'",
-        ]
-
-        await asyncio.to_thread(
-            subprocess.run,
-            outer_args,
-            check=False,
-            creationflags=CREATE_NO_WINDOW,
-        )
-        payload: dict[str, object] = {
-            "requested": normalized,
-            "supported": False,
-            "installed": False,
-            "message": f"{normalized} OCR pack is not available on this system.",
-            "capabilities": [],
-        }
-        try:
-            if result_path.exists():
-                payload.update(json.loads(result_path.read_text(encoding="utf-8")))
-        finally:
-            result_path.unlink(missing_ok=True)
-
-        after_languages = {normalize_ocr_language(code) for code in available_ocr_languages()}
-        payload["availableLanguages"] = sorted(after_languages)
-        payload["installed"] = normalized in after_languages
-        payload["changed"] = normalized not in before_languages and payload["installed"]
-        if payload["installed"]:
-            payload["message"] = "OCR language pack is installed."
-        elif payload.get("supported"):
-            payload["message"] = (
-                "Windows finished the install flow, but the OCR language still is not available. "
-                "Restart Windows or install the full language pack, or switch the source language."
-            )
-        return payload
+        async with self._exclusive_setup("Finish preparing or stop sync before repairing files."):
+            return await install_ocr_language(language_tag)
 
     async def save_config_payload(self, payload: dict[str, object]) -> dict[str, object]:
         logger.info("Saving config")
@@ -1007,6 +986,8 @@ class GuiController:
         if self._sync_task and not self._sync_task.done():
             await self._set_error("Stop the active session before preparing another one.")
             raise RuntimeError("A session is already running.")
+        if self._translation_setup:
+            raise RuntimeError("Wait for translation acceleration setup to finish.")
         owner = asyncio.current_task()
         self._prepare_owner = owner
         self._start_generation += 1
@@ -1165,7 +1146,7 @@ class GuiController:
         # needed only where nothing else answered - neither a target file
         # nor the source's own rows.
         used_translation = not target_lines and not bilingual.split_cues
-        engine_warning = await self._start_translation_engine(required=used_translation)
+        engine_warning = await prepare_session_translation(required=used_translation)
 
         # A file that answers itself has nothing to be compared against, and
         # weighing rivals would download them for advice that cannot apply.
@@ -1324,7 +1305,7 @@ class GuiController:
             for candidate in source_candidates
             for line in candidate.pair.source_lines
         )
-        engine_warning = await self._start_translation_engine(
+        engine_warning = await prepare_session_translation(
             required=not target_lines and not answered
         )
 
@@ -1417,7 +1398,7 @@ class GuiController:
             ),
         )
 
-        await self._start_translation_engine(required=True)
+        await prepare_session_translation(required=True)
         self._require_current_prepare()
 
         checks: list[SubtitleCheck] = []
@@ -1463,9 +1444,15 @@ class GuiController:
         )
         return asdict(session)
 
-    async def start_session(self, session_id: str | None = None) -> dict[str, object]:
-        logger.info("Start session: session_id=%s", session_id)
-        log_event("session.start.requested", layer="backend", session_id=session_id)
+    def _ready_to_start(
+        self, session_id: str | None, start_generation: int | None
+    ) -> tuple[PreparedSession, PreparedRuntime]:
+        if start_generation is not None and start_generation != self._start_generation:
+            raise RuntimeError("This start was interrupted. Press Start again.")
+        if self._state.status == "stopping":
+            raise RuntimeError("Wait for the session to finish stopping.")
+        if self._translation_setup:
+            raise RuntimeError("Wait for translation acceleration setup to finish.")
         if (
             self._prepare_owner is not None
             or self._prepared_runtime is None
@@ -1476,43 +1463,50 @@ class GuiController:
             raise ValueError("Prepared session does not match the requested session ID.")
         if self._sync_task and not self._sync_task.done():
             raise RuntimeError("A session is already running.")
-        prepared = self._state.prepared_session
-        runtime = self._prepared_runtime
-        config = self.config
-        start_generation = self._start_generation
-
         if len(self.config.capture_region) != 4 or self.config.capture_region[2] <= 0:
             raise ValueError("Select the capture region before starting sync.")
+        return self._state.prepared_session, self._prepared_runtime
 
-        resolution = await prepare_ocr(
-            config.ocr_language,
-            config.ocr_engine,
-            prefer_windows=not runtime.source_candidates,
-        )
-        if not resolution.available:
-            raise RuntimeError(resolution.warning_message)
-        # Before the loop starts, not alongside it: the engine answers one
-        # request at a time, and an in-flight fill would hold the slot the
-        # session's first read waits on.
-        await self._stop_prefill()
-        async with self._lock:
-            current = self._state.prepared_session
+    async def start_session(
+        self, session_id: str | None = None, start_generation: int | None = None
+    ) -> dict[str, object]:
+        logger.info("Start session: session_id=%s", session_id)
+        log_event("session.start.requested", layer="backend", session_id=session_id)
+        prepared, runtime = self._ready_to_start(session_id, start_generation)
+        config = self.config
+        generation = self._start_generation
+
+        def check_selection() -> None:
             if (
-                current is not prepared
+                self._state.prepared_session is not prepared
                 or self._prepared_runtime is not runtime
-                or self._start_generation != start_generation
+                or self._start_generation != generation
             ):
                 raise ValueError("Subtitles changed. Start the newly prepared session.")
-            if self._sync_task and not self._sync_task.done():
-                raise RuntimeError("A session is already running.")
-            self._state.status = "running"
-            self._state.error_message = ""
-            self._state.warning_message = resolution.warning_message
-            message = _running_message(self._prepared_runtime)
-            self._state.progress = AppProgress(stage="sync", message=message, current=1, total=1)
-            self._sync_task = asyncio.create_task(
-                self._run_sync_loop(runtime, replace(config, ocr_engine=resolution.engine))
+            self._ready_to_start(session_id, generation)
+
+        async with engine.translation_use():
+            resolution = await prepare_ocr(
+                config.ocr_language,
+                config.ocr_engine,
+                prefer_windows=not runtime.source_candidates,
             )
+            if not resolution.available:
+                raise OcrUnavailableError(resolution.warning_message)
+            await self._stop_prefill()
+            check_selection()
+            warning = await restore_session_translation(runtime, resolution.warning_message)
+            async with self._lock:
+                check_selection()
+                self._state.status = "running"
+                self._state.error_message = ""
+                self._state.warning_message = warning
+                self._state.progress = AppProgress(
+                    stage="sync", message=_running_message(runtime), current=1, total=1
+                )
+                self._sync_task = asyncio.create_task(
+                    self._run_sync_loop(runtime, replace(config, ocr_engine=resolution.engine))
+                )
         log_event(
             "ocr.engine.ready",
             layer="backend",
@@ -1548,7 +1542,7 @@ class GuiController:
                 (self._config_path or default_config_path()).parent / "subtitles" / "corrected"
             )
         with stage_tracks(session, runtime, body, directory) as (updated, rebuilt):
-            engine_warning = await self._start_translation_engine(required=updated.used_translation)
+            engine_warning = await prepare_session_translation(required=updated.used_translation)
             async with self._lock:
                 self._editable_session(body.sessionId)
                 validate_revisions(track_paths(session, runtime), body.revisions)
@@ -1652,28 +1646,6 @@ class GuiController:
             with suppress(asyncio.CancelledError):
                 await task
 
-    async def _start_translation_engine(self, *, required: bool) -> str:
-        """Have the engine running before the session that needs it starts.
-
-        Called while preparing whatever the target file turned out to be. Until a
-        match anchors the clock the model is the only thing that can fill the
-        plate, and starting it on the first read spends that whole window
-        loading; it also answers the lines the target file has none for.
-
-        A session with a target file still plays without it, so a missing engine
-        is reported and stepped over. Returns the warning to show, empty when the
-        engine is up. Where nothing but the model can fill the plate the same
-        failure ends preparation, because the session would show nothing at all.
-        """
-        try:
-            await engine.ensure_ready()
-        except (engine.EngineStartError, engine.EngineInstallError) as exc:
-            if required:
-                raise TranslationError(str(exc)) from exc
-            logger.warning("Preparing without local translation: %s", exc)
-            return NO_ENGINE_WARNING
-        return ""
-
     async def _start_prefill(
         self,
         pair: SubtitlePair,
@@ -1688,10 +1660,13 @@ class GuiController:
         if not gaps:
             return
         async with self._lock:
-            if expected_runtime is not None and (
-                self._prepared_runtime is not expected_runtime
-                or self._state.status != "idle"
-                or self._prepare_owner is not None
+            if self._translation_setup or (
+                expected_runtime is not None
+                and (
+                    self._prepared_runtime is not expected_runtime
+                    or self._state.status != "idle"
+                    or self._prepare_owner is not None
+                )
             ):
                 return
             self._state.gap_fill = GapFillProgress(filled=0, total=gaps, active=True)
@@ -1709,6 +1684,7 @@ class GuiController:
                 await previous
         await self._emit_app_state()
 
+    @engine.translation_use()
     async def _run_prefill(self, pair: SubtitlePair) -> None:
         try:
             await fill_before_the_session(pair, self.config, self._report_prefill)
@@ -1757,9 +1733,8 @@ class GuiController:
                 self._state.gap_fill = replace(self._state.gap_fill, active=False)
         await self._emit_app_state()
 
+    @engine.translation_use()
     async def _run_sync_loop(self, runtime: PreparedRuntime, config: AppConfig) -> None:
-        # Debug events ride alongside the normal broadcast path so the dashboard
-        # panel can inspect OCR timing without changing capture behavior.
         debug_cb = self._make_debug_broadcast() if config.debug_mode else None
         opened: list = []
         opening = asyncio.Lock()

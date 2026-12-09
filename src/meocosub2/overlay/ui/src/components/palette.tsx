@@ -65,6 +65,7 @@ interface PaletteProps {
   errorMessage: string | null;
   /** The last title searched for, so an empty list can say it was searched. */
   searchedQuery: string;
+  onRepair?: () => void;
   onRetrySearch: (() => void) | null;
   onDismissError: () => void;
   preparing: boolean;
@@ -119,6 +120,7 @@ export function Palette(props: PaletteProps): JSX.Element {
     errorMessage,
     searchedQuery,
     onRetrySearch,
+    onRepair,
     onDismissError,
     preparing,
     preparingReplacement,
@@ -480,7 +482,12 @@ export function Palette(props: PaletteProps): JSX.Element {
       <PaletteTabs tabs={tabs} active={tab} onChange={(id) => onTabChange(id as PaletteTabId)} />
 
       {errorMessage && (
-        <ErrorBar message={errorMessage} onRetry={onRetrySearch} onDismiss={onDismissError} />
+        <ErrorBar
+          message={errorMessage}
+          onRetry={onRetrySearch}
+          onRepair={onRepair}
+          onDismiss={onDismissError}
+        />
       )}
 
       {tab === "titles" && totalWorksCount > 0 && (
@@ -648,9 +655,11 @@ function ErrorBar({
   message,
   onRetry,
   onDismiss,
+  onRepair,
 }: {
   message: string;
   onRetry: (() => void) | null;
+  onRepair?: () => void;
   onDismiss: () => void;
 }): JSX.Element {
   return (
@@ -659,9 +668,13 @@ function ErrorBar({
         !
       </span>
       <span className="palette-error-text">{localizeError(message)}</span>
-      {onRetry && (
-        <button className="palette-error-action" type="button" onClick={onRetry}>
-          {t("Try again")}
+      {(onRepair || onRetry) && (
+        <button
+          className="palette-error-action"
+          type="button"
+          onClick={onRepair ?? onRetry ?? undefined}
+        >
+          {onRepair ? t("Check & Repair") : t("Try again")}
         </button>
       )}
       <button

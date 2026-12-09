@@ -643,6 +643,257 @@ def test_live_screen_translation_needs_no_catalog_title(search_server, configure
         expect(page.get_by_role("button", name="Start OCR and sync")).to_be_enabled()
 
 
+def test_prepare_error_starts_repair_and_only_downloads_after_consent(search_server, monkeypatch):
+    from meocosub2.errors import TranslationError
+
+    search_server.controller.config.subdl_api_key = ""
+    monkeypatch.setattr(
+        search_server.controller,
+        "prepare_session",
+        AsyncMock(side_effect=TranslationError("Model missing")),
+    )
+
+    import time
+
+    from meocosub2.engine import repair
+
+    # Exercise both requests through the real server and worker progress callback.
+    search_server.controller.config.ocr_engine = "windows"
+    core = AsyncMock()
+    release_core = threading.Event()
+    release_ocr = threading.Event()
+    operation_ids = []
+    observed_status = []
+    observed_progress = []
+    original_status = search_server.controller.get_engine_status_payload
+
+    async def status():
+        observed_status.append(time.monotonic())
+        return await original_status()
+
+    async def check(method, params, *, progress, **_):
+        assert method == "checkRepair" and params["requireTranslation"]
+        allow_download = params["allowDownload"]
+        progress("Automatic trial: 2/5" if allow_download else "Repair: model 42%")
+        assert await asyncio.to_thread(release_core.wait, 15)
+        return {
+            "translation": {"state": "restored" if allow_download else "needsDownload"},
+            "acceleration": {"state": "notInstalled"},
+        }
+
+    async def probe(*_):
+        assert await asyncio.to_thread(release_ocr.wait, 15)
+        return {"state": "healthy", "detail": "Windows OCR · en-US"}
+
+    from meocosub2.overlay import asset_repair
+
+    monkeypatch.setattr(core, "request", check)
+    monkeypatch.setattr(engine, "_core", lambda: core)
+    monkeypatch.setattr(engine, "_install_job", None)
+    monkeypatch.setattr(repair, "_check_bge", lambda *_: {"state": "notInstalled"})
+    monkeypatch.setattr(asset_repair, "check_ocr", probe)
+    monkeypatch.setattr(search_server.controller, "get_engine_status_payload", status)
+
+    def observe(request):
+        if "/api/engine/repair/progress?" in request.url:
+            observed_progress.append(request.url)
+
+    with _studio(search_server, 900, 700) as page:
+        page.get_by_role("button", name="Translate on-screen subtitles").click()
+        error = page.get_by_role("alert").filter(has_text="Model missing")
+        with page.expect_request("**/api/engine/repair") as checked:
+            error.get_by_role("button", name="Check & Repair").click()
+        first = checked.value.post_data_json
+        operation_ids.append(first.pop("operationId"))
+        assert first == {"allowDownload": False, "requireTranslation": True}
+        dialog = page.get_by_role("dialog", name="Settings")
+        page.on("request", observe)
+        expect(dialog).to_have_css("background-color", "rgb(18, 18, 24)")
+        expect(
+            dialog.get_by_role("progressbar", name="Verifying the translation model · 42%")
+        ).to_have_attribute("value", "42")
+        expect(dialog.locator(".repair-spinner")).to_have_css("animation-name", "repair-turn")
+        page.emulate_media(reduced_motion="reduce")
+        expect(dialog.locator(".repair-spinner")).to_have_css("animation-name", "none")
+        before = list(observed_status)
+        expect(dialog.get_by_text(re.compile(r"Elapsed 0:0[1-9]"))).to_be_visible()
+        assert before == observed_status
+        assert any(operation_ids[0] in url for url in observed_progress)
+        release_core.set()
+        expect(dialog.get_by_text("Checking OCR…", exact=True)).to_be_visible()
+        expect(dialog.get_by_role("progressbar")).to_have_count(0)
+        expect(dialog.get_by_text("Download needed", exact=True)).to_be_visible()
+        expect(dialog.get_by_text("Subtitle matching", exact=True)).to_be_visible()
+        expect(dialog.get_by_role("button", name="Download and repair")).to_have_count(0)
+        release_ocr.set()
+        expect(dialog.get_by_text("Download needed", exact=True)).to_be_visible()
+        expect(dialog.get_by_role("button", name="Download and repair")).to_be_enabled()
+        release_core.clear()
+        with page.expect_request("**/api/engine/repair") as downloaded:
+            dialog.get_by_role("button", name="Download and repair").click()
+        second = downloaded.value.post_data_json
+        operation_ids.append(second.pop("operationId"))
+        assert operation_ids[0] != operation_ids[1]
+        assert second == {
+            "allowDownload": True,
+            "requireTranslation": True,
+        }
+        expect(dialog.get_by_text("Testing translation performance · trial 2 of 5")).to_be_visible()
+        expect(dialog.get_by_role("progressbar")).to_have_count(0)
+        expect(dialog.get_by_text("Download needed", exact=True)).to_have_count(0)
+        release_core.set()
+        expect(dialog.get_by_text("Repaired", exact=True)).to_be_visible()
+        expect(dialog.locator(".repair-running")).to_have_count(0)
+
+
+def test_skipped_acceleration_is_optional_and_retries_in_the_repair_result(
+    search_server, monkeypatch
+):
+    from meocosub2.core_client import CoreError
+    from meocosub2.engine import repair
+    from meocosub2.overlay import asset_repair
+
+    profile = {
+        "componentId": "snapdragon",
+        "downloadBytes": 23_000_000,
+        "canDownload": True,
+        "offer": False,
+        "canCalibrate": True,
+        "selected": "gpu",
+    }
+    attempts = []
+    checks = []
+    installed = False
+    release_download = threading.Event()
+
+    class Core:
+        process_generation = 1
+        hello_result = {"capabilities": ["automaticProfile"]}
+
+        async def request(self, method, params, *, progress, **_):
+            nonlocal installed
+            if method == "checkRepair":
+                checks.append(params)
+                return {
+                    "translation": {"state": "healthy"},
+                    "acceleration": {"state": "healthy" if installed else "notInstalled"},
+                }
+            assert method == "configureAutomatic" and params == {"action": "download"}
+            attempts.append(params)
+            progress("Acceleration 1/2: 42% (ETA: 85s)")
+            assert await asyncio.to_thread(release_download.wait, 15)
+            if len(attempts) == 1:
+                raise CoreError("OFFLINE", "Offline")
+            installed = True
+            return {**profile, "canDownload": False, "selected": "gpu"}
+
+    # The read-only profile uses a separate Core, as it does in the studio.
+    class Control:
+        def __init__(self, _):
+            pass
+
+        async def request(self, method, params, **_):
+            assert method == "automaticProfile" and params == {}
+            return {**profile, "canDownload": not installed}
+
+        def abort(self):
+            pass
+
+    monkeypatch.setattr(engine, "_core", Core)
+    monkeypatch.setattr(engine, "_install_job", None)
+    monkeypatch.setattr(engine, "CoreClient", Control)
+    monkeypatch.setattr(engine, "resolve_core_executable", lambda: "fixture")
+    monkeypatch.setattr(repair, "_check_bge", lambda *_: {"state": "healthy"})
+    monkeypatch.setattr(
+        asset_repair,
+        "check_ocr",
+        AsyncMock(return_value={"state": "needsDownload", "detail": "ko-KR"}),
+    )
+    with _studio(search_server, 1000, 800) as page:
+        page.get_by_role("button", name="Open settings", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Settings")
+        dialog.get_by_role("button", name="Check & Repair", exact=True).click()
+        section = dialog.get_by_role("region", name="Check & Repair", exact=True)
+        section.get_by_role("button", name="Check & Repair", exact=True).click()
+        download = section.get_by_role(
+            "button", name=re.compile(r"^Download acceleration \(23 MB\)")
+        )
+        expect(download).to_be_enabled()
+        assert not attempts
+        other = section.locator("div[data-state]").filter(has_text="Subtitle recognition")
+        expect(other.get_by_text("Download needed", exact=True)).to_be_visible()
+        with page.expect_request("**/api/engine/automatic") as post:
+            download.click()
+        assert (
+            post.value.post_data_json["action"] == "download"
+            and post.value.post_data_json["operationId"]
+        )
+        expect(
+            section.get_by_role("progressbar", name=re.compile("About 2 min left"))
+        ).to_have_attribute("value", "42")
+        expect(other.get_by_text("Download needed", exact=True)).to_be_visible()
+        release_download.set()
+        expect(section.get_by_role("alert")).to_have_text("Acceleration setup could not finish.")
+        retry = section.get_by_role("button", name="Retry acceleration download (23 MB)")
+        expect(retry).to_be_enabled()
+        release_download.clear()
+        retry.click()
+        expect(section.get_by_role("progressbar")).to_have_attribute("value", "42")
+        release_download.set()
+        acceleration = section.locator("div[data-state]").filter(
+            has_text="Translation acceleration"
+        )
+        expect(acceleration.get_by_text("Verified", exact=True)).to_be_visible()
+        expect(download).to_have_count(0)
+        expect(retry).to_have_count(0)
+        expect(other.get_by_text("Download needed", exact=True)).to_be_visible()
+        assert len(checks) == 2 and all(not p["allowDownload"] for p in checks)
+        assert len(attempts) == 2
+
+
+@pytest.mark.parametrize(("eligible", "cpu_locked"), [(False, False), (True, True)])
+def test_repair_hides_optional_acceleration_when_ineligible_or_cpu_locked(
+    search_server, monkeypatch, eligible, cpu_locked
+):
+    monkeypatch.setattr(
+        engine, "status", lambda: engine.EngineStatus("ready", "Ready", cpu_locked=cpu_locked)
+    )
+    report = {
+        "components": {
+            "translation": {"state": "healthy"},
+            "acceleration": {"state": "notInstalled"},
+            "ocr": {"state": "healthy"},
+            "matching": {"state": "notInstalled"},
+        },
+        "ocrLanguage": "en-US",
+    }
+    monkeypatch.setattr(search_server.controller, "check_repair", AsyncMock(return_value=report))
+    profile = AsyncMock(
+        return_value={
+            "componentId": "optional" if eligible else None,
+            "downloadBytes": 1_000_000 if eligible else 0,
+            "canDownload": eligible,
+            "offer": False,
+            "canCalibrate": False,
+            "selected": "cpu" if cpu_locked else None,
+        }
+    )
+    monkeypatch.setattr(search_server.controller, "automatic_profile", profile)
+    with _studio(search_server, 1000, 800) as page:
+        page.get_by_role("button", name="Open settings", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Settings")
+        dialog.get_by_role("button", name="Check & Repair", exact=True).click()
+        section = dialog.get_by_role("region", name="Check & Repair", exact=True)
+        with page.expect_response("**/api/engine/automatic") as observed:
+            section.get_by_role("button", name="Check & Repair", exact=True).click()
+        assert observed.value.json()["canDownload"] == eligible
+        expect(section.get_by_text("Check complete.", exact=True)).to_be_visible()
+        expect(
+            section.get_by_role("button", name=re.compile("Download acceleration"))
+        ).to_have_count(0)
+        profile.assert_awaited_once_with()
+
+
 @pytest.mark.parametrize("tab", ["source", "target"])
 def test_up_arrow_with_more_subtitles_than_titles(search_server, monkeypatch, tab):
     async def catalog(self, query, languages):
