@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, RefObject } from "react";
+import type { CSSProperties, JSX, RefObject } from "react";
 import type {
   LanguageOption,
   PaletteTabId,
@@ -53,7 +53,7 @@ interface PaletteProps {
   onPickTarget: (id: string) => void;
   onTranslateScreen: (() => void) | null;
   onPrimary: () => void;
-  inputRef: RefObject<HTMLInputElement>;
+  inputRef: RefObject<HTMLInputElement | null>;
   sourceLang: string;
   targetLang: string;
   searching: boolean;

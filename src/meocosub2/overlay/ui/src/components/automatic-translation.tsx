@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useEffect, useRef, useState } from "react";
 import { configureAcceleration } from "../hooks/use-automatic-start";
 import { api } from "../hooks/use-api";

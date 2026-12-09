@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useEffect, useState } from "react";
 import type { AssetRepair } from "../../hooks/use-asset-repair";
 import type { RepairComponent, RepairResult } from "../../hooks/use-api";

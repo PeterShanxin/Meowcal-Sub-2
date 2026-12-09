@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useState } from "react";
 import { localizeMessage, t } from "../../i18n";
 import { formatTimestamp } from "../../lib/subtitle-editor/timing";

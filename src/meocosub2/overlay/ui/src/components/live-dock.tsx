@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useEffect, useState } from "react";
 import { tauri } from "../hooks/use-tauri";
 import { localizeMessage, t } from "../i18n";

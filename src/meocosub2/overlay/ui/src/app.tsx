@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccelerationNotice, AccelerationOffer } from "./components/automatic-translation";
 import { Backdrop, TopBar } from "./components/primitives";
 import { Palette, paletteWorksNavRows } from "./components/palette";
@@ -917,7 +917,7 @@ export function App(): JSX.Element {
     }
   }, []);
 
-  const engineRequest = useRef<Promise<void>>();
+  const engineRequest = useRef<Promise<void> | undefined>(undefined);
   const refreshEngine = useCallback((): Promise<void> => {
     engineRequest.current ??= api
       .getEngineStatus()

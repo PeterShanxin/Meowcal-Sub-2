@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { localizeMessage, t } from "../i18n";
 import type { BackendConfig } from "../lib/types";
 

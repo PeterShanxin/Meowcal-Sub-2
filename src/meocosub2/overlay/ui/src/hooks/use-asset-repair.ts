@@ -3,7 +3,7 @@ import type { AutomaticProfile } from "../lib/types";
 import { api, type RepairProgress, type RepairResult } from "./use-api";
 
 export function useAssetRepair(refreshEngine: () => Promise<void>) {
-  const active = useRef<AbortController>();
+  const active = useRef<AbortController | undefined>(undefined);
   const [report, setReport] = useState<RepairResult>();
   const [progress, setProgress] = useState<RepairProgress>();
   const [startedAt, setStartedAt] = useState<number>();
