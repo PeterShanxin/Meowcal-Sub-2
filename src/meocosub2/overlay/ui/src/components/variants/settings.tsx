@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { BackendConfig, EngineStatus } from "../../lib/types";
 import { api } from "../../hooks/use-api";
@@ -12,15 +13,18 @@ import {
 import {
   getUiLanguage,
   localizeError,
-  localizeMessage,
   normalizePreference,
   setUiLanguage,
   t,
   type UiLanguage,
 } from "../../i18n";
+import { engineInstallProgress } from "../../lib/engine-install-progress";
+import { AccelerationSettings } from "../automatic-translation";
 import { Kbd } from "../primitives";
 import { useSettingsDraft } from "./settings-draft";
 import { ProviderKeyLink } from "./provider-key-link";
+import type { AssetRepair } from "../../hooks/use-asset-repair";
+import { RepairSection } from "./repair-section";
 import { UpdatesSection } from "./updates-section";
 
 type SectionId =
@@ -31,6 +35,7 @@ type SectionId =
   | "translate"
   | "matching"
   | "updates"
+  | "repair"
   | "debug";
 
 interface Section {
@@ -45,6 +50,7 @@ const sections = (): Section[] => [
   { id: "overlay", label: t("Overlay style") },
   { id: "translate", label: t("Translation") },
   { id: "matching", label: t("Matching") },
+  { id: "repair", label: t("Check & Repair") },
   { id: "updates", label: t("Updates") },
   { id: "debug", label: t("Debug") },
 ];
@@ -66,14 +72,20 @@ export function SettingsView({
   open,
   engine,
   onInstallEngine,
+  repair,
   preferredSection,
+  refreshEngine,
+  syncing,
 }: {
   initialConfig: BackendConfig;
   onClose: () => void;
   open: boolean;
   engine: EngineStatus | null;
   onInstallEngine: () => void;
+  repair: AssetRepair;
   preferredSection?: SectionId;
+  refreshEngine: () => Promise<void>;
+  syncing: boolean;
 }): JSX.Element {
   const [section, setSection] = useState<SectionId>("sources");
   const { draft, setDraft, dirty, setDirty } = useSettingsDraft(initialConfig);
@@ -376,9 +388,21 @@ export function SettingsView({
                 update={update}
                 engine={engine}
                 onInstallEngine={onInstallEngine}
+                acceleration={
+                  open && (
+                    <AccelerationSettings
+                      engine={engine}
+                      syncing={syncing}
+                      refreshEngine={refreshEngine}
+                    />
+                  )
+                }
               />
             )}
             {section === "matching" && <MatchingSection draft={draft} update={update} />}
+            {section === "repair" && (
+              <RepairSection engine={engine} syncing={syncing} repair={repair} />
+            )}
             {section === "updates" && <UpdatesSection />}
             {section === "debug" && <DebugSection draft={draft} update={update} />}
           </div>
@@ -1071,6 +1095,7 @@ function coerce(original: unknown, next: string): unknown {
 }
 
 interface TranslateSectionProps extends SectionProps {
+  acceleration: React.ReactNode;
   engine: EngineStatus | null;
   onInstallEngine: () => void;
 }
@@ -1080,6 +1105,7 @@ function TranslateSection({
   update,
   engine,
   onInstallEngine,
+  acceleration,
 }: TranslateSectionProps): JSX.Element {
   const translation = draft.translation;
   const installing = engine?.phase === "installing";
@@ -1103,25 +1129,25 @@ function TranslateSection({
           gap: 14,
           padding: "14px 16px",
           borderRadius: 12,
-          background: "var(--surface-2)",
-          border: "1px solid var(--border-soft)",
+          background: "var(--glass-soft)",
+          border: "var(--glass-border-soft)",
           marginBottom: 18,
         }}
       >
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 13, fontWeight: 600 }}>
-            {engine ? localizeMessage(engine.message) : t("Checking...")}
+          <div role={installing ? "status" : undefined} style={{ fontSize: 13, fontWeight: 600 }}>
+            {engine ? engineInstallProgress(engine.message) : t("Checking...")}
           </div>
           {installing && (
             <div
-              style={{ marginTop: 8, height: 4, borderRadius: 2, background: "var(--border-soft)" }}
+              style={{ marginTop: 8, height: 4, borderRadius: 2, background: "var(--accent-ring)" }}
             >
               <div
                 style={{
                   width: `${engine?.installPercent ?? 0}%`,
                   height: "100%",
                   borderRadius: 2,
-                  background: "var(--accent)",
+                  background: "var(--accent-hex)",
                   transition: "width 400ms ease",
                 }}
               />
@@ -1134,6 +1160,7 @@ function TranslateSection({
           </button>
         ) : null}
       </div>
+      {acceleration}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
         <Field label={t("Timeout (s)")} hint={t("How long one line may take before it is dropped")}>
           <NumberInput

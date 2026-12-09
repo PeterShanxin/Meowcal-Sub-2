@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { getLocale, localizeMessage, t } from "../i18n";
 import type {
   BackendGapFill,

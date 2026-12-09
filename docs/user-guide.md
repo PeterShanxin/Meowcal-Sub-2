@@ -99,6 +99,20 @@ last search again.
 The OCR language follows the source language. **Settings → Capture → OCR
 language** shows it.
 
+### Check & Repair (unreleased)
+
+Open **Settings → Check & Repair**, then select **Check & Repair**. A translation or OCR setup error in the studio also has a **Check & Repair** button that starts the check immediately.
+
+During the check, the current stage and elapsed time stay visible. Model verification reports bytes checked as a percentage. Subtitle matching counts verified files. Performance tests show the current trial, and downloads show an estimate when available. Completed component results appear while the remaining checks continue.
+
+The results cover local translation, translation acceleration, subtitle recognition, and subtitle matching. The first pass verifies files and uses available local copies. Choose **Download and repair** for files that still need a download, or **Install … OCR pack** for the indicated Windows language. Windows may ask for administrator approval. A failed component has its own result, so you can see which others are ready. After reconnecting, use **Check again** or **Retry download**.
+
+On supported devices, **Download acceleration** appears beside the optional translation acceleration result, even if you skipped the earlier offer. Its size is shown before you choose. Downloading runs the device performance test and then verifies the installed files. If it fails, retry from the same result.
+
+Translation can remain optional for human subtitle tracks. Choose **Set up local translation** to add it. The check leaves an unused subtitle matching model uninstalled and reuses valid acceleration calibration.
+
+[See the native installation and recovery workflow](evidence/2026-12-check-repair/README.md).
+
 ### Local translation
 
 Open **Settings → Translation** and choose **Download engine**. This downloads
@@ -106,6 +120,20 @@ about 1.1 GB of model data plus the runtime. If the download fails, choose
 **Retry download**. Meowcal Core verifies and stores the translation engine
 separately from the app. In the GitHub edition, matching verified artifacts from an earlier Meowcal
 installation can be imported. Sub 1 is not required.
+
+With a Core build that reports download estimates, the model download shows
+the approximate time remaining once enough data has arrived. The status
+shows waiting, reconnecting, or verification as those stages happen.
+
+When Core supports automatic calibration and a compatible acceleration component
+is available, the studio can offer the download as you start a prepared session,
+after you select the capture region.
+The offer appears once for each component. **Download and start** downloads the
+component, measures translation performance, and starts the prepared session.
+**Skip and start** starts with the current setup. After stopping sync, open
+**Settings → Check & Repair**, run the check, and choose **Download acceleration**
+in the results. You can also recalibrate under **Settings → Translation → Translation acceleration**. If Settings reports a CPU safety lock, restart Sub 2
+before recalibrating.
 
 Without the translation engine, these sessions work:
 
@@ -278,6 +306,8 @@ The live dock has these controls:
   watch the next few cues. The timing control cannot repair a file from a
   different cut of the video.
 - **Stop sync** ends the session.
+
+**Unreleased — idle model release.** After you stop sync, the translation model stays ready for a quick restart. Five minutes without translation activity releases its inference resources. Active background translation can finish first. The next session loads the model from your saved downloads and Automatic calibration.
 
 When the session has a warning, for example an OCR engine fallback, the dock's
 resting dot changes to **!**, and the open dock has a **!** button. The button

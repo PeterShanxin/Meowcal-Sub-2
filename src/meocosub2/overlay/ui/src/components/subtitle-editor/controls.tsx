@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useState } from "react";
 import { localizeError, t } from "../../i18n";
 import { integerMs } from "../../lib/subtitle-editor/history";

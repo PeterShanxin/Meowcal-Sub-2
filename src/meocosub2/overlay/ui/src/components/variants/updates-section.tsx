@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useState } from "react";
 import { type AppUpdateCheck, tauri } from "../../hooks/use-tauri";
 import { localizeError, localizeMessage, t } from "../../i18n";

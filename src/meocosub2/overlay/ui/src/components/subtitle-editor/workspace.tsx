@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type EditorFile } from "../../hooks/use-api";
 import { localizeError, localizeMessage, t } from "../../i18n";

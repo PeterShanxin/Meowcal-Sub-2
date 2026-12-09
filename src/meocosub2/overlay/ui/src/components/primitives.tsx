@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { localizeMessage, t } from "../i18n";
 import type { EngineStatus, InfoChip, Phase } from "../lib/types";
