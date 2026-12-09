@@ -33,6 +33,7 @@ class Runtime:
     install_directory: str
     archive: Artifact
     executable: Executable
+    libraries: tuple[Executable, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -73,6 +74,10 @@ def _host_architecture() -> str:
     return machine
 
 
+def _executable(data: dict) -> Executable:
+    return Executable(data["relativePath"], int(data["sizeBytes"]), data["sha256"])
+
+
 def _artifact(data: dict) -> Artifact:
     return Artifact(
         file_name=data["fileName"],
@@ -102,11 +107,8 @@ def load_manifest() -> Manifest:
                 architecture=runtime["architecture"],
                 install_directory=runtime["installDirectory"],
                 archive=_artifact(runtime["archive"]),
-                executable=Executable(
-                    relative_path=runtime["executable"]["relativePath"],
-                    size_bytes=int(runtime["executable"]["sizeBytes"]),
-                    sha256=runtime["executable"]["sha256"],
-                ),
+                executable=_executable(runtime["executable"]),
+                libraries=tuple(_executable(item) for item in runtime["libraries"]),
             )
             for runtime in data["runtimes"]
         ),
