@@ -157,6 +157,46 @@ shutdown clears it. The launcher reuses prepared Core resources only when the
 release lock and executable, metadata, and license hashes match the preparation
 receipt. File timestamps do not determine whether Core needs downloading.
 
+## Check and repair
+
+The authenticated studio route `POST /api/engine/repair` calls Core's `checkRepair` with `allowDownload` false for the first pass. `requireTranslation` is set for a prepared session that needs translation or when the viewer requests translation setup. Core verifies its translation and acceleration files and reports each result independently. A follow-up download requires a separate click. Core reuses a healthy calibration and retests after replacing damaged acceleration files.
+
+Sub 2 verifies the selected OCR path by recognizing a small generated blank image. An explicit language-pack action refreshes Windows recognition languages and repeats recognition. The independent BGE verifier checks the GGUF, executable and runtime DLLs against the shipped manifest. It can extract a trusted cached runtime archive offline. A never-installed matcher stays optional. Repair runs while sync, session preparation and background subtitle translation are idle.
+
+The studio supplies a new `operationId` to each repair or optional acceleration download. While the request is running, `GET /api/engine/repair/progress?operationId=…` reads the local setup job and returns its current worker message and completed findings. Unknown or finished operations return JSON `null`. Core model verification reports its own byte percentage, Automatic trials report the current trial, and the BGE verifier reports counted manifest files. The studio stops polling after the result and starts an explicit retry with a fresh ID.
+
+When translation is verified and acceleration is uninstalled, the result reads the Automatic profile. An eligible `canDownload` result supplies the component size even after the one-time offer was skipped. An explicit click calls `configureAutomatic` with `action: "download"`, then reruns the offline check. A setup failure retains the other findings and permits a retry.
+
+## HY-MT download progress
+
+Settings renders Core's model percentage and optional ETA from the install
+progress message. During a stall, reconnection, or verification it displays
+the stage reported by Core. An older pinned Core continues to show percentage
+only. During repair, the independent BGE installer reports its own transfer percentage and estimates remaining time from bytes received.
+
+## Automatic translation profile
+
+Core advertises the optional `automaticProfile` capability. The studio reads it
+with `automaticProfile` and uses `configureAutomatic` with `claim`, `skip`,
+`download`, or `calibrate`. Core owns the profile, the saved calibration, and
+the one-time offer for each component. A short-lived control process handles
+status, claims, and skips so they can finish while the translation process is
+answering a subtitle.
+
+The download and recalibration actions run on the owned translation process after
+prefill stops. The studio starts the prepared session after the opted-in operation
+settles. If optional download fails while Start is pending, Sub 2 restores
+the verified base engine before OCR starts. The live dock shows its warning
+indicator, and the studio shows the full warning after Stop. The download
+request allows up to 3,800
+seconds for transfer and calibration. Recalibration without a download
+keeps its 330-second client deadline. An intervening Stop cancels the pending
+start while leaving the prepared subtitles available. Settings shares the model installer’s
+progress display for acceleration downloads and performance checks. Core builds
+without the capability bypass the offer and omit the settings controls.
+When the translation process reports a CPU safety lock, Settings explains that
+the app needs to be restarted before another calibration can run.
+
 ## Existing installations
 
 Legacy roots are import candidates, not live dependencies. Core verifies a
@@ -177,6 +217,9 @@ owned by Sub 2. Importing an engine does not rewrite those files or change their
 schemas.
 
 ## Verification
+
+The [native Automatic acceptance record](AUTOMATIC_PROFILE_EVIDENCE.md)
+includes the upgrade journeys and subtitle file matching on Windows ARM64.
 
 The normal verifier includes consumer contract tests. Release acceptance also
 requires running both consumers against the actual pinned Core binary, native

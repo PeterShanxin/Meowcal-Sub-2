@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
+import logging
 from collections import OrderedDict, deque
 
+from meocosub2 import engine
 from meocosub2.config import AppConfig
+from meocosub2.errors import TranslationError
 from meocosub2.matcher import SubtitleMatcher
+from meocosub2.models import PreparedRuntime
 from meocosub2.translator import TranslationClient, open_translation_client
+
+logger = logging.getLogger(__name__)
 
 TRANSLATION_CACHE_SIZE = 64
 CONTEXT_LINES = 3
+# Human tracks can carry a session without the optional translation engine.
+_NO_ENGINE_WARNING = (
+    "Local translation is not installed. Human subtitles remain available after a match, "
+    "but untranslated gaps cannot be filled. Run setup from Settings to add it."
+)
 
 
 class LiveTranslator:
@@ -53,6 +64,37 @@ class LiveTranslator:
                 self._cache.popitem(last=False)
             self._context.append(translated)
         return translated
+
+
+async def prepare_session_translation(*, required: bool) -> str:
+    """Warm local translation before the first subtitle needs it.
+
+    Where a human track can carry the session, return a warning if the
+    engine cannot start. Sessions that depend on local translation need
+    the startup error to propagate.
+    """
+    try:
+        await engine.ensure_ready()
+    except (engine.EngineStartError, engine.EngineInstallError) as exc:
+        if required:
+            raise TranslationError(str(exc)) from exc
+        logger.warning("Preparing without local translation: %s", exc)
+        return _NO_ENGINE_WARNING
+    return ""
+
+
+async def restore_session_translation(runtime: PreparedRuntime, ocr_warning: str) -> str:
+    if not engine.translation_was_released():
+        return ocr_warning
+    has_file_answer = bool(runtime.target_lines) or any(
+        line.translated
+        for candidate in runtime.source_candidates
+        for line in candidate.pair.source_lines
+    )
+    warning = await prepare_session_translation(
+        required=not runtime.source_candidates or not has_file_answer
+    )
+    return " ".join(filter(None, (ocr_warning, warning)))
 
 
 async def open_live_translator(config: AppConfig) -> tuple[TranslationClient, LiveTranslator]:
