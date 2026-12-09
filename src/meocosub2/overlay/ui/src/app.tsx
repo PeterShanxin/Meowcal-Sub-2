@@ -1,5 +1,4 @@
-import type { JSX } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccelerationNotice, AccelerationOffer } from "./components/automatic-translation";
 import { Backdrop, TopBar } from "./components/primitives";
 import { Palette, paletteWorksNavRows } from "./components/palette";

@@ -1,6 +1,5 @@
-import type { JSX } from "react";
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, RefObject } from "react";
+import type { CSSProperties, JSX, RefObject } from "react";
 import type {
   LanguageOption,
   PaletteTabId,
