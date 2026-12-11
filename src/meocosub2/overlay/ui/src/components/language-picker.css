@@ -5,6 +5,7 @@
   border-radius: 5px;
   padding: 4px 8px;
   font-size: 11px;
+  text-transform: uppercase;
   cursor: pointer;
 }
 .language-trigger.target {
@@ -16,6 +17,7 @@
   padding: 10px 12px;
   text-align: left;
   font-size: 13px;
+  text-transform: none;
 }
 .language-menu {
   position: fixed;
@@ -36,8 +38,12 @@
   gap: 6px;
 }
 .language-menu strong {
+  padding: 2px 2px 0;
   color: var(--text-label);
-  font-size: 11px;
+  font-size: 10px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 1px;
 }
 .language-menu input {
   background: rgba(255, 255, 255, 0.06);
