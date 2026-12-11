@@ -48,7 +48,6 @@ MESSAGE_ARGUMENTS = {
     "_report": 1,
     "EngineStatus": 1,
     "OcrResolution": 2,
-    "LanguageOption": 1,
 }
 MESSAGE_FUNCTIONS = re.compile(r"_message$|_warning$|^_wordless_failure$")
 

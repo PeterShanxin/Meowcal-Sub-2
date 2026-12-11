@@ -16,7 +16,8 @@ from PIL import Image, ImageChops, ImageOps
 from rapidfuzz.distance import LCSseq
 
 from meocosub2 import native_ocr
-from meocosub2.languages import normalize_ocr_language
+from meocosub2.language_catalog import language_catalog
+from meocosub2.languages import normalize_ocr_language, windows_pack_candidates
 from meocosub2.textnorm import clean_cjk_text, is_cjk_char
 
 logger = logging.getLogger(__name__)
@@ -41,22 +42,30 @@ def available_ocr_languages(*, refresh: bool = True) -> list[str]:
 
 
 def resolve_ocr_language(language: str, engine: str = "windows") -> OcrResolution:
-    requested = normalize_ocr_language(language)
+    entry = language_catalog().find(language)
+    requested = (entry.windows_tag if entry else None) or language
     fallback = ""
     if engine not in {"auto", "windows", "ppOcrV6"}:
         raise ValueError("Unknown OCR engine")
-    if engine == "auto":
+    windows_allowed = not entry or entry.windows_tag is not None
+    if engine == "auto" and windows_allowed:
         windows = _resolve_windows_language(requested)
-        if windows.available and normalize_ocr_language(windows.resolved_language) == requested:
+        if windows.available and not windows.warning_message:
             return windows
     if engine != "windows":
-        # These are the languages offered by Sub 2 that the embedded model reads.
-        if requested.split("-")[0] in {"zh", "ja", "en", "es", "fr", "de"}:
+        if entry and entry.embedded:
             if native_ocr.supports_ppocr():
                 return OcrResolution(requested, requested, engine="ppOcrV6")
             fallback = "PP-OCRv6 is unavailable. Using Windows OCR."
         elif engine == "ppOcrV6":
             fallback = "PP-OCRv6 does not support this language. Using Windows OCR."
+    if not windows_allowed:
+        return OcrResolution(
+            requested,
+            requested,
+            f"No Windows OCR reader is available for {language}.",
+            available=False,
+        )
     resolution = _resolve_windows_language(requested)
     return OcrResolution(
         requested,
@@ -73,16 +82,10 @@ def _resolve_windows_language(requested: str) -> OcrResolution:
             requested, requested, "Windows OCR languages could not be enumerated.", available=False
         )
 
-    alias_candidates = {
-        "zh-CN": ["zh-CN", "zh-Hans-CN"],
-        "zh-TW": ["zh-TW", "zh-Hant", "zh-Hant-TW"],
-        "en-US": ["en-US", "en-GB"],
-        "ja-JP": ["ja-JP"],
-        "ko-KR": ["ko-KR"],
-    }.get(requested, [requested])
-    for candidate in alias_candidates:
-        if candidate in installed:
-            return OcrResolution(requested, candidate)
+    installed_tags = {tag.casefold(): tag for tag in installed}
+    for candidate in windows_pack_candidates(requested):
+        if match := installed_tags.get(candidate.casefold()):
+            return OcrResolution(requested, match)
 
     simplified = next((tag for tag in ("zh-CN", "zh-Hans-CN") if tag in installed), None)
     traditional = next(
@@ -218,6 +221,8 @@ async def ocr_image(
         return clean_cjk_text(
             "\n".join(line.text for line in lines if line.height >= 0.6 * tallest)
         )
+    if not resolution.available:
+        return ""
     raw_first = _should_try_raw_first(resolution.resolved_language)
     passes = [image, preprocess_for_ocr(image)] if raw_first else [preprocess_for_ocr(image), image]
     pass_names = ["raw", "preprocessed"] if raw_first else ["preprocessed", "raw"]

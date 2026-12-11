@@ -19,6 +19,7 @@ from meocosub2.core_client import (
     CoreTimeoutError,
 )
 from meocosub2.core_protocol import CORE_VERSION, validate_hello
+from meocosub2.language_catalog import read_catalog
 
 
 class FakeOutput(io.RawIOBase):
@@ -185,6 +186,21 @@ def test_pinned_metadata_is_required_and_typed(tmp_path: Path, metadata, pattern
         (tmp_path / "meowcal-core.json").write_text(metadata, encoding="utf-8")
     with pytest.raises(core_process.CoreClientError, match=pattern):
         core_process.core_version_for_executable(executable)
+
+
+def test_missing_language_capability_stops_before_the_catalog_request(client_factory, monkeypatch):
+    send = FakeProcess.send
+
+    def omit_capability(self, request_id, *, result):
+        result["capabilities"].remove("languageCatalog")
+        send(self, request_id, result=result)
+
+    monkeypatch.setattr(FakeProcess, "send", omit_capability)
+    client, processes = client_factory(lambda *_: pytest.fail("unexpected request after hello"))
+    with pytest.raises(CoreProtocolError, match="pinned contract"):
+        read_catalog(client)
+    assert [frame["method"] for frame in processes[0].frames] == ["hello"]
+    assert not processes[0].alive
 
 
 def test_pinned_metadata_drives_the_real_consumer_handshake(client_factory) -> None:
@@ -445,6 +461,10 @@ def test_real_core_process_handshake_and_status(tmp_path: Path) -> None:
         assert client.hello_result["version"] == core_process.core_version_for_executable(
             executable
         )
+        catalog = read_catalog(client)
+        assert sum(entry.translation for entry in catalog.languages) == 38
+        assert catalog.find("id").prompt_name.en == "Indonesian"
+        assert catalog.find("ZHT").windows_tag == "zh-TW"
     finally:
         client.close_sync()
 

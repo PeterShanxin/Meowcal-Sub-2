@@ -16,6 +16,7 @@ from rich.console import Console
 from meocosub2 import __version__, auth, engine
 from meocosub2.config import AppConfig, load_config
 from meocosub2.event_log import log_event
+from meocosub2.language_catalog import language_catalog
 from meocosub2.overlay.server import OverlayServer
 
 app = typer.Typer(help="Meowcal-Sub-2 - the Meowcal Studio backend.")
@@ -77,6 +78,7 @@ def _version_callback(value: bool) -> None:
 
 
 def _get_config() -> AppConfig:
+    language_catalog()
     return load_config()
 
 

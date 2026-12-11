@@ -5,6 +5,7 @@ import pytest
 
 from meocosub2.config import AppConfig
 from meocosub2.errors import SubtitleSourceError
+from meocosub2.languages import expand_search_languages
 from meocosub2.subtitle_sources.aggregator import SubtitleSearchAggregator
 from meocosub2.subtitle_sources.assrt import AssrtProvider
 from meocosub2.subtitle_sources.types import (
@@ -116,7 +117,7 @@ async def test_pack_exposes_each_file_in_its_languages(provider, monkeypatch):
         )
 
     monkeypatch.setattr(provider, "_request", request)
-    catalog = await provider.search_catalog("纸灯笼", "en,zh,zht")
+    catalog = await provider.search_catalog("纸灯笼", expand_search_languages("en", "zh-Hant"))
     assert {(r.file_name, r.language) for r in catalog.results} == {
         ("Lanterns.chs.srt", "zh"),
         ("Lanterns.cht.srt", "zht"),

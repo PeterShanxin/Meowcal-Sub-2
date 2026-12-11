@@ -18,7 +18,7 @@ from rapidfuzz import fuzz
 from meocosub2.errors import OpenSubtitlesError
 from meocosub2.event_log import log_event
 from meocosub2.http_timeouts import provider_timeout
-from meocosub2.languages import normalize_source_language
+from meocosub2.languages import subtitle_code
 from meocosub2.opensubtitles.types import FeatureCandidate, SearchCatalog, SearchResult
 from meocosub2.subtitle_sources.cache_paths import contained_path, subtitle_file_name
 from meocosub2.titleutil import canonical_title
@@ -902,7 +902,7 @@ class OpenSubtitlesClient:
             media_type=media_type,
             season=self._coerce_optional_int(feature_details.get("season_number")),
             episode=self._coerce_optional_int(feature_details.get("episode_number")),
-            language=normalize_source_language(str(attributes.get("language", ""))),
+            language=subtitle_code(str(attributes.get("language", ""))),
             download_count=self._coerce_int(attributes.get("download_count")),
             file_id=self._coerce_int(file_info.get("file_id")),
             file_name=str(file_info.get("file_name", "")),

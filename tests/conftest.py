@@ -1,12 +1,28 @@
 import asyncio
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
 
+from meocosub2 import language_catalog
 from meocosub2.auth import TOKEN_HEADER
 from meocosub2.overlay.server import OverlayServer
 
 TEST_TOKEN = "test-run-token"
+
+
+@pytest.fixture(scope="session")
+def core_languages():
+    fixture = Path(__file__).parent / "fixtures/core-languages.json"
+    return TypeAdapter(tuple[language_catalog.Language, ...]).validate_json(fixture.read_bytes())
+
+
+@pytest.fixture(autouse=True)
+def catalog(monkeypatch, core_languages):
+    snapshot = language_catalog.LanguageCatalog(core_languages)
+    monkeypatch.setattr(language_catalog, "_catalog", snapshot)
+    return snapshot
 
 
 @pytest.fixture(autouse=True)

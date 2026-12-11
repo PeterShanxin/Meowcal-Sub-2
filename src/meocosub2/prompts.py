@@ -9,7 +9,9 @@ way a running joke is rendered - and asked to match it.
 
 from __future__ import annotations
 
-from meocosub2.languages import language_label
+from meocosub2.errors import TranslationError
+from meocosub2.language_catalog import language_catalog
+from meocosub2.languages import subtitle_code
 from meocosub2.textnorm import collapse_whitespace
 
 MAX_SOURCE_CHARS = 300
@@ -21,20 +23,6 @@ MAX_PAIR_CHARS = 600
 # How a pair is written for the model: the file's own line, then what this
 # translation made of it.
 PAIR_ARROW = " => "
-
-# The instruction template is written in Chinese whenever either side of the pair
-# is Chinese: HY-MT follows a Chinese instruction far more reliably there, and a
-# zh->en session asked in English re-emitted the context as part of its answer.
-_CHINESE_TARGET_LABELS = {
-    "zh": "中文",
-    "zht": "繁体中文",
-    "en": "英语",
-    "ja": "日语",
-    "ko": "韩语",
-    "fr": "法语",
-    "de": "德语",
-    "es": "西班牙语",
-}
 
 
 def _truncate(text: str, limit: int) -> str:
@@ -52,18 +40,30 @@ def _clip_context(lines: list[str], limit: int) -> str:
     return "\n".join(reversed(kept))
 
 
-def _is_chinese(code: str) -> bool:
-    return code.lower().split("-")[0] in {"zh", "zht"}
-
-
+# The instruction template is written in Chinese whenever either side of the pair
+# is Chinese: HY-MT follows a Chinese instruction far more reliably there, and a
+# zh->en session asked in English re-emitted the context as part of its answer.
 def _template_is_chinese(source_language: str, target_language: str) -> bool:
-    return _is_chinese(target_language) or _is_chinese(source_language)
+    return any(
+        subtitle_code(code).split("-")[0] in {"zh", "zht"}
+        for code in (source_language, target_language)
+    )
 
 
 def _label(source_language: str, target_language: str) -> str:
-    if _template_is_chinese(source_language, target_language):
-        return _CHINESE_TARGET_LABELS.get(target_language.lower(), language_label(target_language))
-    return language_label(target_language)
+    catalog = language_catalog()
+    if not catalog.languages:
+        raise TranslationError(
+            "Language choices are unavailable. Restart the app after restoring Meowcal Core."
+        )
+    entry = catalog.find(target_language)
+    if entry is None:
+        return target_language
+    return (
+        entry.prompt_name.zh
+        if _template_is_chinese(source_language, target_language)
+        else entry.prompt_name.en
+    )
 
 
 def build_prompt(

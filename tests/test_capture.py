@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 from meocosub2.capture import (
+    OcrResolution,
     capture_region,
     capture_region_jpeg,
     ocr_image,
@@ -59,7 +60,7 @@ async def test_ocr_image_calls_preprocess_before_run_ocr(mocker) -> None:
     run_ocr = mocker.patch("meocosub2.capture._run_ocr", new=mocker.AsyncMock(return_value="hello"))
     mocker.patch(
         "meocosub2.capture.resolve_ocr_language",
-        return_value=SimpleNamespace(resolved_language="en-US", engine="windows"),
+        return_value=OcrResolution("en-US", "en-US"),
     )
     image = Image.new("RGB", (1, 1))
     result = await ocr_image(image, "en")

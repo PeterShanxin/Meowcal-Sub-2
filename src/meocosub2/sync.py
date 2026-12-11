@@ -576,7 +576,7 @@ async def run_session_loop(
                 image = await asyncio.to_thread(capture_region, region)
             except Exception as error:
                 raise PlaybackCaptureError("OCR fallback capture unavailable") from error
-            return await ocr_image(image, config.ocr_language, engine=config.ocr_engine)
+            return await ocr_image(image, config.ocr_source, engine=config.ocr_engine)
 
         async def publish_fallback(text: str) -> None:
             await broadcast(text, TRANSLATED if text else MATCHED)
@@ -878,7 +878,7 @@ async def run_session_loop(
                 session.observe_playback(
                     playback, started, playback_capture.state_since, received_at
                 )
-                ocr_text = await ocr_image(image, config.ocr_language, engine=config.ocr_engine)
+                ocr_text = await ocr_image(image, config.ocr_source, engine=config.ocr_engine)
                 combined = playback_capture.observe_text(ocr_text, started, playback)
                 if combined is not playback:
                     session.observe_playback(

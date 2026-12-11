@@ -19,12 +19,13 @@ from meocosub2.core_client import CoreClientError
 from meocosub2.errors import OcrUnavailableError
 from meocosub2.event_log import log_event
 from meocosub2.gapfill import unanswered
+from meocosub2.language_catalog import language_catalog
 from meocosub2.languages import (
+    expand_search_languages,
     is_chinese_family,
-    language_label,
-    normalize_source_language,
     source_language_mode,
     source_result_matches_requested_language,
+    subtitle_code,
 )
 from meocosub2.live_translation import (
     LiveTranslator,
@@ -107,6 +108,7 @@ def _pair_target_mode(own_translation: bool, target_lines: list[SubtitleLine]) -
 
 
 def search_result_payload(result: AggregatedSubtitleResult) -> dict[str, object]:
+    language = language_catalog().find(result.language)
     return {
         "id": result.result_id,
         "resultId": result.result_id,
@@ -126,7 +128,8 @@ def search_result_payload(result: AggregatedSubtitleResult) -> dict[str, object]
         "matchScore": result.match_score,
         "providerRank": result.provider_rank,
         "displayLabel": result.display_label(),
-        "languageLabel": language_label(result.language),
+        "languageLabel": language.english_name if language else result.language,
+        "languageTag": language.tag if language else None,
     }
 
 
@@ -368,6 +371,11 @@ class GuiController:
             self._state.gap_fill = None
 
     async def search(self, request: SearchRequest) -> dict[str, object]:
+        request = replace(
+            request,
+            source_language=subtitle_code(request.source_language),
+            target_language=subtitle_code(request.target_language),
+        )
         correlation_id = request.correlation_id or f"search-{uuid4().hex[:12]}"
         started = time.perf_counter()
         logger.info(
@@ -452,7 +460,7 @@ class GuiController:
             await self._emit_app_state()
             await self._emit_app_progress()
 
-        languages = _expand_search_languages(request.source_language, request.target_language)
+        languages = expand_search_languages(request.source_language, request.target_language)
         try:
             catalog = await self._aggregator.search_catalog(
                 request.title,
@@ -531,7 +539,7 @@ class GuiController:
             raise ValueError("Episode hydration needs a title.")
 
         query = f"{query_title} S{season:02d}E{episode:02d}"
-        languages = _expand_search_languages(
+        languages = expand_search_languages(
             self._state.source_language, self._state.target_language
         )
         log_event(
@@ -671,7 +679,7 @@ class GuiController:
             raise ValueError("Season hydration needs a title.")
 
         query = f"{query_title} S{season:02d}"
-        languages = _expand_search_languages(
+        languages = expand_search_languages(
             self._state.source_language, self._state.target_language
         )
         log_event(
@@ -1487,7 +1495,7 @@ class GuiController:
 
         async with engine.translation_use():
             resolution = await prepare_ocr(
-                config.ocr_language,
+                config.ocr_source,
                 config.ocr_engine,
                 prefer_windows=not runtime.source_candidates,
             )
@@ -1821,10 +1829,10 @@ class GuiController:
             if str(result.match_id) == str(feature_id)
             and source_result_matches_requested_language(language, result.language)
         ]
-        requested = normalize_source_language(language)
+        requested = subtitle_code(language)
         matches.sort(
             key=lambda result: (
-                normalize_source_language(result.language) != requested,
+                subtitle_code(result.language) != requested,
                 result.provider_rank,
                 -result.match_score,
                 -result.download_count,
@@ -1994,18 +2002,6 @@ def _search_inputs_changed(previous: AppConfig, current: AppConfig) -> bool:
         current.tmdb_api_key,
         current.tmdb_merge_enabled,
     )
-
-
-def _expand_search_languages(source_language: str, target_language: str) -> str:
-    requested = {source_language, target_language}
-    normalized = {code.strip().lower() for code in requested if code}
-    if (
-        "zh" in normalized
-        or "zht" in normalized
-        or any(code.startswith("zh") for code in normalized)
-    ):
-        normalized.update({"zh", "zht"})
-    return ",".join(sorted(normalized))
 
 
 def _should_hydrate_season_neighbors(work: AggregatedWork | None, season: int) -> bool:

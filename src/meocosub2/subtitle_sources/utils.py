@@ -11,7 +11,8 @@ from pathlib import Path
 
 from rapidfuzz import fuzz
 
-from meocosub2.languages import is_chinese_family, normalize_source_language
+from meocosub2.language_catalog import language_catalog
+from meocosub2.languages import is_chinese_family, subtitle_code
 from meocosub2.titleutil import canonical_title
 
 SUBTITLE_EXTENSIONS = (".srt", ".ass", ".ssa", ".vtt")
@@ -273,7 +274,7 @@ def match_group_key(
 
 
 def language_priority(language: str, requested_languages: set[str]) -> int:
-    normalized = normalize_source_language(language)
+    normalized = subtitle_code(language)
     if normalized in requested_languages:
         return 0
     if is_chinese_family(normalized) and any(
@@ -304,7 +305,10 @@ def map_subdl_language(value: str) -> str:
         return "zht"
     if "chinese" in normalized:
         return "zh"
-    return normalize_source_language(value)
+    for entry in language_catalog().languages:
+        if entry.english_name.casefold() == normalized:
+            return entry.code
+    return subtitle_code(value)
 
 
 def map_assrt_languages(

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from itertools import pairwise
 from time import monotonic
 
@@ -17,6 +18,7 @@ from rapidfuzz import fuzz
 from meocosub2 import engine
 from meocosub2.config import AppConfig
 from meocosub2.errors import TranslationError
+from meocosub2.language_catalog import language_catalog
 from meocosub2.prompts import build_paired_prompt, build_prompt
 from meocosub2.textnorm import collapse_whitespace, is_cjk_char, is_cjk_compactable_char
 
@@ -129,32 +131,64 @@ def _looks_like_a_proper_name(text: str) -> bool:
     return all(part and part.isalpha() and (part.istitle() or part.isupper()) for part in parts)
 
 
+_SCRIPT_NAMES = {
+    "Latn": "LATIN",
+    "Cyrl": "CYRILLIC",
+    "Arab": "ARABIC",
+    "Hebr": "HEBREW",
+    "Thai": "THAI",
+    "Deva": "DEVANAGARI",
+    "Beng": "BENGALI",
+    "Gujr": "GUJARATI",
+    "Taml": "TAMIL",
+    "Telu": "TELUGU",
+    "Khmr": "KHMER",
+    "Mymr": "MYANMAR",
+    "Tibt": "TIBETAN",
+}
+
+
 def _wrong_script(translated: str, target_language: str) -> bool:
     """Whether the output is written in the wrong script for the target.
 
     A local MT model asked for English sometimes returns the Chinese it was
     given. Judging by script catches that without judging the translation.
     """
-    target = target_language.lower().split("-")[0]
+    entry = language_catalog().find(target_language)
+    target = entry.tag if entry else target_language.lower().split("-")[0]
+    script = entry.script if entry else ""
     body = [ch for ch in translated if not ch.isspace()]
     if len(body) < MIN_CHARS_TO_JUDGE_SCRIPT:
         return False
     alphabetic = [ch for ch in body if ch.isalpha()]
     cjk = [ch for ch in body if is_cjk_char(ch)]
     latin = [ch for ch in alphabetic if ch.isascii()]
-    if target == "en":
+    if target == "en" or (script == "Latn" and cjk):
         if not cjk:
             return False
+        if target != "en":
+            latin = [ch for ch in alphabetic if "LATIN" in unicodedata.name(ch, "")]
         if not latin:
             return True
         if len(cjk) * 100 < len(body) * 30:
             return False
         return len(latin) * 10 < len(alphabetic) * 7
-    if target.startswith("zh") or target in {"ja", "ko"}:
+    if (
+        target.startswith("zh")
+        or target in {"ja", "ko"}
+        or script in {"Hans", "Hant", "Jpan", "Kore"}
+    ):
         if cjk or not latin or _looks_like_a_proper_name(translated):
             return False
         return len(latin) * 10 >= len(alphabetic) * 7
-    return False
+    expected = _SCRIPT_NAMES.get(script)
+    if (
+        not expected
+        or len(alphabetic) < MIN_CHARS_TO_JUDGE_SCRIPT
+        or _looks_like_a_proper_name(translated)
+    ):
+        return False
+    return all(expected not in unicodedata.name(ch, "") for ch in alphabetic)
 
 
 def is_usable_translation(source: str, translated: str, target_language: str) -> bool:

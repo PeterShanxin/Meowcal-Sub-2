@@ -150,7 +150,7 @@ def test_config_from_payload_merges_with_fallback() -> None:
             "subdl": {"enabled": False, "apiKey": "subdl-key"},
             "assrt": {"enabled": True, "token": "abc"},
         },
-        "languages": {"source": "it"},
+        "languages": {"source": "x-local"},
         "overlay": {"fontSize": 40, "maxWidthVw": 72},
     }
     loaded = config_from_payload(
@@ -161,7 +161,7 @@ def test_config_from_payload_merges_with_fallback() -> None:
     assert loaded.subdl_api_key == "subdl-key"
     assert loaded.assrt_enabled is True
     assert loaded.assrt_token == "abc"
-    assert loaded.source_language == "it"
+    assert loaded.source_language == "x-local"
     assert loaded.target_language == "fr"
     assert loaded.overlay_font_size == 40
     assert loaded.overlay_max_width_vw == 72

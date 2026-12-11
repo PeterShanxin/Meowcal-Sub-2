@@ -163,7 +163,7 @@ class OverlayServer:
             return await self.controller.get_config_payload()
 
         @self.app.get("/api/languages")
-        async def api_get_languages() -> dict[str, object]:
+        def api_get_languages() -> dict[str, object]:
             return languages_payload(set(available_ocr_languages()))
 
         @self.app.get("/api/engine/status")
