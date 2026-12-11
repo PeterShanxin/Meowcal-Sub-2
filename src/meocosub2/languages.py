@@ -6,6 +6,12 @@ from meocosub2.language_catalog import language_catalog
 
 _CHINESE_FAMILY = {"zh", "zht"}
 
+# The pinned model answers these in another script than the catalog's Cyrillic
+# (Myanmar or traditional Mongolian; Arabic-script Kazakh or Russian), so every
+# answer would be refused. Meowcal Sub holds the same two back; see
+# PeterShanxin/Meowcal-Sub#504. A stored choice still loads and is shown by its code.
+HELD_BACK_TARGETS = frozenset({"mn", "kk"})
+
 
 def subtitle_code(code: str) -> str:
     if not code:
@@ -80,7 +86,7 @@ def languages_payload(installed_ocr_languages: set[str]) -> dict[str, object]:
             "label": entry.english_name,
             "aliases": entry.aliases,
         }
-        if entry.translation:
+        if entry.translation and entry.tag not in HELD_BACK_TARGETS:
             targets.append(option)
         if entry.source:
             sources.append({**option, "ocrLanguage": entry.windows_tag or entry.tag})

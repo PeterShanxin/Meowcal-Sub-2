@@ -101,7 +101,7 @@ language** shows it.
 
 #### Translation targets (unreleased)
 
-Local translation offers 38 targets. Quality varies by language pair.
+Local translation offers 36 targets. Mongolian and Kazakh are held back until the model answers them in Cyrillic. Quality varies by language pair.
 
 Arabic, Bengali, Burmese, Cantonese, Chinese (Simplified), Chinese (Traditional), Czech, Dutch, English, Filipino, French, German, Gujarati, Hebrew, Hindi, Indonesian, Italian, Japanese, Kazakh, Khmer, Korean, Malay, Marathi, Mongolian, Persian, Polish, Portuguese, Russian, Spanish, Tamil, Telugu, Thai, Tibetan, Turkish, Ukrainian, Urdu, Uyghur, Vietnamese.
 
