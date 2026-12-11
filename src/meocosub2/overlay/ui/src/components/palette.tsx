@@ -1,7 +1,6 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, JSX, RefObject } from "react";
 import type {
-  LanguageOption,
   PaletteTabId,
   Phase,
   SourceItem,
@@ -11,6 +10,7 @@ import type {
   WorkSeasonItem,
 } from "../lib/types";
 import { localizeError, localizeMessage, t } from "../i18n";
+import { LanguagePicker } from "./language-picker";
 import { DisclosureChevron, InfoChipRow, Kbd, PaletteTabs } from "./primitives";
 import { episodeHydrateKey, seasonHydrateKey } from "../state/mappers";
 
@@ -70,7 +70,6 @@ interface PaletteProps {
   onDismissError: () => void;
   preparing: boolean;
   preparingReplacement: boolean;
-  langOptions: LanguageOption[];
   onChangeLang: (type: "source" | "target", code: string) => void;
 }
 
@@ -124,13 +123,11 @@ export function Palette(props: PaletteProps): JSX.Element {
     onDismissError,
     preparing,
     preparingReplacement,
-    langOptions,
     onChangeLang,
   } = props;
 
-  const [openDrop, setOpenDrop] = useState<"source" | "target" | null>(null);
+  const pair = { source: sourceLang, target: targetLang };
   const [focused, setFocused] = useState(false);
-  const langRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const resultOwnsFocus = useRef(false);
   const titleResultsKey = useMemo(
@@ -171,24 +168,6 @@ export function Palette(props: PaletteProps): JSX.Element {
     if (tTop < cTop) container.scrollTop = tTop;
     else if (tBottom > cBottom) container.scrollTop = tBottom - container.clientHeight;
   }, [cursorIndex, tab, inputRef]);
-
-  useEffect(() => {
-    if (!openDrop) return;
-    const close = (e: MouseEvent) => {
-      if (langRef.current && !langRef.current.contains(e.target as Node)) {
-        setOpenDrop(null);
-      }
-    };
-    const closeOnEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenDrop(null);
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [openDrop]);
 
   useEffect(() => {
     if (phase !== "home" && phase !== "prep") return;
@@ -347,30 +326,12 @@ export function Palette(props: PaletteProps): JSX.Element {
           }}
         />
         {searching && <div className="search-shimmer" aria-hidden />}
-        <div
-          ref={langRef}
-          style={{ position: "relative", display: "flex", gap: 6, alignItems: "center" }}
-        >
-          <button
-            type="button"
-            aria-label={t("Source language: {language}", { language: sourceLang })}
-            aria-expanded={openDrop === "source"}
-            onClick={() => setOpenDrop(openDrop === "source" ? null : "source")}
-            style={{
-              padding: "4px 8px",
-              background:
-                openDrop === "source" ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.04)",
-              borderRadius: 5,
-              fontSize: 11,
-              color: "#a8a8b2",
-              border: "1px solid rgba(255,255,255,0.06)",
-              textTransform: "uppercase",
-              cursor: "pointer",
-              userSelect: "none",
-            }}
-          >
-            {sourceLang}
-          </button>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <LanguagePicker
+            side="source"
+            pair={pair}
+            onChoose={(code) => onChangeLang("source", code)}
+          />
           <svg
             width="12"
             height="10"
@@ -382,100 +343,11 @@ export function Palette(props: PaletteProps): JSX.Element {
           >
             <path d="M1 5h8M7 1l4 4-4 4" />
           </svg>
-          <button
-            type="button"
-            aria-label={t("Target language: {language}", { language: targetLang })}
-            aria-expanded={openDrop === "target"}
-            onClick={() => setOpenDrop(openDrop === "target" ? null : "target")}
-            style={{
-              padding: "4px 8px",
-              background: openDrop === "target" ? "var(--accent-hex)" : "var(--accent-tint)",
-              color: "var(--accent-text)",
-              borderRadius: 5,
-              fontSize: 11,
-              border: "1px solid var(--accent-ring)",
-              cursor: "pointer",
-              userSelect: "none",
-            }}
-          >
-            {targetLang}
-          </button>
-          {openDrop && langOptions.length > 0 && (
-            <div
-              style={{
-                position: "absolute",
-                top: "calc(100% + 6px)",
-                right: 0,
-                minWidth: 180,
-                background: "#1a1a24",
-                border: "1px solid rgba(255,255,255,0.1)",
-                borderRadius: 8,
-                boxShadow: "0 12px 32px rgba(0,0,0,0.5)",
-                zIndex: 100,
-                overflow: "hidden",
-              }}
-            >
-              <div
-                style={{
-                  padding: "6px 10px 4px",
-                  fontSize: 10,
-                  color: "var(--text-label)",
-                  textTransform: "uppercase",
-                  letterSpacing: 1,
-                }}
-              >
-                {openDrop === "source" ? t("Source language") : t("Target language")}
-              </div>
-              {langOptions.map((opt) => {
-                const active =
-                  openDrop === "source"
-                    ? opt.code.toLowerCase() === sourceLang.toLowerCase()
-                    : opt.code.toLowerCase() === targetLang.toLowerCase();
-                return (
-                  <button
-                    type="button"
-                    key={opt.code}
-                    aria-pressed={active}
-                    onClick={() => {
-                      onChangeLang(openDrop, opt.code);
-                      setOpenDrop(null);
-                    }}
-                    style={{
-                      width: "100%",
-                      border: "none",
-                      textAlign: "left",
-                      padding: "8px 12px",
-                      fontSize: 13,
-                      color: active ? "var(--accent-text)" : "var(--text-body)",
-                      background: active ? "var(--accent-tint)" : "transparent",
-                      cursor: "pointer",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 8,
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!active) e.currentTarget.style.background = "rgba(255,255,255,0.04)";
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!active) e.currentTarget.style.background = "transparent";
-                    }}
-                  >
-                    <span>{t(opt.label)}</span>
-                    <span
-                      style={{
-                        fontSize: 10,
-                        color: "var(--text-label)",
-                        textTransform: "uppercase",
-                      }}
-                    >
-                      {opt.code}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <LanguagePicker
+            side="target"
+            pair={pair}
+            onChoose={(code) => onChangeLang("target", code)}
+          />
         </div>
       </div>
 

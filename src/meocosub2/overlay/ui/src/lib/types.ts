@@ -43,6 +43,7 @@ export interface BackendResult {
   providerRank: number;
   displayLabel: string;
   languageLabel: string;
+  languageTag?: string | null;
 }
 
 export interface BackendPreparedSession {
@@ -295,6 +296,8 @@ export type PaletteTabId = "titles" | "source" | "target";
 export type TitleMediaFilter = "all" | "series" | "movie" | "specials";
 
 export interface LanguageOption {
+  tag: string;
+  aliases: string[];
   code: string;
   label: string;
 }
@@ -304,7 +307,9 @@ export interface OcrLanguageOption extends LanguageOption {
 }
 
 export interface LanguagesPayload {
-  sourceTarget: LanguageOption[];
+  sources: (LanguageOption & { ocrLanguage: string })[];
+  targets: LanguageOption[];
+  customSourceTargetEnabled: boolean;
   ocr?: OcrLanguageOption[];
 }
 

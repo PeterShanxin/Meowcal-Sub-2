@@ -1,5 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import type { BackendConfig } from "../../lib/types";
+import type { BackendConfig, LanguagesPayload } from "../../lib/types";
+import { applyLanguageChoice } from "../../state/mappers";
+
+export function chooseDraftLanguage(
+  config: BackendConfig,
+  sources: LanguagesPayload["sources"],
+  side: "source" | "target",
+  code: string,
+): BackendConfig {
+  const languages = applyLanguageChoice(config.languages, side, code);
+  if (languages.source === config.languages.source) return { ...config, languages };
+  const reader = sources.find((option) => option.code === languages.source)?.ocrLanguage;
+  return {
+    ...config,
+    languages,
+    capture: { ...config.capture, ocrLanguage: reader ?? languages.source },
+  };
+}
 
 /**
  * The settings draft, reset whenever the saved config changes. The interface

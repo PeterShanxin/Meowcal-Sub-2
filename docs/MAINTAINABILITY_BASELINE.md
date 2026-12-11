@@ -202,6 +202,10 @@ controller from 2,156 to 2,144 lines and the capture loop from 983 to 950.
 Checking translation coverage directly reduces the controller ceiling from
 2,141 lines to 2,139.
 
+The shared language picker reduced the palette from 1,623 to 1,495 lines,
+Settings from 1,356 to 1,355 and the studio app from 1,745 to 1,728. Using the
+catalog when searching reduced the controller from 2,114 to 2,110 lines.
+
 ## Lint budgets
 
 | Tool | Budget | State |
@@ -276,7 +280,7 @@ cheapest way there is to make a coverage claim mean less than it says.
 A repository-wide frontend floor would be about 3% and would say nothing. Every
 module that gains tests joins the scope. The subtitle editor adds document IO,
 diagnostics, timing transforms, history, and their shared error types to this scope.
-The interface-language runtime (`src/i18n/index.ts`) and the translation coverage
+The interface-language runtime (`src/i18n/index.ts`), the language name formatter (`src/i18n/language-names.ts`) and the translation coverage
 gate (`src/i18n/coverage.ts`) also belong to it.
 
 ## Proving the gates can fail
