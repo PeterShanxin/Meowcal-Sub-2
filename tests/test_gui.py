@@ -212,7 +212,7 @@ def test_languages_route_returns_catalog(tmp_path: Path, mocker) -> None:
         response = client.get("/api/languages")
 
     assert response.status_code == 200
-    assert any(item["code"] == "en" for item in response.json()["sourceTarget"])
+    assert any(item["code"] == "en" for item in response.json()["sources"])
     assert any(item["code"] == "zh-CN" and item["installed"] for item in response.json()["ocr"])
 
 

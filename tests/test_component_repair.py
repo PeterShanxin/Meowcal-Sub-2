@@ -189,7 +189,7 @@ async def test_repair_does_not_interrupt_active_work(tmp_path):
 async def test_windows_pack_requires_the_current_language_and_verified_recognition(monkeypatch):
     monkeypatch.setattr(engine, "_install_job", None)
     monkeypatch.setattr(engine, "check_repair", AsyncMock(return_value={}))
-    config = AppConfig(ocr_language="ko-KR", ocr_engine="windows")
+    config = AppConfig(source_language="ko", ocr_language="ko-KR", ocr_engine="windows")
     probe = AsyncMock(
         side_effect=[
             {"state": "needsDownload", "detail": "ko-KR"},

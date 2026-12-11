@@ -1,4 +1,6 @@
 {
+  "No subtitle reader is available for {language}.": "没有可识别该原文语言的字幕识别器（{language}）。",
+  "No Windows OCR reader is available for {language}.": "Windows OCR 无法识别该语言（{language}）。",
   "This start was interrupted. Press Start again.": "本次启动已中断，请重新点击开始。",
   "Wait for the session to finish stopping.": "请等当前会话停止后再开始。",
   "Acceleration setup could not finish.": "未能完成翻译加速设置。",

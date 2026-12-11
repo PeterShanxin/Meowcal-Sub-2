@@ -132,10 +132,47 @@ def test_language_switch_research_uses_the_saved_language_pair(search_server):
         expect(page.locator(".work-row")).to_have_count(2)
         page.get_by_role("button", name="Source language: EN", exact=True).click()
         with page.expect_request("**/api/search") as requested:
-            page.get_by_role("button", name="Chinese (Traditional) zht", exact=True).click()
+            page.get_by_role("button", name="Traditional Chinese zht", exact=True).click()
         assert requested.value.post_data_json["sourceLanguage"] == "zht"
         assert requested.value.post_data_json["targetLanguage"] == "zh"
         expect(page.get_by_role("button", name="Source language: ZHT", exact=True)).to_be_visible()
+
+
+def test_new_target_is_searchable_in_both_choosers_and_cannot_swap_into_ocr(search_server):
+    with _studio(search_server, 1000, 800, locale="zh-CN") as page:
+        target = page.locator("button.language-trigger.target")
+        target.click()
+        menu = page.locator(".language-menu:popover-open")
+        menu.get_by_role("searchbox").fill("Indonesian")
+        option = menu.get_by_role("button", pressed=False)
+        expect(option).to_have_text(re.compile("印度尼西亚语.*id"))
+        with page.expect_response("**/api/config") as saved:
+            option.click()
+        assert saved.value.json()["languages"] == {"source": "en", "target": "id"}
+        target.click()
+        menu.get_by_role("searchbox").fill("English")
+        expect(menu.get_by_role("button")).to_be_disabled()
+        page.keyboard.press("Escape")
+        page.locator("button.language-trigger.source").click()
+        menu.get_by_role("searchbox").fill("Indonesian")
+        expect(menu.get_by_role("button")).to_have_count(0)
+        page.keyboard.press("Escape")
+
+        page.get_by_role("button", name="打开设置", exact=True).click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_role("button", name="画面捕获", exact=True).click()
+        dialog.locator(".language-trigger.source").click()
+        menu.get_by_role("searchbox").fill("Japanese")
+        menu.get_by_role("button", name="日语 ja", exact=True).click()
+        expect(dialog.get_by_placeholder("en-US")).to_have_value("ja-JP")
+        dialog.locator(".language-trigger.target").click()
+        menu.get_by_role("searchbox").fill("id")
+        expect(menu.get_by_role("button", pressed=True)).to_contain_text("印度尼西亚语")
+        menu.get_by_role("searchbox").fill("x-local")
+        menu.get_by_role("button", name=re.compile("x-local")).click()
+        with page.expect_response("**/api/config") as saved:
+            dialog.get_by_role("button", name="保存更改", exact=True).click()
+        assert saved.value.json()["languages"]["target"] == "x-local"
 
 
 def test_ocr_engine_choice_survives_settings_save_and_reload(search_server):

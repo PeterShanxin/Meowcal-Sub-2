@@ -10,10 +10,11 @@ from typing import Any
 
 import tomli_w
 
+from meocosub2.language_catalog import language_catalog
 from meocosub2.languages import (
     derive_ocr_language,
-    normalize_source_language,
-    normalize_target_language,
+    selected_ocr_language,
+    subtitle_code,
 )
 
 DEFAULT_CAPTURE_INTERVAL_MS = 250
@@ -85,6 +86,11 @@ class AppConfig:
     debug_mode: bool = False
     ui_language: str = "system"
 
+    @property
+    def ocr_source(self) -> str:
+        entry = language_catalog().find(self.source_language)
+        return entry.tag if entry and entry.source else self.ocr_language
+
 
 def normalize_sync_bias_ms(value: Any, fallback: int = 0) -> int:
     """The viewer's timing offset, rounded to a press and held to the range.
@@ -145,11 +151,9 @@ def load_config(path: Path | None = None) -> AppConfig:
     if not isinstance(tmdb, dict):
         tmdb = {}
 
-    source_language = normalize_source_language(data.get("languages", {}).get("source", "en"))
-    target_language = normalize_target_language(data.get("languages", {}).get("target", "zh"))
-    ocr_language = str(data.get("capture", {}).get("ocr_language", "")) or derive_ocr_language(
-        source_language
-    )
+    source_language = subtitle_code(data.get("languages", {}).get("source", "en"))
+    target_language = subtitle_code(data.get("languages", {}).get("target", "zh"))
+    ocr_language = str(data.get("capture", {}).get("ocr_language", ""))
 
     return AppConfig(
         opensubtitles_enabled=_coerce_bool(
@@ -458,6 +462,7 @@ def config_from_payload(payload: dict[str, object], fallback: AppConfig | None =
     if not isinstance(tmdb, dict):
         tmdb = {}
 
+    source = subtitle_code(str(languages.get("source", base.source_language)))
     return AppConfig(
         opensubtitles_enabled=_coerce_bool(
             opensubtitles.get(
@@ -497,21 +502,16 @@ def config_from_payload(payload: dict[str, object], fallback: AppConfig | None =
         tmdb_merge_enabled=_coerce_bool(
             tmdb.get("mergeEnabled", base.tmdb_merge_enabled), base.tmdb_merge_enabled
         ),
-        source_language=normalize_source_language(
-            str(languages.get("source", base.source_language))
-        ),
-        target_language=normalize_target_language(
-            str(languages.get("target", base.target_language))
-        ),
+        source_language=source,
+        target_language=subtitle_code(str(languages.get("target", base.target_language))),
         capture_region=_coerce_int_list(
             capture.get("region", base.capture_region), base.capture_region
         ),
         capture_interval_ms=_coerce_int(
             capture.get("intervalMs", base.capture_interval_ms), base.capture_interval_ms
         ),
-        ocr_language=derive_ocr_language(
-            str(languages.get("source", base.source_language)),
-            str(capture.get("ocrLanguage", base.ocr_language)),
+        ocr_language=selected_ocr_language(
+            source, base.source_language, base.ocr_language, capture.get("ocrLanguage")
         ),
         ocr_engine=normalize_ocr_engine(capture.get("ocrEngine", base.ocr_engine)),
         fuzzy_threshold=_coerce_int(

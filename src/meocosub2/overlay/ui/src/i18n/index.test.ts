@@ -1,3 +1,4 @@
+import { displayName } from "./language-names";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getLocale,
@@ -81,4 +82,11 @@ describe("backend messages", () => {
     expect(localizeError("Provider exploded.")).toBe("出现问题。详细信息：Provider exploded.");
     expect(localizeError("设置已保存。")).toBe("设置已保存。");
   });
+});
+
+it("names subtitle languages in the interface language and uses Core's name for an unknown tag", () => {
+  setUiLanguage("zh-CN");
+  expect(displayName("id", "Indonesian")).toBe("印度尼西亚语");
+  expect(displayName("qaa", "Local language")).toBe("Local language");
+  expect(displayName("zh-Hant", "Chinese (Traditional)", "en")).toBe("Traditional Chinese");
 });

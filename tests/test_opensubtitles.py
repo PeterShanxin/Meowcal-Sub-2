@@ -1276,3 +1276,12 @@ def test_score_alias_values_returns_zero_for_empty_values() -> None:
     client = _make_client()
     assert client._score_alias_values("inception", []) == 0.0
     assert client._score_alias_values("inception", [""]) == 0.0
+
+
+def test_traditional_chinese_round_trips_through_provider_codes(client):
+    from meocosub2.languages import expand_search_languages
+
+    query = expand_search_languages("en-US", "zh-Hant")
+    assert client._to_api_languages(query) == "en,zh-cn,zh-tw"
+    result = client._parse_result({"attributes": {"language": "zh-tw"}})
+    assert result.language == "zht"

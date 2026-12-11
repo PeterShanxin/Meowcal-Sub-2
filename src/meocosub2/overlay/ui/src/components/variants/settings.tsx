@@ -19,8 +19,10 @@ import {
 } from "../../i18n";
 import { engineInstallProgress } from "../../lib/engine-install-progress";
 import { AccelerationSettings } from "../automatic-translation";
+import { LanguagePicker } from "../language-picker";
+import { useStore } from "../../state/store";
 import { Kbd } from "../primitives";
-import { useSettingsDraft } from "./settings-draft";
+import { chooseDraftLanguage, useSettingsDraft } from "./settings-draft";
 import { ProviderKeyLink } from "./provider-key-link";
 import type { AssetRepair } from "../../hooks/use-asset-repair";
 import { RepairSection } from "./repair-section";
@@ -148,6 +150,7 @@ export function SettingsView({
 
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
+        if (dialogRef.current?.querySelector(":popover-open")) return;
         event.preventDefault();
         onClose();
         return;
@@ -573,15 +576,18 @@ function TextInput({
   onChange,
   placeholder,
   type,
+  readOnly,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
   type?: string;
+  readOnly?: boolean;
 }): JSX.Element {
   return (
     <input
       type={type ?? "text"}
+      readOnly={readOnly}
       value={value}
       placeholder={placeholder}
       onChange={(e) => onChange(e.target.value)}
@@ -879,6 +885,7 @@ function SourcesSection({ draft, update }: SectionProps): JSX.Element {
 }
 
 function CaptureSection({ draft, update }: SectionProps): JSX.Element {
+  const sources = useStore((state) => state.languages?.sources);
   const c = draft.capture;
   const [x, y, w, h] = c.region;
   return (
@@ -980,6 +987,7 @@ function CaptureSection({ draft, update }: SectionProps): JSX.Element {
         <Field label={t("OCR language")} hint={t("Usually mirrors source language")}>
           <TextInput
             value={c.ocrLanguage}
+            readOnly={sources?.some((option) => option.code === draft.languages.source)}
             onChange={(v) =>
               update((cfg) => ({
                 ...cfg,
@@ -1022,26 +1030,17 @@ function CaptureSection({ draft, update }: SectionProps): JSX.Element {
       <div style={{ marginTop: 18 }}>
         <Field label={t("Languages (source → target)")}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <TextInput
-              value={draft.languages.source}
-              onChange={(v) =>
-                update((cfg) => ({
-                  ...cfg,
-                  languages: { ...cfg.languages, source: v },
-                }))
-              }
-              placeholder="en"
-            />
-            <TextInput
-              value={draft.languages.target}
-              onChange={(v) =>
-                update((cfg) => ({
-                  ...cfg,
-                  languages: { ...cfg.languages, target: v },
-                }))
-              }
-              placeholder="zh-TW"
-            />
+            {(["source", "target"] as const).map((side) => (
+              <LanguagePicker
+                key={side}
+                side={side}
+                settings
+                pair={draft.languages}
+                onChoose={(code) =>
+                  update((cfg) => chooseDraftLanguage(cfg, sources ?? [], side, code))
+                }
+              />
+            ))}
           </div>
         </Field>
       </div>

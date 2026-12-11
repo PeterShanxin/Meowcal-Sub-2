@@ -18,6 +18,7 @@ import { useAutomaticStart } from "./hooks/use-automatic-start";
 import { useAppWebSocket } from "./hooks/use-ws";
 import { useKeybinds } from "./hooks/use-keybinds";
 import { isTauri, tauri } from "./hooks/use-tauri";
+import { displayName } from "./i18n/language-names";
 import { localizeError, setUiLanguage, t, useLocale } from "./i18n";
 import { store, useStore } from "./state/store";
 import {
@@ -33,14 +34,7 @@ import {
   seasonHydrateKey,
   selectionChangesPreparedWork,
 } from "./state/mappers";
-import type {
-  BackendConfig,
-  LanguageOption,
-  PaletteTabId,
-  Phase,
-  TitleMediaFilter,
-  WorkItem,
-} from "./lib/types";
+import type { BackendConfig, PaletteTabId, Phase, TitleMediaFilter, WorkItem } from "./lib/types";
 
 const COMPACT_PALETTE_TOP = 56;
 
@@ -84,7 +78,6 @@ export function App(): JSX.Element {
   const hydrating = useStore((s) => s.hydrating);
   const emptyLookups = useStore((s) => s.emptyLookups);
   const liveLines = useStore((s) => s.liveLines);
-  const languages = useStore((s) => s.languages);
   const wsConnected = useStore((s) => s.wsConnected);
   const locale = useLocale();
 
@@ -1539,7 +1532,6 @@ export function App(): JSX.Element {
                 onDismissError={dismissError}
                 preparing={preparing}
                 preparingReplacement={preparingReplacement}
-                langOptions={(languages?.sourceTarget ?? []) as LanguageOption[]}
                 onChangeLang={(type, code) => void onChangeLang(type, code)}
               />
             )}
@@ -1653,19 +1645,10 @@ function isFirstLaunch(config: BackendConfig | null): boolean {
 
 function languageLabel(code: string | undefined): string {
   if (!code) return "—";
-  const map: Record<string, string> = {
-    en: "English",
-    "en-US": "English",
-    zh: "Chinese",
-    "zh-CN": "Simplified Chinese",
-    "zh-TW": "Traditional Chinese",
-    ja: "Japanese",
-    ko: "Korean",
-    es: "Spanish",
-    fr: "French",
-    de: "German",
-  };
-  return map[code] ? t(map[code]) : code;
+  const catalog = store.get().languages;
+  const choice =
+    catalog?.targets.find((o) => o.code === code) ?? catalog?.sources.find((o) => o.code === code);
+  return choice ? displayName(choice.tag, choice.label) : code;
 }
 
 function collectSeasonNumbers(works: WorkItem[]): number[] {

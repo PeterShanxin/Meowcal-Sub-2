@@ -18,6 +18,7 @@ CORE_CAPABILITIES = frozenset(
         "shutdown",
         "ocrInitialize",
         "ocrLanguages",
+        "languageCatalog",
         "ocrRecognizeBgra",
     }
 )

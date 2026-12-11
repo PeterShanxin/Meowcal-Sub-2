@@ -1,3 +1,4 @@
+import { displayName } from "../i18n/language-names";
 import { t } from "../i18n";
 import type {
   BackendGapFill,
@@ -183,7 +184,14 @@ export function selectionChangesPreparedWork(
 
 function subtitleDetail(result: BackendResult): string {
   const suffix = result.fileName.match(/(?:[^.]+\.)?(?:srt|ass|ssa|vtt)$/i)?.[0];
-  return [result.languageLabel && t(result.languageLabel), suffix].filter(Boolean).join(" · ");
+  return [
+    result.languageTag
+      ? displayName(result.languageTag, result.languageLabel)
+      : result.languageLabel,
+    suffix,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function mapResultsToSource(

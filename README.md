@@ -47,6 +47,12 @@ OCR and matching depend on the video, subtitle release, language, and selected
 region. This is an early release; it does not guarantee a match for every
 player or title. Protected video surfaces can prevent screen capture.
 
+### Subtitle languages (unreleased)
+
+Local translation offers 38 targets. Quality varies by language pair.
+
+Arabic, Bengali, Burmese, Cantonese, Chinese (Simplified), Chinese (Traditional), Czech, Dutch, English, Filipino, French, German, Gujarati, Hebrew, Hindi, Indonesian, Italian, Japanese, Kazakh, Khmer, Korean, Malay, Marathi, Mongolian, Persian, Polish, Portuguese, Russian, Spanish, Tamil, Telugu, Thai, Tibetan, Turkish, Ukrainian, Urdu, Uyghur, Vietnamese.
+
 ## Related Meow projects
 
 | App | Workflow |

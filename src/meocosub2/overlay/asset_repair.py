@@ -73,13 +73,13 @@ async def repair_assets(
     with engine.setup_progress("Checking local files…", operation_id) as job:
         rows = await engine.check_repair(required, allow_download, job)
         job.advance("Checking OCR…", rows)
-        rows["ocr"] = await check_ocr(language, config.ocr_engine)
+        rows["ocr"] = await check_ocr(config.ocr_source, config.ocr_engine)
         if ocr_pack is not None and rows["ocr"]["state"] == "needsDownload":
             try:
                 job.report("Installing the Windows OCR language pack…")
                 result = await install_ocr_language(language)
                 job.report("Verifying the installed OCR language pack…")
-                rows["ocr"] = await check_ocr(language, config.ocr_engine)
+                rows["ocr"] = await check_ocr(config.ocr_source, config.ocr_engine)
                 if rows["ocr"]["state"] == "healthy":
                     rows["ocr"]["state"] = "restored"
                 elif rows["ocr"]["state"] == "needsDownload":

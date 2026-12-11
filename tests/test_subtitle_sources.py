@@ -8,6 +8,7 @@ import meocosub2.subtitle_sources.aggregator as aggregator_module
 import meocosub2.subtitle_sources.subdl as subdl_module
 from meocosub2.config import AppConfig
 from meocosub2.errors import SubtitleSourceError
+from meocosub2.languages import expand_search_languages
 from meocosub2.subtitle_sources.aggregator import SubtitleSearchAggregator
 from meocosub2.subtitle_sources.assrt import AssrtProvider
 from meocosub2.subtitle_sources.subdl import SubdlProvider
@@ -55,6 +56,7 @@ class QueryRecorderProvider(FakeProvider):
     [
         ("farsi_persian", "fa"),
         ("big_5_code", "zht"),
+        ("Hebrew", "he"),
         ("big-5-code", "zht"),
         ("gb_code", "zh"),
         ("chinese-bg-code", "zht"),
@@ -544,7 +546,7 @@ async def test_subdl_search_uses_api_results_and_subtitles(monkeypatch) -> None:
 
     monkeypatch.setattr(provider, "_fetch_api", fake_fetch_api)
 
-    catalog = await provider.search_catalog("from", "en,zht")
+    catalog = await provider.search_catalog("from", expand_search_languages("en", "ZH-TW"))
 
     assert calls[0]["film_name"] == "from"
     assert calls[0]["languages"] == "EN,ZH"
@@ -559,6 +561,7 @@ async def test_subdl_search_uses_api_results_and_subtitles(monkeypatch) -> None:
     assert catalog.results[0].season == 4
     assert catalog.results[0].episode == 1
     assert catalog.results[0].download_ref == "3576745-8495217.zip"
+    assert catalog.results[1].language == "zht"
 
 
 @pytest.mark.asyncio

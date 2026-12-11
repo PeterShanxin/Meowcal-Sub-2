@@ -1,4 +1,10 @@
 {
+  "Find a language": "查找语言",
+  "Find a language or enter a code": "查找语言或输入代码",
+  "Cannot swap. The target has no subtitle reader.": "无法互换。当前译文语言无法用于字幕识别。",
+  "Use custom code “{code}”": "使用自定义代码“{code}”",
+  "Language choices are unavailable. Restart the app after restoring Meowcal Core.": "无法加载语言列表。请修复 Meowcal Core 后重启应用。",
+  "No matching languages.": "没有匹配的语言。",
   "About {hours} hr left": "预计剩余 {hours} 小时",
   "About {minutes} min left": "预计剩余 {minutes} 分钟",
   "About {seconds} sec left": "预计剩余 {seconds} 秒",

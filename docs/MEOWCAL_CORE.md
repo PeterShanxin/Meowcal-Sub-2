@@ -38,6 +38,25 @@ occupy the recognition transport. The raw OCR boundary returns recognized lines
 and geometry. Sharing native recognition does not establish that one product's
 preprocessing is better for the other's workload.
 
+## Subtitle languages
+
+At startup Sub 2 reads `languages {}` from the bundled Core after its handshake
+advertises `languageCatalog`. It closes that process after the read and keeps
+the language facts in memory until exit. This read needs no translation model.
+If discovery fails, the studio opens with the saved pair and empty language
+menus. Restoring Core and restarting the app reloads the catalog.
+
+The studio offers each entry with `translation: true` as a target. A source
+requires a shipping or admitted Windows or embedded reader. Windows pack
+discovery checks the reader's Windows tag. The elevated installer keeps its own
+allowlist. Pack metadata alone does not enable an OCR source.
+
+Sub 2 resolves aliases without regard to case and keeps its `zh` and `zht`
+codes for settings and provider searches. Loading a config does not write it.
+Sub 2 uses Core's English or Chinese prompt name with its own subtitle
+templates. Custom provider codes retain their configured OCR tag and use the
+code itself as the prompt label when Core has no entry.
+
 ## OCR engine selection
 
 `capture.ocr_engine` is `auto`, `windows`, or `ppOcrV6` (**Settings → Capture →

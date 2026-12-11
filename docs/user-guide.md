@@ -91,13 +91,27 @@ languages. TMDb is not a subtitle source.
 The two language buttons beside the search field show the source and target
 codes, for example `ZH → EN`. The source language is the one in the subtitles
 visible in the player; the target language is the one you want to read. Chinese
-has two choices: **Chinese (Simplified)** (`zh`) and **Chinese (Traditional)**
+has two choices: **Simplified Chinese** (`zh`) and **Traditional Chinese**
 (`zht`). Choosing the language already used on the other side
-swaps the pair. Changing a language clears the current selection and runs the
-last search again.
+swaps the pair if the new source has a subtitle reader. Changing a language
+clears the current selection and runs the last search again.
 
 The OCR language follows the source language. **Settings → Capture → OCR
 language** shows it.
+
+#### Translation targets (unreleased)
+
+Local translation offers 38 targets. Quality varies by language pair.
+
+Arabic, Bengali, Burmese, Cantonese, Chinese (Simplified), Chinese (Traditional), Czech, Dutch, English, Filipino, French, German, Gujarati, Hebrew, Hindi, Indonesian, Italian, Japanese, Kazakh, Khmer, Korean, Malay, Marathi, Mongolian, Persian, Polish, Portuguese, Russian, Spanish, Tamil, Telugu, Thai, Tibetan, Turkish, Ukrainian, Urdu, Uyghur, Vietnamese.
+
+In either language menu, search by name or code. The source menu offers English,
+Simplified and Traditional Chinese, Japanese, Korean, Spanish, French and German.
+Choosing a source selects its reader. A translation target needs no OCR pack.
+For a custom subtitle-provider code, open **Settings → Capture**, open a language
+menu, enter the code and choose **Use custom code**. If Core is unavailable when
+the app starts, the studio keeps your saved pair. Restore the bundled Core and
+restart the app to reload the choices.
 
 ### Check & Repair (unreleased)
 
