@@ -176,3 +176,20 @@ def test_indonesian_rejects_a_chinese_echo_and_keeps_accented_latin():
     assert not is_usable_translation("早上天气很好", "早上天气很好", "id")
     assert is_usable_translation("Hello", "Halo, José!", "id")
     assert is_usable_translation("Morning", "李 明 — déjà été", "fr")
+
+
+def test_mongolian_and_kazakh_are_held_back_as_targets_but_a_stored_choice_loads(
+    core_languages, monkeypatch
+):
+    russian = next(e for e in core_languages if e.tag == "ru").model_dump(by_alias=True)
+    held = tuple(
+        registry.Language.model_validate(
+            {**russian, "tag": tag, "aliases": (), "englishName": name, "readers": ()}
+        )
+        for tag, name in (("mn", "Mongolian"), ("kk", "Kazakh"))
+    )
+    monkeypatch.setattr(registry, "_catalog", registry.LanguageCatalog(core_languages + held))
+    offered = {o["tag"] for o in languages_payload(set())["targets"]}
+    assert offered == {e.tag for e in core_languages if e.translation}
+    cfg = config_from_payload({"languages": {"target": "mn"}}, AppConfig())
+    assert cfg.target_language == "mn"
