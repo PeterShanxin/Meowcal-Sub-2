@@ -241,7 +241,7 @@
   "OCR engine": "文字识别引擎",
   "Applies when you start a session": "在开始会话时生效",
   "Automatic": "自动",
-  "Automatic keeps the installed Windows OCR language and uses PP-OCRv6 for supported missing packs. Korean uses Windows OCR.": "选择“自动”时，已安装 Windows OCR 语言包的语言继续使用 Windows OCR；缺少语言包且 PP-OCRv6 支持的语言改用 PP-OCRv6。韩语使用 Windows OCR。",
+  "Automatic chooses a reader for your language. For Korean, it prefers the installed Korean pack with a source subtitle file and Windows OCR without one.": "“自动”会根据语言选择识别器。识别韩语时，有原文字幕文件就优先使用已安装的韩语识别包，没有原文字幕文件就优先使用 Windows OCR。",
   "Languages (source → target)": "语言（原文 → 译文）",
   "Overlay": "字幕浮层",
   "How should subtitles look?": "字幕显示成什么样？",

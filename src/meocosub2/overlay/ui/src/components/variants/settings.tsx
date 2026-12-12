@@ -1023,7 +1023,7 @@ function CaptureSection({ draft, update }: SectionProps): JSX.Element {
         </Field>
         <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 0 }}>
           {t(
-            "Automatic keeps the installed Windows OCR language and uses PP-OCRv6 for supported missing packs. Korean uses Windows OCR.",
+            "Automatic chooses a reader for your language. For Korean, it prefers the installed Korean pack with a source subtitle file and Windows OCR without one.",
           )}
         </p>
       </div>

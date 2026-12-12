@@ -210,6 +210,9 @@ def test_ocr_engine_choice_survives_settings_save_and_reload(search_server):
             page.get_by_role("button", name="Open settings", exact=True).click()
             dialog = page.get_by_role("dialog", name="Settings", exact=True)
             dialog.get_by_role("button", name="Capture", exact=True).click()
+            expect(
+                dialog.get_by_text("For Korean, it prefers the installed Korean pack", exact=False)
+            ).to_be_visible()
             choice = dialog.get_by_role("combobox", name="OCR engine", exact=True)
             choice.select_option(value)
             with page.expect_response("**/api/config") as saved:

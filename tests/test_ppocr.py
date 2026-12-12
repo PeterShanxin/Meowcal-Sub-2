@@ -94,7 +94,8 @@ def test_missing_capability_retains_windows_and_reports_fallback(mocker):
 
 
 @pytest.mark.parametrize("engine", ["auto", "ppOcrV6", "windows"])
-def test_korean_always_uses_windows_ocr(mocker, engine):
+def test_korean_without_a_recognizer_pack_uses_windows_ocr(mocker, engine):
+    mocker.patch.object(native_ocr, "installed_packs", return_value=frozenset())
     pp = mocker.patch.object(native_ocr, "supports_ppocr", return_value=True, create=True)
     mocker.patch.object(capture, "available_ocr_languages", return_value=["ko-KR"])
     resolution = capture.resolve_ocr_language("ko-KR", engine)
@@ -103,11 +104,18 @@ def test_korean_always_uses_windows_ocr(mocker, engine):
 
 
 @pytest.mark.parametrize("engine", ["auto", "ppOcrV6", "windows"])
-def test_missing_korean_pack_stops_with_an_install_action(mocker, engine):
+def test_no_korean_reader_stops_with_the_matching_install_action(mocker, engine):
+    mocker.patch.object(native_ocr, "installed_packs", return_value=frozenset())
     mocker.patch.object(capture, "available_ocr_languages", return_value=["en-US"])
     resolution = capture.resolve_ocr_language("ko", engine)
     assert resolution.engine == "windows" and not resolution.available
-    assert "Install its Windows OCR language pack" in resolution.warning_message
+    if engine == "windows":
+        assert "Install its Windows OCR language pack" in resolution.warning_message
+    else:
+        assert (
+            resolution.warning_message
+            == "The recognizer pack for ko is not installed. Install it in Check & Repair."
+        )
 
 
 def test_windows_traditional_fallback_accepts_canonical_simplified_tag(mocker):

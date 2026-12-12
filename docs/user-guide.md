@@ -263,13 +263,16 @@ session starts.
   Otherwise, it uses PP-OCRv6. The other languages use the first reader Core
   lists for them that is available: PP-OCRv6 for Czech, Dutch, Filipino,
   Indonesian, Italian, Malay, Polish, and Portuguese, or a recognizer pack for
-  Kazakh, Mongolian, Russian, Tamil, Thai, and Ukrainian. Korean uses Windows
-  OCR. A session without a source file also accepts a compatible installed
-  Windows pack, for example Simplified Chinese for Traditional Chinese text,
-  because PP-OCRv6 reads more scene text.
+  Kazakh, Mongolian, Russian, Tamil, Thai, and Ukrainian. For Korean, the next
+  release tries the installed Korean recognizer pack first when you have a
+  source subtitle file. Without a source file, Automatic prefers Windows OCR
+  even if you have a target file. It also accepts a compatible Windows pack,
+  such as Simplified Chinese for Traditional Chinese text, because PP-OCRv6
+  reads more scene text.
 - **Windows OCR** always uses Windows OCR and its language packs.
 - **PP-OCRv6** uses PP-OCRv6 or an installed recognizer pack for the languages
-  above. Korean always uses Windows OCR.
+  above. In the next release it tries the Korean pack even without a source file.
+  If the pack is missing or fails to start, it tries Windows OCR.
 
 PP-OCRv6 is included in Core and needs no Windows language pack. In the
 recorded tests it read text more accurately than Windows OCR, but it did not

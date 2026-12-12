@@ -1,4 +1,4 @@
-"""Recognizer packs in OCR reader selection (Core 0.3.2, `ocrRecognizerPacks`)."""
+"""Recognizer packs in OCR reader selection (Core 0.3.3, `ocrRecognizerPacks`)."""
 
 import logging
 from itertools import product
@@ -7,9 +7,10 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from PIL import Image
 
-from meocosub2 import capture, language_catalog, native_ocr
+from meocosub2 import capture, engine, language_catalog, native_ocr, runtime_diagnostics
+from meocosub2.config import AppConfig
 from meocosub2.core_protocol import CoreProtocolError, validate_payload
-from meocosub2.overlay import ocr_maintenance
+from meocosub2.overlay import asset_repair, ocr_maintenance
 
 LANGUAGES_REPLY = {
     "packs": [
@@ -167,8 +168,6 @@ def test_ppocr_missing_from_core_leaves_an_installed_pack_unused(core):
 
 
 def test_registry_order_prefers_a_korean_pack_over_windows_when_installed(core, monkeypatch):
-    korean = [reader("pack", id="korean"), reader("windows", "shipping", tag="ko-KR")]
-    with_readers(monkeypatch, "ko", korean)
     monkeypatch.setattr(capture, "available_ocr_languages", lambda **_: ["ko-KR"])
     core.request_sync.return_value = {"packs": [{"id": "korean", "installed": True}]}
     choice = capture.resolve_ocr_language("ko", "auto")
@@ -176,8 +175,6 @@ def test_registry_order_prefers_a_korean_pack_over_windows_when_installed(core, 
 
 
 def test_korean_falls_back_to_windows_with_the_reason_when_the_pack_is_absent(core, monkeypatch):
-    korean = [reader("pack", id="korean"), reader("windows", "shipping", tag="ko-KR")]
-    with_readers(monkeypatch, "ko", korean)
     monkeypatch.setattr(capture, "available_ocr_languages", lambda **_: ["ko-KR"])
     choice = capture.resolve_ocr_language("ko", "auto")
     assert (choice.engine, choice.resolved_language, choice.available) == ("windows", "ko-KR", True)
@@ -186,6 +183,7 @@ def test_korean_falls_back_to_windows_with_the_reason_when_the_pack_is_absent(co
 
 
 def test_korean_with_the_catalog_of_core_0_3_2_reads_with_windows_ocr(core, monkeypatch):
+    with_readers(monkeypatch, "ko", [reader("windows", "shipping", tag="ko-KR")])
     monkeypatch.setattr(capture, "available_ocr_languages", lambda **_: ["ko-KR"])
     choice = capture.resolve_ocr_language("ko", "auto")
     assert (choice.engine, choice.recognizer, choice.reason) == ("windows", None, "")
@@ -251,8 +249,6 @@ async def test_session_start_sees_a_pack_installed_since_the_last_one(core):
 
 @pytest.mark.asyncio
 async def test_session_start_logs_why_the_preferred_reader_was_skipped(core, monkeypatch, caplog):
-    korean = [reader("pack", id="korean"), reader("windows", "shipping", tag="ko-KR")]
-    with_readers(monkeypatch, "ko", korean)
     monkeypatch.setattr(capture, "available_ocr_languages", lambda **_: ["ko-KR"])
     with caplog.at_level(logging.INFO, logger="meocosub2.capture"):
         choice = await capture.prepare_ocr("ko", "auto", refresh_packs=True)
@@ -279,8 +275,6 @@ async def test_pack_initialization_failure_without_a_windows_reader_stops(core, 
 
 @pytest.mark.asyncio
 async def test_pack_initialization_failure_falls_to_windows_when_it_can_read(core, monkeypatch):
-    korean = [reader("pack", id="korean"), reader("windows", "shipping", tag="ko-KR")]
-    with_readers(monkeypatch, "ko", korean)
     monkeypatch.setattr(capture, "available_ocr_languages", lambda **_: ["ko-KR"])
     core.request_sync.return_value = {"packs": [{"id": "korean", "installed": True}]}
     core.request.side_effect = RuntimeError("model missing")
@@ -345,10 +339,6 @@ async def test_a_core_without_recognizer_packs_cannot_install_one(core):
 
 @pytest.mark.asyncio
 async def test_repair_installs_the_missing_pack_only_when_the_user_asks(core, mocker, monkeypatch):
-    from meocosub2 import engine
-    from meocosub2.config import AppConfig
-    from meocosub2.overlay import asset_repair
-
     monkeypatch.setattr(engine, "_install_job", None)
     monkeypatch.setattr(engine, "check_repair", AsyncMock(return_value={}))
     config = AppConfig(source_language="ru", ocr_language="ru", ocr_engine="auto")
@@ -373,10 +363,6 @@ async def test_repair_installs_the_missing_pack_only_when_the_user_asks(core, mo
 
 @pytest.mark.asyncio
 async def test_a_failed_pack_install_is_reported_on_the_row(core, mocker, monkeypatch):
-    from meocosub2 import engine
-    from meocosub2.config import AppConfig
-    from meocosub2.overlay import asset_repair
-
     monkeypatch.setattr(engine, "_install_job", None)
     monkeypatch.setattr(engine, "check_repair", AsyncMock(return_value={}))
     config = AppConfig(source_language="ru", ocr_language="ru", ocr_engine="auto")
@@ -395,3 +381,86 @@ async def test_a_failed_pack_install_is_reported_on_the_row(core, mocker, monkey
         "state": "failed",
         "detail": "OCR_PACK_DOWNLOAD: offline",
     }
+
+
+@pytest.mark.parametrize(
+    ("setting", "no_source_file", "windows", "expected"),
+    [
+        ("auto", False, True, "korean"),
+        ("auto", True, True, "windows"),
+        ("auto", True, False, "korean"),
+        ("windows", False, True, "windows"),
+        ("ppOcrV6", True, True, "korean"),
+    ],
+)
+async def test_korean_session_uses_the_reader_for_its_mode(
+    core, monkeypatch, setting, no_source_file, windows, expected
+):
+    monkeypatch.setattr(
+        capture, "available_ocr_languages", lambda **_: ["ko-KR"] if windows else []
+    )
+    core.request_sync.return_value = {"packs": [{"id": "korean", "installed": True}]}
+    selected = await capture.prepare_ocr("ko-KR", setting, prefer_windows=no_source_file)
+    assert selected.available
+    if expected == "windows":
+        assert selected.engine == "windows" and selected.resolved_language == "ko-KR"
+        core.request.assert_not_awaited()
+    else:
+        assert (selected.engine, selected.recognizer) == ("ppOcrV6", "korean")
+        assert core.request.await_args.args[1]["recognizer"] == "korean"
+
+
+@pytest.mark.parametrize(("installed", "fallback"), [(False, "packMissing"), (True, "initFailed")])
+async def test_korean_fallback_records_the_requested_pack_and_actual_windows_reader(
+    core, monkeypatch, installed, fallback
+):
+    monkeypatch.setattr(capture, "available_ocr_languages", lambda **_: ["ko-KR"])
+    core.request_sync.return_value = {"packs": [{"id": "korean", "installed": installed}]}
+    core.request.side_effect = RuntimeError("could not load")
+    selected = await capture.prepare_ocr("ko", "auto")
+    config = AppConfig(source_language="ko", ocr_language="ko-KR")
+    monkeypatch.setattr(runtime_diagnostics, "_windows_build", lambda: 26300)
+    report = runtime_diagnostics.Session(config, selected, prefer_windows=False).report()
+    assert report.requestedReader.model_dump() == {"kind": "pack", "id": "korean"}
+    assert report.actualReader.model_dump() == {"kind": "windows", "id": "ko-KR"}
+    assert report.fallbackReasons == [fallback]
+
+
+async def test_korean_repair_refreshes_the_catalog_after_explicit_install(core, monkeypatch):
+    config = AppConfig(source_language="ko", ocr_language="ko-KR")
+    monkeypatch.setattr(engine, "_install_job", None)
+    monkeypatch.setattr(engine, "check_repair", AsyncMock(return_value={}))
+    monkeypatch.setattr(native_ocr, "available_languages", lambda **_: ["ko-KR"])
+    windows = AsyncMock()
+    monkeypatch.setattr(asset_repair, "install_ocr_language", windows)
+
+    async def respond(method, params, **options):
+        if method == "ocrPackInstall":
+            assert params == {"id": "korean"}
+            core.request_sync.return_value = {"packs": [{"id": "korean", "installed": True}]}
+            return {}
+        assert params["recognizer"] == "korean"
+        return {"engine": "ppOcrV6", "text": ""}
+
+    core.request.side_effect = respond
+    before = await asset_repair.repair_assets(config, False, False, None)
+    assert before["components"]["ocr"]["pack"] == "korean"
+    assert before["ocrLanguage"] == "ko-KR"
+    core.request.assert_not_awaited()
+    after = await asset_repair.repair_assets(config, False, False, before["ocrLanguage"])
+    assert after["components"]["ocr"]["state"] == "restored"
+    assert [call.args[0] for call in core.request.await_args_list] == [
+        "ocrPackInstall",
+        "ocrInitialize",
+        "ocrRecognizeBgra",
+    ]
+    windows.assert_not_awaited()
+
+
+async def test_korean_pack_keeps_word_spaces(core, mocker):
+    core.request_sync.return_value = {"packs": [{"id": "korean", "installed": True}]}
+    read = mocker.patch.object(native_ocr, "recognize_ppocr_lines", new_callable=AsyncMock)
+    read.return_value = [native_ocr.OcrLine("오늘 날씨가 좋아요", 0, 0, 160, 20)]
+    image = Image.new("RGB", (160, 20))
+    assert await capture.ocr_image(image, "ko", engine="ppOcrV6") == "오늘 날씨가 좋아요"
+    read.assert_awaited_once_with(image, 1.0, recognizer="korean")
