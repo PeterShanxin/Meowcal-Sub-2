@@ -105,8 +105,10 @@ Local translation offers 36 targets. Mongolian and Kazakh are held back until th
 
 Arabic, Bengali, Burmese, Cantonese, Chinese (Simplified), Chinese (Traditional), Czech, Dutch, English, Filipino, French, German, Gujarati, Hebrew, Hindi, Indonesian, Italian, Japanese, Kazakh, Khmer, Korean, Malay, Marathi, Mongolian, Persian, Polish, Portuguese, Russian, Spanish, Tamil, Telugu, Thai, Tibetan, Turkish, Ukrainian, Urdu, Uyghur, Vietnamese.
 
-In either language menu, search by name or code. The source menu offers English,
-Simplified and Traditional Chinese, Japanese, Korean, Spanish, French and German.
+In either language menu, search by name or code. The source menu offers the languages
+Core can read: English, Simplified and Traditional Chinese, Japanese, Korean,
+Spanish, French, German, Czech, Dutch, Filipino, Indonesian, Italian, Malay,
+Polish, Portuguese, Kazakh, Mongolian, Russian, Tamil, Thai and Ukrainian.
 Choosing a source selects its reader. A translation target needs no OCR pack.
 For a custom subtitle-provider code, open **Settings → Capture**, open a language
 menu, enter the code and choose **Use custom code**. If Core is unavailable when
@@ -256,24 +258,36 @@ in the search panel, then **Start OCR and sync**.
 **Settings → Capture → OCR engine** has three choices. The choice applies when a
 session starts.
 
-- **Automatic** uses Windows OCR when the exact Windows language pack is
-  installed. Otherwise, it uses PP-OCRv6 for English, Chinese, Japanese,
-  Spanish, French, and German. A session without a source file also accepts a
-  compatible installed Windows pack, for example Simplified Chinese for
-  Traditional Chinese text, because PP-OCRv6 reads more scene text.
+- **Automatic** uses Windows OCR for English, Chinese, Japanese, Spanish,
+  French, and German when the exact Windows language pack is installed.
+  Otherwise, it uses PP-OCRv6. The other languages use the first reader Core
+  lists for them that is available: PP-OCRv6 for Czech, Dutch, Filipino,
+  Indonesian, Italian, Malay, Polish, and Portuguese, or a recognizer pack for
+  Kazakh, Mongolian, Russian, Tamil, Thai, and Ukrainian. Korean uses Windows
+  OCR. A session without a source file also accepts a compatible installed
+  Windows pack, for example Simplified Chinese for Traditional Chinese text,
+  because PP-OCRv6 reads more scene text.
 - **Windows OCR** always uses Windows OCR and its language packs.
-- **PP-OCRv6** uses PP-OCRv6 for the languages above. Korean always uses
-  Windows OCR.
+- **PP-OCRv6** uses PP-OCRv6 or an installed recognizer pack for the languages
+  above. Korean always uses Windows OCR.
 
 PP-OCRv6 is included in Core and needs no Windows language pack. In the
 recorded tests it read text more accurately than Windows OCR, but it did not
 display more cues, and each frame took longer and used more CPU (see
 [OCR measurements](OCR_BENCHMARK.md)).
 
-When PP-OCRv6 is not available in Core, cannot start, or does not support the
-language, the session uses Windows OCR and shows a warning that says so. A
+A recognizer pack is a small download that Meowcal Sub manages. Meowcal Sub 2
+uses a pack that is installed for it and never downloads one. When the pack for
+your source language is missing, the session uses Windows OCR if it can read
+the language and otherwise stops with a message that says to install the pack
+in Meowcal Sub.
+
+When PP-OCRv6 or the pack is not available in Core, cannot start, or does not
+support the language, the session uses Windows OCR and shows a warning that
+says so. A
 substituted Windows language pack also gives a warning. The event log records
-which engine was used (`ocr.engine.ready`). When Windows OCR has no usable
+which engine was used (`ocr.engine.ready`), and the application log records why
+a preferred reader was skipped. When Windows OCR has no usable
 language pack either, start stops with a message that names the missing pack.
 
 ## Repair a subtitle before sync

@@ -191,7 +191,7 @@ async def test_ppocr_uses_one_original_frame_and_preserves_the_second_speaker(mo
     )
     image = Image.new("RGB", (400, 100))
     assert await capture.ocr_image(image, "en", engine="ppOcrV6") == "First subtitle Second speaker"
-    read.assert_awaited_once_with(image, 1.0)
+    read.assert_awaited_once_with(image, 1.0, recognizer=None)
 
 
 @pytest.mark.asyncio

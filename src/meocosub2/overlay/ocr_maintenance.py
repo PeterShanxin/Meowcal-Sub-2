@@ -13,7 +13,11 @@ from uuid import uuid4
 from PIL import Image
 
 from meocosub2 import native_ocr
-from meocosub2.capture import available_ocr_languages, resolve_ocr_language
+from meocosub2.capture import (
+    available_ocr_languages,
+    refresh_installed_packs,
+    resolve_ocr_language,
+)
 from meocosub2.engine.progress import Component
 from meocosub2.languages import normalize_ocr_language
 
@@ -34,6 +38,8 @@ async def check_ocr(language: str, engine: str) -> Component:
     try:
         if engine != "ppOcrV6":
             await asyncio.to_thread(native_ocr.available_languages, refresh=True)
+        if engine != "windows":
+            await asyncio.to_thread(refresh_installed_packs)
         choice = await asyncio.to_thread(resolve_ocr_language, language, engine)
         if not choice.available or (
             choice.engine == "windows"
@@ -48,9 +54,13 @@ async def check_ocr(language: str, engine: str) -> Component:
             }
         # Exercise the selected engine without capturing any screen content.
         if choice.engine == "ppOcrV6":
-            await native_ocr.initialize_ppocr()
+            await native_ocr.initialize_ppocr(recognizer=choice.recognizer)
         await native_ocr.recognize(
-            Image.new("RGB", (96, 48)), choice.resolved_language, 10, engine=choice.engine
+            Image.new("RGB", (96, 48)),
+            choice.resolved_language,
+            10,
+            engine=choice.engine,
+            recognizer=choice.recognizer,
         )
         label = "PP-OCRv6" if choice.engine == "ppOcrV6" else "Windows OCR"
         return {"state": "healthy", "detail": f"{label} · {choice.resolved_language}"}
