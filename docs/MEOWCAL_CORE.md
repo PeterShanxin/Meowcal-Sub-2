@@ -84,9 +84,14 @@ the next start.
   earlier releases. Czech, Dutch, Filipino, Indonesian, Italian, Malay, Polish
   and Portuguese read with the embedded recognizer, and Kazakh, Mongolian,
   Russian, Tamil, Thai and Ukrainian with a recognizer pack.
-- Korean has no admitted pack: Core 0.3.2 lists only its Windows reader, so
-  Korean reads with Windows OCR. If a later catalog lists a Korean pack, it
-  reads with the pack when installed and with Windows OCR otherwise.
+- Core 0.3.3 lists the admitted `korean` pack before Windows `ko-KR`. With a
+  source file, Automatic tries the installed pack first. Without a source file
+  it tries Windows first, even when a target file is present. Explicit
+  PP-OCRv6 tries the pack in either mode. If the pack is missing or fails to
+  start, an installed Windows reader can take over. For a missing pack,
+  Check & Repair uses the configured language `ko-KR` to confirm the request
+  and passes the pack ID `korean` to `ocrPackInstall`. An explicit Windows OCR
+  choice only offers the Windows language capability.
 - Compatible Windows packs are Simplified and Traditional Chinese for each other,
   and English (United Kingdom) for English (United States). The session records
   a warning that names the substitution.

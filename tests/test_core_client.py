@@ -465,6 +465,14 @@ def test_real_core_process_handshake_and_status(tmp_path: Path) -> None:
         assert sum(entry.translation for entry in catalog.languages) == 38
         assert catalog.find("id").prompt_name.en == "Indonesian"
         assert catalog.find("ZHT").windows_tag == "zh-TW"
+        korean = catalog.find("ko")
+        assert korean is catalog.find("ko-KR")
+        assert [(r.kind, r.id or r.tag, r.evidence) for r in korean.readers] == [
+            ("pack", "korean", "admitted"),
+            ("windows", "ko-KR", "shipping"),
+        ]
+        packs = client.request_sync("languages", {}, timeout_s=5)["packs"]
+        assert any(p["id"] == "korean" and "ko" in p["tags"] for p in packs)
     finally:
         client.close_sync()
 

@@ -211,7 +211,10 @@ async def test_windows_pack_requires_the_current_language_and_verified_recogniti
 
 async def test_missing_korean_pack_and_native_probe_failure(monkeypatch):
     monkeypatch.setattr(ocr_maintenance.native_ocr, "available_languages", lambda **_: ["en-US"])
-    assert (await ocr_maintenance.check_ocr("ko-KR", "auto")) == {
+    monkeypatch.setattr(ocr_maintenance.native_ocr, "installed_packs", lambda **_: frozenset())
+    automatic = await ocr_maintenance.check_ocr("ko-KR", "auto")
+    assert automatic["state"] == "needsDownload" and automatic["pack"] == "korean"
+    assert (await ocr_maintenance.check_ocr("ko-KR", "windows")) == {
         "state": "needsDownload",
         "detail": "ko-KR",
     }

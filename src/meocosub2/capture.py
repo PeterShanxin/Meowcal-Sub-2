@@ -112,7 +112,8 @@ def resolve_ocr_language(language: str, engine: str = "windows") -> OcrResolutio
     if engine == "ppOcrV6" and not reasons:
         notes.append("PP-OCRv6 does not support this language. Using Windows OCR.")
         reasons.append("ppocr-unsupported-language")
-    if not windows_allowed:
+    resolution = _resolve_windows_language(requested) if windows_allowed else None
+    if resolution is None or (pack_missing and not resolution.available):
         return OcrResolution(
             requested,
             requested,
@@ -122,7 +123,6 @@ def resolve_ocr_language(language: str, engine: str = "windows") -> OcrResolutio
             available=False,
             reason=",".join(reasons),
         )
-    resolution = _resolve_windows_language(requested)
     return OcrResolution(
         requested,
         resolution.resolved_language,
