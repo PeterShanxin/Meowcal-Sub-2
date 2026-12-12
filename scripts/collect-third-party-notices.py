@@ -84,10 +84,12 @@ def upstream_licenses(package: dict[str, Any], directory: Path) -> list[dict[str
         )
         if tag:
             revision = tag["commit"]["sha"]
-    if package["name"] == "selectors" and package["version"] == "0.36.1":
+    if package["name"] == "selectors" and repository_name == "servo/stylo":
         notice = re.split(rb"\r?\n\r?\n", (directory / "lib.rs").read_bytes(), maxsplit=1)[0]
         if (
-            package["license"] != "MPL-2.0"
+            not revision
+            or vcs.get("path_in_vcs") != "selectors"
+            or package["license"] != "MPL-2.0"
             or b"Mozilla Public" not in notice
             or b"License, v. 2.0" not in notice
         ):
@@ -269,7 +271,7 @@ def collect() -> None:
         "Python and Meowcal Core license evidence is distributed in their own directories.",
         "",
         "The declared license and source of each copied text are recorded in `index.json`.",
-        "selectors 0.36.1 retains its published MPL-2.0 notice beside the license text",
+        "selectors retains its published MPL-2.0 notice beside the license text",
         "from Mozilla, the license steward.",
         "",
         "| Package | Version | Declared license | License texts |",
