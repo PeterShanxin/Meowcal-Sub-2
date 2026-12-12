@@ -1498,6 +1498,7 @@ class GuiController:
                 config.ocr_source,
                 config.ocr_engine,
                 prefer_windows=not runtime.source_candidates,
+                refresh_packs=True,
             )
             if not resolution.available:
                 raise OcrUnavailableError(resolution.warning_message)

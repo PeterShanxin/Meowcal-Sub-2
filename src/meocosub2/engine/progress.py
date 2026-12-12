@@ -13,6 +13,8 @@ State = Literal["healthy", "restored", "notInstalled", "needsDownload", "failed"
 class Component(TypedDict):
     state: State
     detail: NotRequired[str]
+    # Recognizer pack id when the component needs that pack installed.
+    pack: NotRequired[str]
 
 
 class RepairSnapshot(TypedDict):

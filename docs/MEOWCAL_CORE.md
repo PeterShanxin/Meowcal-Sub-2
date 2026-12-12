@@ -47,9 +47,10 @@ If discovery fails, the studio opens with the saved pair and empty language
 menus. Restoring Core and restarting the app reloads the catalog.
 
 The studio offers each entry with `translation: true` as a target. A source
-requires a shipping or admitted Windows or embedded reader. Windows pack
+requires a shipping or admitted Windows, embedded or pack reader. Windows pack
 discovery checks the reader's Windows tag. The elevated installer keeps its own
-allowlist. Pack metadata alone does not enable an OCR source.
+allowlist. Pack metadata alone does not enable an OCR source: the language's
+`readers` must name the pack. A reader of an unknown `kind` is ignored.
 
 Sub 2 resolves aliases without regard to case and keeps its `zh` and `zht`
 codes for settings and provider searches. Loading a config does not write it.
@@ -67,18 +68,45 @@ the next start.
 
 | Setting | Session with a source file | Session without a source file |
 | --- | --- | --- |
-| Automatic | Windows OCR when the exact language pack is installed; otherwise PP-OCRv6 for a supported language; otherwise Windows OCR with a compatible pack | Windows OCR with the exact or a compatible pack; otherwise PP-OCRv6 for a supported language |
+| Automatic | The first usable reader in the registry's order (below); otherwise Windows OCR with a compatible pack | Windows OCR with the exact or a compatible pack; otherwise the first usable reader in the registry's order |
 | Windows OCR | Windows OCR with the exact or a compatible pack | Same |
-| PP-OCRv6 | PP-OCRv6 for a supported language; otherwise Windows OCR | Same |
+| PP-OCRv6 | The embedded recognizer or an installed recognizer pack for a supported language; otherwise Windows OCR | Same |
 
-- PP-OCRv6 languages in Sub 2 are English, Chinese, Japanese, Spanish, French,
-  and German. Korean always uses Windows OCR.
+- Automatic reads each language's `readers` from the Core catalog in order and
+  uses the first one that works: an installed exact Windows language, the
+  embedded PP-OCRv6 recognizer when Core offers `ocrPpOcrV6`, or a recognizer
+  pack that is installed and needs `ocrRecognizerPacks`. Readers of any other
+  kind are skipped.
+- English, Chinese, Japanese, Spanish, French and German list the embedded
+  reader first, but Automatic keeps trying an installed exact Windows reader
+  before it. Registry order replaces that for a language only after the
+  multilingual OCR gate admits the swap. Until then those six read as in
+  earlier releases. Czech, Dutch, Filipino, Indonesian, Italian, Malay, Polish
+  and Portuguese read with the embedded recognizer, and Kazakh, Mongolian,
+  Russian, Tamil, Thai and Ukrainian with a recognizer pack.
+- Korean has no admitted pack: Core 0.3.2 lists only its Windows reader, so
+  Korean reads with Windows OCR. If a later catalog lists a Korean pack, it
+  reads with the pack when installed and with Windows OCR otherwise.
 - Compatible Windows packs are Simplified and Traditional Chinese for each other,
   and English (United Kingdom) for English (United States). The session records
   a warning that names the substitution.
 - Sessions without a source file prefer Windows OCR because PP-OCRv6 reads more
   scene text, and no source track can reject it (see
   [OCR measurements](OCR_BENCHMARK.md)).
+- A pack that is listed but not installed is skipped; a session never installs
+  one. The session starts with the next reader and shows "The recognizer pack
+  for {language} is not installed. Using Windows OCR." When no other reader can
+  read the language, start stops with "The recognizer pack for {language} is
+  not installed. Install it in Check & Repair." Check & Repair then offers the
+  install, which calls `ocrPackInstall`. Core packs live in per-client
+  partitions, so a pack that Meowcal Sub installed is not listed for Sub 2
+  until this call. Core then links Sub 1's verified copy without a network
+  request and downloads only when no local copy exists. A pack that fails to start gives
+  "The recognizer pack for {language} could not start." with the same
+  fallback. Sub 2 records the reason code, the language and the reader in the
+  application log when a session starts, never subtitle text:
+  `pack-not-installed:<id>`, `ppocr-unavailable`, `ppocr-unsupported-language`
+  or `reader-start-failed`.
 - When Core lacks `ocrPpOcrV6`, the session uses Windows OCR with the warning
   "PP-OCRv6 is unavailable. Using Windows OCR." When initialization fails, the
   warning is "PP-OCRv6 could not start. Using Windows OCR." An explicit PP-OCRv6
@@ -91,6 +119,15 @@ The warnings above become the session warning when the session starts. The live
 dock shows it during the session, and it remains after the session stops until
 a later search, preparation, subtitle save, start, or error replaces it. `ocr.engine.ready` records
 the requested and resolved engine.
+
+Packs are installed, imported, verified and removed by Core. Sub 2 does not send
+`ocrPackInstall` or `ocrPackRemove`, so it never downloads a pack. At each
+session start it reads `packs` from the `languages` reply of its own OCR Core
+process and uses the packs marked `installed` in Sub 2's partition. Core
+carries a pack forward when Sub 2's own partition moves to a new Core version.
+It adopts a copy verified in a sibling partition, such as Meowcal Sub's, only
+while it handles an install request for that pack, which Sub 2 does not make
+today.
 
 PP-OCRv6 reads the original image once with two threads. Sub 2 removes lines
 shorter than 60% of the tallest detected line before matching.
@@ -155,7 +192,10 @@ The header carries dimensions, packed stride, and a 1–30000 ms timeout. Window
 requests carry `language` and omit `engine` and `maxThreads`. PP-OCRv6 requests
 require the additive `ocrPpOcrV6` capability, set `engine: "ppOcrV6"` and
 `maxThreads: 2`, and omit `language`; the client rejects a request that mixes
-the two forms. Before capture, `ocrInitialize` loads the PP-OCRv6 model with its
+the two forms. A pack read adds `recognizer` with the pack id to those
+PP-OCRv6 frames and to `ocrInitialize`, and sends it on every frame; the
+client rejects `recognizer` on Windows requests and empty or non-string ids.
+Before capture, `ocrInitialize` loads the PP-OCRv6 model with its
 own cancellable budget, separate from the one-second frame deadline. The
 response must name `ppOcrV6` and no resolved language. Process replacement
 invalidates that initialization.

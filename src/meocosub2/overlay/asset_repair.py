@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from typing_extensions import TypedDict
 
-from meocosub2 import engine
+from meocosub2 import engine, native_ocr
 from meocosub2.config import AppConfig
 from meocosub2.engine.progress import Component, RepairSnapshot
 from meocosub2.errors import OcrUnavailableError, TranslationError
@@ -74,7 +74,18 @@ async def repair_assets(
         rows = await engine.check_repair(required, allow_download, job)
         job.advance("Checking OCR…", rows)
         rows["ocr"] = await check_ocr(config.ocr_source, config.ocr_engine)
-        if ocr_pack is not None and rows["ocr"]["state"] == "needsDownload":
+        pack = rows["ocr"].get("pack")
+        if ocr_pack is not None and rows["ocr"]["state"] == "needsDownload" and pack:
+            try:
+                job.report("Installing the recognizer pack…")
+                await native_ocr.install_pack(pack, job.report)
+                job.report("Verifying the recognizer pack…")
+                rows["ocr"] = await check_ocr(config.ocr_source, config.ocr_engine)
+                if rows["ocr"]["state"] == "healthy":
+                    rows["ocr"]["state"] = "restored"
+            except (OSError, RuntimeError) as error:
+                rows["ocr"] = {"state": "failed", "detail": str(error)}
+        elif ocr_pack is not None and rows["ocr"]["state"] == "needsDownload":
             try:
                 job.report("Installing the Windows OCR language pack…")
                 result = await install_ocr_language(language)

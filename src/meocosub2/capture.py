@@ -7,7 +7,7 @@ import io
 import logging
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import monotonic
 from typing import Literal
 
@@ -16,7 +16,7 @@ from PIL import Image, ImageChops, ImageOps
 from rapidfuzz.distance import LCSseq
 
 from meocosub2 import native_ocr
-from meocosub2.language_catalog import language_catalog
+from meocosub2.language_catalog import Language, Reader, language_catalog
 from meocosub2.languages import normalize_ocr_language, windows_pack_candidates
 from meocosub2.textnorm import clean_cjk_text, is_cjk_char
 
@@ -32,6 +32,10 @@ class OcrResolution:
     warning_message: str = ""
     engine: Literal["windows", "ppOcrV6"] = "windows"
     available: bool = True
+    # Pack id for the `recognizer` request parameter; None reads with the embedded recognizer.
+    recognizer: str | None = None
+    # Why a preferred reader was skipped, as a code that carries no subtitle text.
+    reason: str = ""
 
 
 def available_ocr_languages(*, refresh: bool = True) -> list[str]:
@@ -41,37 +45,90 @@ def available_ocr_languages(*, refresh: bool = True) -> list[str]:
         return []
 
 
+def _installed_packs() -> frozenset[str]:
+    try:
+        return native_ocr.installed_packs()
+    except Exception as exc:
+        logger.warning("Recognizer packs could not be listed: %s", type(exc).__name__)
+        return frozenset()
+
+
+def _readers(entry: Language, engine: str) -> tuple[Reader, ...]:
+    """The readers a setting may use, in the order it tries them.
+
+    English, Chinese, Japanese, Spanish, French and German list the embedded
+    reader first, but Automatic has always read them with an installed exact
+    Windows reader. Registry order replaces that only after the multilingual
+    OCR gate (PeterShanxin/Meowcal-Sub#481) admits the swap for the language.
+    """
+    readers = [r for r in entry.readers if r.evidence in {"shipping", "admitted"}]
+    if engine == "ppOcrV6":
+        return tuple(r for r in readers if r.kind in {"embedded", "pack"})
+    if any(r.kind == "embedded" and r.evidence == "shipping" for r in readers):
+        readers.sort(key=lambda r: not (r.kind == "windows" and r.evidence == "shipping"))
+    return tuple(readers)
+
+
 def resolve_ocr_language(language: str, engine: str = "windows") -> OcrResolution:
     entry = language_catalog().find(language)
     requested = (entry.windows_tag if entry else None) or language
-    fallback = ""
     if engine not in {"auto", "windows", "ppOcrV6"}:
         raise ValueError("Unknown OCR engine")
     windows_allowed = not entry or entry.windows_tag is not None
-    if engine == "auto" and windows_allowed:
+    notes: list[str] = []
+    reasons: list[str] = []
+    pack_missing = False
+    if engine == "auto" and not entry:
         windows = _resolve_windows_language(requested)
         if windows.available and not windows.warning_message:
             return windows
-    if engine != "windows":
-        if entry and entry.embedded:
-            if native_ocr.supports_ppocr():
-                return OcrResolution(requested, requested, engine="ppOcrV6")
-            fallback = "PP-OCRv6 is unavailable. Using Windows OCR."
-        elif engine == "ppOcrV6":
-            fallback = "PP-OCRv6 does not support this language. Using Windows OCR."
+    if engine != "windows" and entry:
+        for reader in _readers(entry, engine):
+            if reader.kind == "windows":
+                windows = _resolve_windows_language(reader.tag or requested)
+                if windows.available and not windows.warning_message:
+                    return replace(
+                        windows, warning_message=" ".join(notes), reason=",".join(reasons)
+                    )
+            elif reader.kind == "embedded":
+                if native_ocr.supports_ppocr():
+                    return OcrResolution(requested, requested, engine="ppOcrV6")
+                notes.append("PP-OCRv6 is unavailable. Using Windows OCR.")
+                reasons.append("ppocr-unavailable")
+            elif reader.kind == "pack" and reader.id:
+                if reader.id in _installed_packs():
+                    if native_ocr.supports_ppocr():
+                        return OcrResolution(
+                            requested, requested, engine="ppOcrV6", recognizer=reader.id
+                        )
+                    notes.append("PP-OCRv6 is unavailable. Using Windows OCR.")
+                    reasons.append("ppocr-unavailable")
+                else:
+                    pack_missing = True
+                    notes.append(
+                        f"The recognizer pack for {language} is not installed. Using Windows OCR."
+                    )
+                    reasons.append(f"pack-not-installed:{reader.id}")
+    if engine == "ppOcrV6" and not reasons:
+        notes.append("PP-OCRv6 does not support this language. Using Windows OCR.")
+        reasons.append("ppocr-unsupported-language")
     if not windows_allowed:
         return OcrResolution(
             requested,
             requested,
-            f"No Windows OCR reader is available for {language}.",
+            f"The recognizer pack for {language} is not installed. Install it in Check & Repair."
+            if pack_missing
+            else f"No Windows OCR reader is available for {language}.",
             available=False,
+            reason=",".join(reasons),
         )
     resolution = _resolve_windows_language(requested)
     return OcrResolution(
         requested,
         resolution.resolved_language,
-        " ".join(part for part in (fallback, resolution.warning_message) if part),
+        " ".join(part for part in (*notes, resolution.warning_message) if part),
         available=resolution.available,
+        reason=",".join(reasons),
     )
 
 
@@ -174,25 +231,75 @@ async def _run_ocr(image: Image.Image, language: str) -> str:
     return await native_ocr.recognize(image, language, _OCR_PASS_TIMEOUT_SECONDS)
 
 
-async def prepare_ocr(language: str, engine: str, *, prefer_windows: bool = False) -> OcrResolution:
+async def prepare_ocr(
+    language: str, engine: str, *, prefer_windows: bool = False, refresh_packs: bool = False
+) -> OcrResolution:
+    """Choose and start the reader.
+
+    A session start passes `refresh_packs` to see packs another application
+    installed since the last session. Frames resolve again against that list.
+    """
+    if refresh_packs:
+        await asyncio.to_thread(refresh_installed_packs)
     if engine == "auto" and prefer_windows:
         windows = await asyncio.to_thread(resolve_ocr_language, language, "windows")
         if windows.available:
             return windows
     resolution = await asyncio.to_thread(resolve_ocr_language, language, engine)
+    if refresh_packs and resolution.reason:
+        logger.info(
+            "OCR reader fallback: language=%s setting=%s reason=%s reader=%s",
+            language,
+            engine,
+            resolution.reason,
+            _reader_name(resolution),
+        )
     if resolution.engine == "ppOcrV6":
         try:
-            await native_ocr.initialize_ppocr()
+            await native_ocr.initialize_ppocr(recognizer=resolution.recognizer)
         except (OSError, RuntimeError) as exc:
-            logger.warning("PP-OCRv6 initialization failed: %s", type(exc).__name__)
+            logger.warning(
+                "OCR reader initialization failed: language=%s reader=%s error=%s",
+                language,
+                _reader_name(resolution),
+                type(exc).__name__,
+            )
             windows = await asyncio.to_thread(resolve_ocr_language, language, "windows")
+            if resolution.recognizer:
+                lead = f"The recognizer pack for {language} could not start."
+                if windows.available:
+                    lead += " Using Windows OCR."
+            else:
+                lead = "PP-OCRv6 could not start. Using Windows OCR."
             return OcrResolution(
                 windows.requested_language,
                 windows.resolved_language,
-                "PP-OCRv6 could not start. Using Windows OCR. " + windows.warning_message,
+                f"{lead} {windows.warning_message}".strip(),
                 available=windows.available,
+                reason="reader-start-failed",
             )
     return resolution
+
+
+def refresh_installed_packs() -> None:
+    try:
+        native_ocr.installed_packs(refresh=True)
+    except Exception as exc:
+        logger.warning("Recognizer packs could not be listed: %s", type(exc).__name__)
+
+
+def missing_pack(resolution: OcrResolution) -> str | None:
+    """The pack a resolution skipped because it is not installed, if any."""
+    for reason in resolution.reason.split(","):
+        if reason.startswith("pack-not-installed:"):
+            return reason.removeprefix("pack-not-installed:")
+    return None
+
+
+def _reader_name(resolution: OcrResolution) -> str:
+    if resolution.recognizer:
+        return f"pack:{resolution.recognizer}"
+    return "embedded" if resolution.engine == "ppOcrV6" else "windows"
 
 
 async def ocr_image(
@@ -209,7 +316,9 @@ async def ocr_image(
     if resolution.engine == "ppOcrV6":
         try:
             lines = await asyncio.wait_for(
-                native_ocr.recognize_ppocr_lines(image, _OCR_PASS_TIMEOUT_SECONDS),
+                native_ocr.recognize_ppocr_lines(
+                    image, _OCR_PASS_TIMEOUT_SECONDS, recognizer=resolution.recognizer
+                ),
                 timeout=_OCR_PASS_TIMEOUT_SECONDS,
             )
         except (OSError, RuntimeError, TimeoutError) as exc:

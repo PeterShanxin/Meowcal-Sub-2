@@ -56,9 +56,17 @@ class Language(BaseModel):
             for r in self.readers
         )
 
+    @cached_property
+    def pack_ids(self) -> tuple[str, ...]:
+        return tuple(
+            r.id
+            for r in self.readers
+            if r.kind == "pack" and r.id and r.evidence in {"shipping", "admitted"}
+        )
+
     @property
     def source(self) -> bool:
-        return bool(self.windows_tag or self.embedded)
+        return bool(self.windows_tag or self.embedded or self.pack_ids)
 
 
 class LanguageCatalog:
