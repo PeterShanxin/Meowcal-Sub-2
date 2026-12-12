@@ -617,6 +617,21 @@ that file. Foreign request origins are rejected even when a token is supplied.
 Profile access by software running as the same Windows user remains outside
 this boundary.
 
+Studio writes one [Runtime Diagnostics v1](https://github.com/PeterShanxin/Meowcal-Sub/blob/main/docs/schemas/runtime-diagnostics.v1.schema.json)
+record per completed session in the event log directory, under
+`meowcal-sub-2.events.jsonl.runtime/<completion-time-ns>-<sequence>.json`. The receiver
+owns the schema. Keep its test fixture in sync. Only this separate directory
+has a seven-day age limit. Startup, report reads and writes remove expired
+files, and a timer covers idle windows. The authenticated
+`GET /api/runtime-diagnostics` returns the latest valid record or null.
+The clipboard action never reads the regular logs or enables tracing.
+
+The app records medians over the last five changed, nonempty cues delivered
+to the overlay. A file cue can skip recognition or live translation, which
+costs zero for the skipped stage. Before the first cue, all three medians are
+null. A CPU result alone leaves the backend reason unknown. The saved reader
+setting does not record who chose it, so its origin is also unknown.
+
 Normal file and console logging use INFO. Launch
 `python -m meocosub2.cli --verbose serve` to enable DEBUG OCR/subtitle traces,
 which include recognized text and subtitle snippets. The installed app has no

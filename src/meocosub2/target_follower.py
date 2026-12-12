@@ -7,7 +7,9 @@ import logging
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from time import monotonic
 
+from meocosub2 import runtime_diagnostics as diagnostics
 from meocosub2.config import AppConfig
 from meocosub2.matcher import SubtitleMatcher
 from meocosub2.models import SubtitleLine
@@ -25,6 +27,7 @@ class ScreenRead:
     onset: float
     generation: int
     continuity: int
+    timing: diagnostics.CueTiming | None = None
 
 
 class TargetTrackFollower:
@@ -51,6 +54,7 @@ class TargetTrackFollower:
         self._end_by_index = {line.index: line.end_ms for line in lines}
         self.live_text = ""
         self.onset = 0.0
+        self.live_timing: diagnostics.CueTiming | None = None
 
     def reset(self) -> None:
         self.clear_cue()
@@ -80,7 +84,9 @@ class TargetTrackFollower:
     def submit(
         self, text: str, translate: Callable[[str], Awaitable[str]], wake: asyncio.Event
     ) -> None:
-        self._waiting = ScreenRead(text, self.onset, self.generation, self._continuity)
+        self._waiting = ScreenRead(
+            text, self.onset, self.generation, self._continuity, diagnostics.cue.get()
+        )
         if self.worker is None or self.worker.done():
             self.worker = asyncio.create_task(self._read_until_idle(translate, wake))
 
@@ -91,13 +97,18 @@ class TargetTrackFollower:
         # The next request takes the latest confirmed caption, keeping lag bounded.
         while self._waiting is not None:
             read, self._waiting = self._waiting, None
+            translating = monotonic()
             try:
                 translated = await translate(read.text)
             except Exception:
+                diagnostics.failed("TRANSLATION_FAILED")
                 logger.exception("Target-track translation failed (input_chars=%d)", len(read.text))
                 translated = ""
             if read.continuity != self._continuity:
                 continue
+            self.live_timing = read.timing
+            if read.timing:
+                read.timing.translation = monotonic() - translating
             current = read.generation == self.generation
             if current:
                 translated = self.answer(translated, read.onset, current=True)

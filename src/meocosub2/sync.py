@@ -14,6 +14,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from time import monotonic
 
+from meocosub2 import runtime_diagnostics as diagnostics
 from meocosub2.capture import capture_region, ocr_image
 from meocosub2.config import AppConfig
 from meocosub2.engine import EngineInstallError, EngineStartError
@@ -611,6 +612,8 @@ async def run_session_loop(
         screen.text = text
         screen.matched = source == MATCHED
         await broadcast(text, source)
+        if text:
+            diagnostics.displayed(diagnostics.cue.get())
         return True
 
     async def publish(text: str, source: str, seq: int) -> None:
@@ -661,8 +664,10 @@ async def run_session_loop(
                 nudge, RETIME_CHECK_S if waiting is None else min(waiting, RETIME_CHECK_S)
             )
             nudge.clear()
+            diagnostics.cue.set(diagnostics.CueTiming())
             if not session.anchored:
                 if target is not None:
+                    diagnostics.cue.set(target.live_timing)
                     await show(target.live_text, TRANSLATED)
                 elif screen.matched:
                     await clear_plate()
@@ -718,6 +723,7 @@ async def run_session_loop(
                 screen.covers_until_ms = None
 
     async def translate_into(resolution: Resolution, seq: int) -> None:
+        translating = monotonic()
         try:
             if isinstance(session, CandidateSession):
                 translated = await session.translate_resolution(resolution)
@@ -726,6 +732,7 @@ async def run_session_loop(
         except asyncio.CancelledError:
             raise
         except Exception:
+            diagnostics.failed("TRANSLATION_FAILED")
             logger.exception("Translating cue failed (input_chars=%d)", len(resolution.translate))
             translated = ""
         if seq != screen.seq or asyncio.current_task() is not pending:
@@ -738,6 +745,8 @@ async def run_session_loop(
         if not translated:
             await show("", MATCHED)
             return
+        if timing := diagnostics.cue.get():
+            timing.translation = monotonic() - translating
         await publish(translated, resolution.source, seq)
 
     def start_translation(resolution: Resolution, seq: int) -> asyncio.Task[None]:
@@ -879,6 +888,7 @@ async def run_session_loop(
                     playback, started, playback_capture.state_since, received_at
                 )
                 ocr_text = await ocr_image(image, config.ocr_source, engine=config.ocr_engine)
+                diagnostics.cue.set(diagnostics.CueTiming(started, monotonic() - received_at))
                 combined = playback_capture.observe_text(ocr_text, started, playback)
                 if combined is not playback:
                     session.observe_playback(
@@ -930,6 +940,9 @@ async def run_session_loop(
             except asyncio.CancelledError:
                 raise
             except Exception as error:
+                diagnostics.failed(
+                    "CAPTURE_FAILED" if isinstance(error, PlaybackCaptureError) else "OCR_FAILED"
+                )
                 if isinstance(error, PlaybackCaptureError):
                     session.observe_playback(PlaybackState.INVALIDATED, started)
                     if target is not None:
