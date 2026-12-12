@@ -175,6 +175,35 @@ def test_new_target_is_searchable_in_both_choosers_and_cannot_swap_into_ocr(sear
         assert saved.value.json()["languages"]["target"] == "x-local"
 
 
+def test_copy_session_report_uses_only_validated_diagnostics(search_server, monkeypatch):
+    from meocosub2 import event_log, runtime_diagnostics
+    from meocosub2.capture import OcrResolution
+
+    monkeypatch.setattr(runtime_diagnostics, "_windows_build", lambda: 26300)
+    with _studio(search_server, 1280, 900) as page:
+        page.evaluate("""Object.defineProperty(navigator, 'clipboard', {
+          value: {writeText: async text => { window.copied = text; }},
+          configurable: true
+        })""")
+        page.get_by_role("button", name="Open settings", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Settings", exact=True)
+        dialog.get_by_role("button", name="Debug", exact=True).click()
+        copy = dialog.get_by_role("button", name="Copy report", exact=True)
+        copy.click()
+        expect(dialog.get_by_text("No report yet.", exact=False)).to_be_visible()
+        assert page.evaluate("window.copied") is None
+        session = runtime_diagnostics.Session(AppConfig(), OcrResolution("en-US", "en-US"), False)
+        event_log._save_runtime_report(session)
+        copy.click()
+        expect(dialog.get_by_text("Report copied.", exact=True)).to_be_visible()
+        copied = page.evaluate("window.copied")
+        assert json.loads(copied) == event_log.latest_runtime_report()
+        assert not search_server.controller.config.debug_mode
+        page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
+        copy.click()
+        expect(dialog.get_by_role("textbox", name="Session report")).to_have_value(copied)
+
+
 def test_ocr_engine_choice_survives_settings_save_and_reload(search_server):
     with _studio(search_server, 1280, 900) as page:
         for value in ("ppOcrV6", "windows", "auto"):

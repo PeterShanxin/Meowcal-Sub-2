@@ -15,7 +15,7 @@ import mss
 from PIL import Image, ImageChops, ImageOps
 from rapidfuzz.distance import LCSseq
 
-from meocosub2 import native_ocr
+from meocosub2 import native_ocr, runtime_diagnostics
 from meocosub2.language_catalog import Language, Reader, language_catalog
 from meocosub2.languages import normalize_ocr_language, windows_pack_candidates
 from meocosub2.textnorm import clean_cjk_text, is_cjk_char
@@ -311,6 +311,8 @@ async def ocr_image(
 ) -> str:
     """Read a caption, optionally reporting failure types without subtitle text."""
     resolution = await prepare_ocr(language, engine)
+    if session := runtime_diagnostics.current.get():
+        session.reader(resolution)
     if engine == "ppOcrV6" and resolution.engine != "ppOcrV6" and on_error:
         on_error("ppocr-initialization-fallback")
     if resolution.engine == "ppOcrV6":
@@ -322,6 +324,7 @@ async def ocr_image(
                 timeout=_OCR_PASS_TIMEOUT_SECONDS,
             )
         except (OSError, RuntimeError, TimeoutError) as exc:
+            runtime_diagnostics.failed("OCR_FAILED")
             logger.debug("PP-OCRv6 frame failed: %s", type(exc).__name__)
             if on_error:
                 on_error(f"ppocr:{type(exc).__name__}")
@@ -348,11 +351,13 @@ async def ocr_image(
                 _run_ocr(candidate, resolution.resolved_language), timeout=_OCR_PASS_TIMEOUT_SECONDS
             )
         except TimeoutError as exc:
+            runtime_diagnostics.failed("OCR_FAILED")
             logger.debug("OCR pass=%s timed out", pass_name)
             if on_error:
                 on_error(f"windows-{pass_name}:{type(exc).__name__}")
             break
         except Exception as exc:
+            runtime_diagnostics.failed("OCR_FAILED")
             logger.debug("OCR pass=%s failed: %s", pass_name, exc)
             if on_error:
                 on_error(f"windows-{pass_name}:{type(exc).__name__}")

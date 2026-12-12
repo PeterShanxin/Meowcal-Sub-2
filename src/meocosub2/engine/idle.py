@@ -132,10 +132,21 @@ class TranslationCoreClient(CoreClient):
     def __init__(self, executable: Path, idle: TranslationIdle) -> None:
         super().__init__(executable)
         self._idle = idle
+        self.backend_status = ("unknown", False)
 
     def _request_sync(
         self, method: str, params: dict[str, Any], *, timeout_s: float, **options: Any
     ) -> dict[str, Any]:
         # The worker can still be draining a completion after its asyncio caller was cancelled.
         with self._idle.request(method, timeout_s) as remaining:
-            return super()._request_sync(method, params, timeout_s=remaining, **options)
+            result = super()._request_sync(method, params, timeout_s=remaining, **options)
+            if method in {"ready", "status"}:
+                self.backend_status = (
+                    (
+                        str(result.get("acceleration") or "unknown"),
+                        result.get("cpuLocked") is True,
+                    )
+                    if result.get("ready") is True
+                    else ("unknown", False)
+                )
+            return result

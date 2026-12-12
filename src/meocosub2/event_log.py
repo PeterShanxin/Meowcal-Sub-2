@@ -2,19 +2,27 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
 import re
+import stat
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Coroutine, Iterator
 from contextlib import contextmanager
-from contextvars import ContextVar, Token
+from contextvars import ContextVar, Token, copy_context
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from meocosub2 import runtime_diagnostics as diagnostics
+
+if TYPE_CHECKING:
+    from meocosub2.capture import OcrResolution
+    from meocosub2.config import AppConfig
 
 logger = logging.getLogger(__name__)
 
@@ -233,3 +241,108 @@ def _redact_url(url: str) -> str:
         for key, value in parse_qsl(parts.query, keep_blank_values=True)
     ]
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+
+# The rotating event stream may last months on a quiet installation. Keep
+# these reports separate, with their expiry determined solely by age.
+_RETENTION_NS = 7 * 86400 * 1_000_000_000
+
+
+def _runtime_directory() -> Path:
+    path = event_log_path()
+    directory = path.with_name(path.name + ".runtime")
+    # Do not prune files through a redirected directory or junction.
+    try:
+        info = directory.lstat()
+    except FileNotFoundError:
+        return directory
+    if (
+        stat.S_ISLNK(info.st_mode)
+        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        raise OSError("Redirected runtime directory")
+    return directory
+
+
+def _recent_reports() -> list[Path]:
+    kept = []
+    try:
+        for path in _runtime_directory().glob("*.json"):
+            if not re.fullmatch(r"[0-9]{19}-[0-9]{4}", path.stem) or path.is_symlink():
+                continue
+            age = time.time_ns() - int(path.stem[:19])
+            if 0 <= age < _RETENTION_NS:
+                kept.append(path)
+            else:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    logger.warning("Could not remove an expired runtime report")
+    except OSError:
+        logger.warning("Could not read the runtime report directory")
+    return sorted(kept, reverse=True)
+
+
+async def expire_runtime_reports() -> None:
+    """Also expire reports while Studio sits idle, even with no more sessions."""
+    while True:
+        paths = await asyncio.to_thread(_recent_reports)
+        delay = 86400.0
+        if paths:
+            until_expiry = (int(paths[-1].stem[:19]) + _RETENTION_NS - time.time_ns()) / 1e9
+            delay = min(delay, max(0.01, until_expiry))
+        await asyncio.sleep(delay)
+
+
+def latest_runtime_report() -> dict[str, Any] | None:
+    for path in _recent_reports():
+        try:
+            if path.stat().st_size <= 16384:
+                report = diagnostics.Report.model_validate_json(path.read_bytes())
+                return report.model_dump()
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def _save_runtime_report(session: diagnostics.Session) -> None:
+    try:
+        payload = session.report().model_dump_json()
+        directory = _runtime_directory()
+        directory.mkdir(parents=True, exist_ok=True)
+        _recent_reports()
+        # On Windows successive sessions can finish within one clock tick.
+        # Keep the timestamp intact for expiry and order ties by a local counter.
+        stamp = time.time_ns()
+        for index in range(10000):
+            path = directory / f"{stamp}-{index:04d}.json"
+            try:
+                with path.open("x", encoding="utf-8") as stream:
+                    stream.write(payload)
+                return
+            except FileExistsError:
+                continue
+        raise FileExistsError("Too many reports for one tick")
+    except Exception:
+        # Never write exception details. A validation error can echo its input.
+        logger.warning("Could not save runtime diagnostics")
+
+
+def start_session_task(
+    run: Coroutine[Any, Any, None],
+    config: AppConfig,
+    resolution: OcrResolution,
+    *,
+    prefer_windows: bool,
+) -> asyncio.Task[None]:
+    """Bind the collector to just this task tree. Even immediate Stop gets a report."""
+    try:
+        session = diagnostics.Session(config, resolution, prefer_windows)
+    except Exception:
+        logger.warning("Could not start runtime diagnostics")
+        return asyncio.create_task(run)
+    context = copy_context()
+    context.run(diagnostics.current.set, session)
+    task = asyncio.create_task(run, context=context)
+    task.add_done_callback(lambda _: _save_runtime_report(session))
+    return task

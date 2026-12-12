@@ -11,6 +11,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from time import perf_counter
 
+from meocosub2 import runtime_diagnostics as diagnostics
 from meocosub2.playback_capture import PlaybackCaptureError
 from meocosub2.subtitle_gate import LineChange
 from meocosub2.textnorm import collapse_whitespace, is_cjk_char, normalize_ocr_spaced_cjk
@@ -36,6 +37,7 @@ class _Cue:
     queued_at: float
     ended: float | None = None
     answer: str | None = None
+    timing: diagnostics.CueTiming | None = None
 
     def reading_time(self, shown_at: float) -> float:
         assert self.answer and self.ended is not None
@@ -107,6 +109,7 @@ class _CueQueue:
         self._end_active(started)
         queued_at = perf_counter()
         self._active = _Cue(key, text, started, interval, queued_at)
+        self._active.timing = diagnostics.CueTiming(started, queued_at - at)
         self._waiting.append(self._active)
         self._recover_if_stalled(queued_at)
         self._wake.set()
@@ -158,8 +161,13 @@ class _CueQueue:
         async def translate_cue(cue: _Cue) -> str:
             try:
                 async with asyncio.timeout(timeout_s):
-                    return await translate(cue.text)
+                    translating = perf_counter()
+                    answer = await translate(cue.text)
+                    if cue.timing:
+                        cue.timing.translation = perf_counter() - translating
+                    return answer
             except Exception as error:
+                diagnostics.failed("TRANSLATION_FAILED")
                 logger.warning("OCR fallback translation failed (%s)", type(error).__name__)
                 return ""
 
@@ -186,7 +194,10 @@ class _CueQueue:
                 text = self._next_display(now)
                 if text is not None:
                     if text != self.displayed:
+                        visible = self._visible
                         await publish(text)
+                        if text and visible:
+                            diagnostics.displayed(visible.timing)
                         self.displayed = text
                     self._shown_at = perf_counter()
                 timed = bool(self._waiting) or (
@@ -229,11 +240,13 @@ async def run_ocr_fallback(
             try:
                 text = await read_text(region)
             except PlaybackCaptureError as error:
+                diagnostics.failed("CAPTURE_FAILED")
                 queue.reset()
                 logger.warning(
                     "OCR fallback capture #%d failed (%s)", iteration, type(error).__name__
                 )
             except Exception as error:
+                diagnostics.failed("OCR_FAILED")
                 queue.interrupt_read()
                 logger.warning(
                     "OCR fallback recognition #%d failed (%s)", iteration, type(error).__name__

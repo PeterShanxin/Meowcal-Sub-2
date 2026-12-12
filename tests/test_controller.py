@@ -6,9 +6,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from meocosub2.capture import OcrResolution
 from meocosub2.config import AppConfig
 from meocosub2.engine import EngineInstallError
 from meocosub2.errors import TranslationError
+from meocosub2.event_log import latest_runtime_report
 from meocosub2.models import (
     GapFillProgress,
     PreparedRuntime,
@@ -1718,16 +1720,13 @@ async def test_the_ocr_fallback_warning_outlasts_the_session_it_describes(
     mocker.patch("meocosub2.overlay.controller.fill_before_the_session", new=AsyncMock())
     controller = await _prepare_pair_with_a_gap(tmp_path, mocker)
     await controller._prefill_task
+    mocker.patch("meocosub2.runtime_diagnostics._windows_build", return_value=26300)
     warning = "PP-OCRv6 could not start. Using Windows OCR."
     mocker.patch(
         "meocosub2.overlay.controller.prepare_ocr",
         new_callable=mocker.AsyncMock,
-        return_value=SimpleNamespace(
-            warning_message=warning,
-            resolved_language="eng",
-            requested_language="eng",
-            engine="windows",
-            available=True,
+        return_value=OcrResolution(
+            "en-US", "en-US", warning_message=warning, reason="reader-start-failed"
         ),
     )
 
@@ -1744,6 +1743,7 @@ async def test_the_ocr_fallback_warning_outlasts_the_session_it_describes(
     snapshot = controller.state_snapshot()
     assert snapshot["status"] == "idle"
     assert snapshot["warning_message"] == warning
+    assert latest_runtime_report()["fallbackReasons"] == ["initFailed"]
 
 
 def _gapped_lines(text: str) -> list[SubtitleLine]:

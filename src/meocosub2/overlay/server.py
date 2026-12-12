@@ -27,6 +27,7 @@ from meocosub2.models import SearchRequest
 from meocosub2.overlay.asset_repair import repair_router, repairable_error
 from meocosub2.overlay.connections import StudioConnections
 from meocosub2.overlay.controller import GuiController
+from meocosub2.overlay.runtime_report import router as runtime_report_router
 from meocosub2.overlay.subtitle_editor import editor_router
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -120,6 +121,7 @@ class OverlayServer:
             await self.controller.shutdown()
 
         self.app = FastAPI(lifespan=lifespan)
+        self.app.include_router(runtime_report_router)
         self.app.include_router(editor_router(self.controller))
         self.app.include_router(repair_router(self.controller))
         self.app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

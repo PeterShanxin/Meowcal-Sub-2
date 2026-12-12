@@ -385,6 +385,12 @@ Logs are in `%APPDATA%\meowcal-sub-2\logs` in the GitHub edition, or `meowcal-su
 - `meowcal-sub-2.events.jsonl` records app events, one per line. At 5 MiB it is
   renamed to `meowcal-sub-2.events.jsonl.1`, which replaces the previous one.
 
+A separate session report records Windows and app versions, the language pair,
+the readers and translation hardware used, error counts and timings. It contains
+no subtitle text, translations, screenshots, titles, paths or device identifiers.
+Reports stay on this device for seven days. If the app is closed when one expires,
+it removes the file the next time it starts.
+
 The event log removes credential-like values and URL query values, but both logs
 can contain titles, search queries, file names, and error text. Detailed OCR and
 subtitle traces, which contain recognized text and subtitle lines, are written
@@ -470,6 +476,11 @@ Close the app from the tray's **Exit** action and open it again. If the problem
 remains, restart Windows before reporting it.
 
 ## Report a problem
+
+After reproducing a problem, stop the translation and choose **Settings → Debug →
+Copy report**. Review the report before pasting it into an issue. This copies
+the most recent completed session. Leave the developer option off. The app
+never uploads the report.
 
 For a reproducible app problem, [open an issue](https://github.com/PeterShanxin/Meowcal-Sub-2/issues).
 Include:

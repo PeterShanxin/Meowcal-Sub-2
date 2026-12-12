@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/PeterShanxin/Meowcal-Sub/blob/main/docs/schemas/runtime-diagnostics.v1.schema.json",
+  "title": "Meowcal Runtime Diagnostics, schema version 1",
+  "description": "One translation session, as codes and numbers. Meowcal Sub and Meowcal Sub 2 write this record. It never holds subtitle or OCR text, translations, images, window titles, file paths, account names or machine identifiers. A client validates the record before it encrypts it into a feedback report. A change to a field or an allowed value needs a new schemaVersion and a new file beside this one. See ADR-0013.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "appVersion",
+    "coreVersion",
+    "channel",
+    "architecture",
+    "windowsBuild",
+    "recognitionProfile",
+    "profileChoiceOrigin",
+    "routingOrigin",
+    "requestedReader",
+    "actualReader",
+    "languageRegistryVersion",
+    "sourceTag",
+    "targetTag",
+    "translationBackend",
+    "backendReason",
+    "modelId",
+    "fallbackReasons",
+    "errorCounts",
+    "latency",
+    "durationSeconds"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "appVersion": {
+      "description": "The client's release version, for example 0.16.0.",
+      "$ref": "#/$defs/version"
+    },
+    "coreVersion": {
+      "description": "The Meowcal Core version that ran the session, or unknown.",
+      "$ref": "#/$defs/version"
+    },
+    "channel": {
+      "description": "How the client was distributed. development is a debug build.",
+      "enum": ["direct", "store", "portable", "development"]
+    },
+    "architecture": { "enum": ["x64", "arm64", "other"] },
+    "windowsBuild": {
+      "description": "The Windows build number, for example 26300.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "recognitionProfile": {
+      "description": "The reader Profile the user runs. This is not the dev/prod build label that session logs carry.",
+      "enum": ["automatic", "compatibility", "custom"]
+    },
+    "profileChoiceOrigin": {
+      "description": "user: the user chose it. default: the app chose it. unknown: settings saved before this record existed.",
+      "enum": ["user", "default", "unknown"]
+    },
+    "routingOrigin": {
+      "description": "automatic: Automatic selected the reader. explicit: the Profile named it.",
+      "enum": ["automatic", "explicit"]
+    },
+    "requestedReader": {
+      "description": "The reader the plan tried first.",
+      "$ref": "#/$defs/reader"
+    },
+    "actualReader": {
+      "description": "The reader that read the session at its end. It differs from requestedReader after a fallback.",
+      "$ref": "#/$defs/reader"
+    },
+    "languageRegistryVersion": {
+      "description": "Version of the shared language registry the session used, or null when it had not loaded.",
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "sourceTag": {
+      "description": "Registry tag of the subtitle language.",
+      "$ref": "#/$defs/tag"
+    },
+    "targetTag": {
+      "description": "Registry tag of the translation language.",
+      "$ref": "#/$defs/tag"
+    },
+    "translationBackend": {
+      "description": "The hardware Core translated on, as it last reported.",
+      "enum": ["cpu", "gpu", "npu", "unknown"]
+    },
+    "backendReason": {
+      "description": "Why that backend ran. accelerated: a GPU or NPU was available. cpuOnlySetting: the user limited translation to the CPU. cpuLocked: Core withheld acceleration after a fault. noAccelerator: confirmed unavailable. A CPU result alone leaves the reason unknown because CPU may have won calibration.",
+      "enum": ["accelerated", "cpuLocked", "cpuOnlySetting", "noAccelerator", "unknown"]
+    },
+    "modelId": {
+      "description": "The translation model identifier from Core, or unknown.",
+      "type": "string",
+      "pattern": "^(unknown|[A-Za-z0-9._+-]{1,96})$"
+    },
+    "fallbackReasons": {
+      "description": "Why Automatic moved to another reader, in the order they occurred.",
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "packMissing",
+          "packCorrupt",
+          "initFailed",
+          "windowsLanguageMissing",
+          "readerUnavailable"
+        ]
+      }
+    },
+    "errorCounts": {
+      "description": "How often each support code failed a stage in the session.",
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]{0,47}$" },
+      "additionalProperties": { "type": "integer", "minimum": 1 }
+    },
+    "latency": {
+      "description": "Milliseconds, as the median of the last five displayed cues. A field is null before the first cue.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recognitionMs", "translationMs", "endToEndMs"],
+      "properties": {
+        "recognitionMs": { "$ref": "#/$defs/milliseconds" },
+        "translationMs": { "$ref": "#/$defs/milliseconds" },
+        "endToEndMs": { "$ref": "#/$defs/milliseconds" }
+      }
+    },
+    "durationSeconds": {
+      "description": "Session length so far, or in total once it ended.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 31622400
+    }
+  },
+  "$defs": {
+    "version": {
+      "type": "string",
+      "pattern": "^(unknown|[A-Za-z0-9.+-]{1,32})$"
+    },
+    "tag": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,35}$"
+    },
+    "milliseconds": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 3600000
+    },
+    "reader": {
+      "description": "id is the Windows language tag or the recognizer pack id. Embedded and unknown readers have no id.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["embedded", "windows", "pack", "unknown"] },
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}$" }
+      }
+    }
+  }
+}

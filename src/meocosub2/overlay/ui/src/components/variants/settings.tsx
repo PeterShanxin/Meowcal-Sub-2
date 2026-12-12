@@ -1,6 +1,7 @@
 import { type JSX, useEffect, useRef, useState } from "react";
 import type { BackendConfig, EngineStatus } from "../../lib/types";
 import { api } from "../../hooks/use-api";
+import { RuntimeReport } from "./runtime-report";
 import { isTauri, tauri } from "../../hooks/use-tauri";
 import {
   FONT_PRESETS,
@@ -1214,7 +1215,9 @@ function MatchingSection({ draft, update }: SectionProps): JSX.Element {
 function DebugSection({ draft, update }: SectionProps): JSX.Element {
   return (
     <>
-      <Heading eyebrow={t("Debug")} title={t("Developer options")} />
+      <Heading eyebrow={t("Debug")} title={t("Session report")} />
+      <RuntimeReport />
+      <h3 style={{ fontSize: 15, margin: "0 0 14px" }}>{t("Developer options")}</h3>
       <Toggle
         checked={draft.debug.mode}
         onChange={(v) => update((c) => ({ ...c, debug: { ...c.debug, mode: v } }))}

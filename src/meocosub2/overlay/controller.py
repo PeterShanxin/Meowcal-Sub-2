@@ -11,13 +11,13 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from uuid import uuid4
 
-from meocosub2 import engine
+from meocosub2 import engine, runtime_diagnostics
 from meocosub2.bilingual import split_bilingual
 from meocosub2.capture import prepare_ocr
 from meocosub2.config import AppConfig, config_to_payload, overlay_style_payload, save_config
 from meocosub2.core_client import CoreClientError
 from meocosub2.errors import OcrUnavailableError
-from meocosub2.event_log import log_event
+from meocosub2.event_log import log_event, start_session_task
 from meocosub2.gapfill import unanswered
 from meocosub2.language_catalog import language_catalog
 from meocosub2.languages import (
@@ -1513,8 +1513,11 @@ class GuiController:
                 self._state.progress = AppProgress(
                     stage="sync", message=_running_message(runtime), current=1, total=1
                 )
-                self._sync_task = asyncio.create_task(
-                    self._run_sync_loop(runtime, replace(config, ocr_engine=resolution.engine))
+                self._sync_task = start_session_task(
+                    self._run_sync_loop(runtime, replace(config, ocr_engine=resolution.engine)),
+                    config,
+                    resolution,
+                    prefer_windows=not runtime.source_candidates,
                 )
         log_event(
             "ocr.engine.ready",
@@ -1784,6 +1787,7 @@ class GuiController:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            runtime_diagnostics.failed("SESSION_FAILED")
             await self._set_error(str(exc))
         finally:
             if opened:

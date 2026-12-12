@@ -151,6 +151,8 @@ export const api = {
       body,
     ),
   getState: () => request<BackendSnapshot>("GET", "/api/state"),
+  getRuntimeDiagnostics: () =>
+    request<Record<string, unknown> | null>("GET", "/api/runtime-diagnostics"),
   getConfig: () => request<BackendSnapshot["config"]>("GET", "/api/config"),
   // The backend merges what it is given against the config it holds, so a
   // caller changing one setting sends that setting rather than the whole file.

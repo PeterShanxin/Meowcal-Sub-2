@@ -11,6 +11,7 @@ from typing import Any, Literal
 
 from typing_extensions import TypedDict
 
+from meocosub2 import runtime_diagnostics
 from meocosub2.core_client import CoreClient, CoreClientError, CoreError, resolve_core_executable
 from meocosub2.engine import install as embedding_install
 from meocosub2.engine import runtime as embedding_runtime
@@ -320,11 +321,17 @@ async def complete(request: dict[str, Any], timeout_s: float) -> dict[str, Any]:
     request["model"] = _model()
     timeout_ms = max(1, min(90_000, int(timeout_s * 1000)))
     try:
-        return await _core().request(
+        client = _core()
+        result = await client.request(
             "complete",
             {"request": request, "timeoutMs": timeout_ms},
             timeout_s=timeout_s + 2.0,
         )
+        if (session := runtime_diagnostics.current.get()) and isinstance(
+            client, TranslationCoreClient
+        ):
+            session.translated(request["model"], *client.backend_status)
+        return result
     except CoreError as error:
         if error.code == "NOT_READY":
             _invalidate_ready()

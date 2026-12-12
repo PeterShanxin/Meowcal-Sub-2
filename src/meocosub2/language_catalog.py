@@ -70,7 +70,15 @@ class Language(BaseModel):
 
 
 class LanguageCatalog:
-    def __init__(self, languages: tuple[Language, ...]) -> None:
+    def __init__(
+        self,
+        languages: tuple[Language, ...],
+        *,
+        version: int | None = None,
+        core_version: str = "unknown",
+    ) -> None:
+        self.version = version
+        self.core_version = core_version
         self.languages = languages
         self.by_code = {code.casefold(): e for e in languages for code in (e.tag, *e.aliases)}
 
@@ -83,7 +91,13 @@ def read_catalog(client: CoreClient) -> LanguageCatalog:
     entries = TypeAdapter(tuple[Language, ...]).validate_python(reply.get("languages"))
     if not entries:
         raise CoreProtocolError("Core returned an empty language catalog")
-    return LanguageCatalog(entries)
+    version = reply.get("version")
+    hello = getattr(client, "hello_result", None)
+    return LanguageCatalog(
+        entries,
+        version=version if type(version) is int and version >= 0 else None,
+        core_version=hello.get("version", "unknown") if isinstance(hello, dict) else "unknown",
+    )
 
 
 _catalog: LanguageCatalog | None = None
