@@ -1495,6 +1495,34 @@ async def test_a_session_with_a_target_file_fills_what_it_left_unpaired() -> Non
     assert translator.filled == ["Goodbye now"]
 
 
+@pytest.mark.parametrize("with_target", [True, False], ids=["gap", "source-track"])
+async def test_report_counts_one_background_translation_failure(with_target, monkeypatch):
+    from meocosub2 import runtime_diagnostics as diagnostics
+    from meocosub2 import source_track
+    from meocosub2.capture import OcrResolution
+
+    monkeypatch.setattr(source_track, "YIELD_POLL_S", 0)
+    translator = _FakeTranslator()
+
+    async def translate(text, pairs):
+        translator.filled.append(text)
+        if text == "Goodbye now":
+            raise RuntimeError("synthetic engine failure")
+        return "live answer"
+
+    translator.translate_from_file = translate
+    candidate = _gapped_candidate("a", with_target=with_target)
+    session = CandidateSession([candidate], config(), lambda: _ready(translator))
+    collector = diagnostics.Session(config(), OcrResolution("en-US", "en-US"), False)
+    token = diagnostics.current.set(collector)
+    try:
+        await drive(session, config(), ["Hello there"])
+    finally:
+        diagnostics.current.reset(token)
+    assert translator.filled.count("Goodbye now") == 1
+    assert collector.errors == {"TRANSLATION_FAILED": 1}
+
+
 async def test_source_only_starts_with_the_current_line_then_builds_a_target(monkeypatch) -> None:
     import meocosub2.source_track as source_track
 

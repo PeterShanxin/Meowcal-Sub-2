@@ -52,7 +52,7 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
-| `sync.py` | 965 | 978 | Measure recognition and translation on each cue and sample only changed, nonempty overlay broadcasts. |
+| `sync.py` | 965 | 979 | Measure recognition and translation on each cue and sample only changed, nonempty overlay broadcasts. |
 | `overlay/ui/src/components/variants/settings.tsx` | 1355 | 1358 | Place the session report in Debug, separate from per-capture tracing. |
 | `overlay/controller.py` | 2111 | 2115 | Record the reader selected at session start and finish the report on Stop, cancellation or failure. |
 | `overlay/controller.py` | 2107 | 2114 | Carry operation IDs through the shared setup guards for repair and optional acceleration. |

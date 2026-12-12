@@ -860,6 +860,7 @@ async def run_session_loop(
                 if outcome.completed:
                     finished.add(id(following))
                 if outcome.engine_failed:
+                    diagnostics.failed("TRANSLATION_FAILED")
                     return
                 continue
             await asyncio.sleep(FOLLOW_POLL_S)
