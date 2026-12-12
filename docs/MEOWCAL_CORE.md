@@ -93,11 +93,15 @@ the next start.
 - Sessions without a source file prefer Windows OCR because PP-OCRv6 reads more
   scene text, and no source track can reject it (see
   [OCR measurements](OCR_BENCHMARK.md)).
-- A pack that is listed but not installed is skipped, never downloaded. The
-  session starts with the next reader and shows "The recognizer pack for
-  {language} is not installed. Using Windows OCR." When no other reader can
+- A pack that is listed but not installed is skipped; a session never installs
+  one. The session starts with the next reader and shows "The recognizer pack
+  for {language} is not installed. Using Windows OCR." When no other reader can
   read the language, start stops with "The recognizer pack for {language} is
-  not installed. Install it in Meowcal Sub." A pack that fails to start gives
+  not installed. Install it in Check & Repair." Check & Repair then offers the
+  install, which calls `ocrPackInstall`. Core packs live in per-client
+  partitions, so a pack that Meowcal Sub installed is not listed for Sub 2
+  until this call. Core then links Sub 1's verified copy without a network
+  request and downloads only when no local copy exists. A pack that fails to start gives
   "The recognizer pack for {language} could not start." with the same
   fallback. Sub 2 records the reason code, the language and the reader in the
   application log when a session starts, never subtitle text:

@@ -116,7 +116,7 @@ def resolve_ocr_language(language: str, engine: str = "windows") -> OcrResolutio
         return OcrResolution(
             requested,
             requested,
-            f"The recognizer pack for {language} is not installed. Install it in Meowcal Sub."
+            f"The recognizer pack for {language} is not installed. Install it in Check & Repair."
             if pack_missing
             else f"No Windows OCR reader is available for {language}.",
             available=False,
@@ -286,6 +286,14 @@ def refresh_installed_packs() -> None:
         native_ocr.installed_packs(refresh=True)
     except Exception as exc:
         logger.warning("Recognizer packs could not be listed: %s", type(exc).__name__)
+
+
+def missing_pack(resolution: OcrResolution) -> str | None:
+    """The pack a resolution skipped because it is not installed, if any."""
+    for reason in resolution.reason.split(","):
+        if reason.startswith("pack-not-installed:"):
+            return reason.removeprefix("pack-not-installed:")
+    return None
 
 
 def _reader_name(resolution: OcrResolution) -> str:

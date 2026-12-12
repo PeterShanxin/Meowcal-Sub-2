@@ -309,3 +309,89 @@ async def test_check_and_repair_exercises_the_pack(core, mocker):
     sent = {c.args[0]: c.args[1] for c in core.request.call_args_list}
     assert sent["ocrInitialize"]["recognizer"] == "eslav"
     assert sent["ocrRecognizeBgra"]["recognizer"] == "eslav"
+
+
+@pytest.mark.asyncio
+async def test_check_offers_a_missing_pack_for_install(core, mocker):
+    mocker.patch.object(native_ocr, "available_languages", return_value=[])
+    core.request_sync.return_value = {"packs": [{"id": "eslav", "installed": False}]}
+    result = await ocr_maintenance.check_ocr("ru", "auto")
+    assert result == {
+        "state": "needsDownload",
+        "detail": "The recognizer pack for ru is not installed. Install it in Check & Repair.",
+        "pack": "eslav",
+    }
+    assert not core.request.await_args_list
+
+
+@pytest.mark.asyncio
+async def test_install_asks_core_for_the_pack_and_lists_packs_again(core):
+    progress = Mock()
+    await native_ocr.install_pack("eslav", progress)
+    core.request.assert_awaited_once_with(
+        "ocrPackInstall", {"id": "eslav"}, timeout_s=600.0, progress=progress
+    )
+    assert native_ocr.installed_packs() == frozenset({"eslav"})
+    assert core.request_sync.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_a_core_without_recognizer_packs_cannot_install_one(core):
+    core.hello_result = {"capabilities": ["ocrPpOcrV6"]}
+    with pytest.raises(RuntimeError, match="cannot install recognizer packs"):
+        await native_ocr.install_pack("eslav")
+    core.request.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_repair_installs_the_missing_pack_only_when_the_user_asks(core, mocker, monkeypatch):
+    from meocosub2 import engine
+    from meocosub2.config import AppConfig
+    from meocosub2.overlay import asset_repair
+
+    monkeypatch.setattr(engine, "_install_job", None)
+    monkeypatch.setattr(engine, "check_repair", AsyncMock(return_value={}))
+    config = AppConfig(source_language="ru", ocr_language="ru", ocr_engine="auto")
+    missing = {"state": "needsDownload", "detail": "missing", "pack": "eslav"}
+    probe = AsyncMock(
+        side_effect=[missing, missing, {"state": "healthy", "detail": "PP-OCRv6 · ru"}]
+    )
+    install = mocker.patch.object(native_ocr, "install_pack", new_callable=AsyncMock)
+    windows = AsyncMock()
+    monkeypatch.setattr(asset_repair, "check_ocr", probe)
+    monkeypatch.setattr(asset_repair, "install_ocr_language", windows)
+
+    checked = await asset_repair.repair_assets(config, False, False, None)
+    assert checked["components"]["ocr"] == missing
+    install.assert_not_awaited()
+
+    repaired = await asset_repair.repair_assets(config, False, False, "ru")
+    assert repaired["components"]["ocr"] == {"state": "restored", "detail": "PP-OCRv6 · ru"}
+    assert install.await_args.args[0] == "eslav"
+    windows.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_pack_install_is_reported_on_the_row(core, mocker, monkeypatch):
+    from meocosub2 import engine
+    from meocosub2.config import AppConfig
+    from meocosub2.overlay import asset_repair
+
+    monkeypatch.setattr(engine, "_install_job", None)
+    monkeypatch.setattr(engine, "check_repair", AsyncMock(return_value={}))
+    config = AppConfig(source_language="ru", ocr_language="ru", ocr_engine="auto")
+    monkeypatch.setattr(
+        asset_repair,
+        "check_ocr",
+        AsyncMock(return_value={"state": "needsDownload", "detail": "missing", "pack": "eslav"}),
+    )
+    mocker.patch.object(
+        native_ocr,
+        "install_pack",
+        AsyncMock(side_effect=RuntimeError("OCR_PACK_DOWNLOAD: offline")),
+    )
+    result = await asset_repair.repair_assets(config, False, False, "ru")
+    assert result["components"]["ocr"] == {
+        "state": "failed",
+        "detail": "OCR_PACK_DOWNLOAD: offline",
+    }

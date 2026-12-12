@@ -94,7 +94,7 @@
   "PP-OCRv6 could not start. Using Windows OCR.": "PP-OCRv6 无法启动，改用 Windows OCR。",
   "PP-OCRv6 does not support this language. Using Windows OCR.": "PP-OCRv6 不支持这种语言，改用 Windows OCR。",
   "PP-OCRv6 is unavailable. Using Windows OCR.": "PP-OCRv6 不可用，改用 Windows OCR。",
-  "The recognizer pack for {language} is not installed. Install it in Meowcal Sub.": "未安装“{language}”的识别包。请先在妙影（Meowcal Sub）中安装。",
+  "The recognizer pack for {language} is not installed. Install it in Check & Repair.": "未安装“{language}”的识别包。请在“检查与修复”中安装。",
   "The recognizer pack for {language} is not installed. Using Windows OCR. {warning}": "未安装“{language}”的识别包，改用 Windows OCR。{warning}",
   "The recognizer pack for {language} is not installed. Using Windows OCR.": "未安装“{language}”的识别包，改用 Windows OCR。",
   "The recognizer pack for {language} could not start. Using Windows OCR. {warning}": "“{language}”的识别包无法启动，改用 Windows OCR。{warning}",
@@ -243,6 +243,8 @@
   "Restoring subtitle matching files…": "正在恢复字幕匹配文件…",
   "Installing the Windows OCR language pack…": "正在安装 Windows 字幕识别语言包…",
   "Verifying the installed OCR language pack…": "正在校验已安装的字幕识别语言包…",
+  "Installing the recognizer pack…": "正在安装识别包…",
+  "Verifying the recognizer pack…": "正在校验识别包…",
   "Preparing acceleration…": "正在准备加速组件…",
   "Checking Windows, memory, and storage...": "正在检查 Windows、内存和存储空间…",
   "Translation runtime verified.": "翻译运行时已通过校验。"

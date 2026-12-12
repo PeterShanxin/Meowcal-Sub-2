@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -13,6 +14,8 @@ from meocosub2.core_client import CoreClient, resolve_core_executable
 _client: CoreClient | None = None
 _languages: list[str] | None = None
 _packs: frozenset[str] | None = None
+# A pack is a few megabytes; allow a slow connection when no local copy exists.
+_PACK_INSTALL_TIMEOUT_S = 600.0
 _initialized: tuple[CoreClient, int | None, int, str | None] | None = None
 
 
@@ -90,6 +93,26 @@ def installed_packs(*, refresh: bool = False) -> frozenset[str]:
         if entry.get("installed") is True and isinstance(entry.get("id"), str)
     )
     return _packs
+
+
+async def install_pack(pack_id: str, progress: Callable[[str], None] | None = None) -> None:
+    """Install a recognizer pack into this client's Core partition.
+
+    Core first adopts a verified copy from another partition, such as one that
+    Meowcal Sub installed, and downloads only when no local copy exists. Call
+    this only from an explicit user action.
+    """
+    global _packs
+    client = _ocr_client()
+    if client.hello_result is None:
+        await client.request("status", {}, timeout_s=5.0)
+    hello = client.hello_result
+    if hello is None or "ocrRecognizerPacks" not in hello["capabilities"]:
+        raise RuntimeError("This Core cannot install recognizer packs")
+    _packs = None
+    await client.request(
+        "ocrPackInstall", {"id": pack_id}, timeout_s=_PACK_INSTALL_TIMEOUT_S, progress=progress
+    )
 
 
 async def initialize_ppocr(max_threads: int = 2, recognizer: str | None = None) -> None:

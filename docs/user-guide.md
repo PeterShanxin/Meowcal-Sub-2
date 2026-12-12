@@ -276,11 +276,13 @@ recorded tests it read text more accurately than Windows OCR, but it did not
 display more cues, and each frame took longer and used more CPU (see
 [OCR measurements](OCR_BENCHMARK.md)).
 
-A recognizer pack is a small download that Meowcal Sub manages. Meowcal Sub 2
-uses a pack that is installed for it and never downloads one. When the pack for
+A recognizer pack is a small download of a few megabytes. When the pack for
 your source language is missing, the session uses Windows OCR if it can read
-the language and otherwise stops with a message that says to install the pack
-in Meowcal Sub.
+the language and otherwise stops with a message that says to install the pack.
+Open **Settings → Check & Repair**, choose **Check & Repair**, then choose the
+install button on the Subtitle recognition row. If Meowcal Sub already installed
+the pack on this PC, Meowcal Sub 2 reuses that copy without downloading.
+Otherwise it downloads the pack. A session never installs a pack by itself.
 
 When PP-OCRv6 or the pack is not available in Core, cannot start, or does not
 support the language, the session uses Windows OCR and shows a warning that
