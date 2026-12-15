@@ -68,7 +68,8 @@ documentation, help, error and UI text, comments, and delivery notes.
 
 Released bug fixes awaiting reporter confirmation may enter the shared
 maintainer-only delayed closure process after every non-reporter validation
-gate passes. See [the shared policy candidate](https://github.com/PeterShanxin/Meowcal-Sub/pull/593)
-for opt-in, cancellation and reopening. The automation remains read-only
-until its implementation and dry runs are reviewed. Do not opt in issues
-with `needs-hardware` or any other unmet acceptance gate.
+gate passes. See [the shared delayed closure policy](https://github.com/PeterShanxin/Meowcal-Sub/blob/main/docs/DELAYED_CLOSURE.md)
+for opt-in, reminders, cancellation and reopening. Meowcal Sub 2 has no
+delayed closure workflow yet, so no issue here is reminded or closed
+automatically. Do not opt in issues with `needs-hardware` or any other
+unmet acceptance gate.
