@@ -284,3 +284,13 @@ documentation it updated, or states why the change has no documentation impact.
 
 Follow [STE-inspired clarity](WRITING_GUIDE.md) for new or changed text and delivery
 notes. This project-wide standard applies to human contributors and agents.
+
+## Delayed issue closure
+
+Released bug fixes awaiting reporter confirmation may enter the shared
+maintainer-only delayed closure process after every non-reporter validation
+gate passes. See [the shared delayed closure policy](https://github.com/PeterShanxin/Meowcal-Sub/blob/main/docs/DELAYED_CLOSURE.md)
+for opt-in, reminders, cancellation and reopening. Meowcal Sub 2 has no
+delayed closure workflow yet, so no issue here is reminded or closed
+automatically. Do not opt in issues with `needs-hardware` or any other
+unmet acceptance gate.
