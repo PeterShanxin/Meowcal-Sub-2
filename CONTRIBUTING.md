@@ -63,3 +63,12 @@ Report vulnerabilities through [the security policy](SECURITY.md).
 Human contributors and agents follow the project-wide
 [STE-inspired clarity standard](docs/WRITING_GUIDE.md) for new or changed README,
 documentation, help, error and UI text, comments, and delivery notes.
+
+## Delayed issue closure
+
+Released bug fixes awaiting reporter confirmation may enter the shared
+maintainer-only delayed closure process after every non-reporter validation
+gate passes. See [the shared policy candidate](https://github.com/PeterShanxin/Meowcal-Sub/pull/593)
+for opt-in, cancellation and reopening. The automation remains read-only
+until its implementation and dry runs are reviewed. Do not opt in issues
+with `needs-hardware` or any other unmet acceptance gate.
