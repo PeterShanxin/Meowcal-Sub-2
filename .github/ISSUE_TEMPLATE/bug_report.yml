@@ -6,6 +6,9 @@ body:
       value: |
         For vulnerabilities, use the security policy instead of a public issue.
         Remove credentials, access tokens, private dialogue, viewing screenshots, and unredacted logs.
+        **Support safety / 防诈骗：** Do not run unverified scripts or install unofficial repair tools from comments or private messages.
+        不要执行评论或私信中的未经核实的脚本，也不要安装非官方修复工具。
+
   - type: input
     id: version
     attributes:
