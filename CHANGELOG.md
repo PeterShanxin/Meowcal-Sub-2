@@ -7,7 +7,7 @@
 - **Settings → Check & Repair** checks translation, acceleration, subtitle recognition and subtitle matching, and fixes what it can from files already on the PC before it offers a download.
 - Local translation measures the PC and chooses between CPU, GPU and a supported NPU. **Start OCR and sync** offers a missing acceleration component once.
 - The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a backup source. Settings shows the size and the time left.
-- Without a subtitle file, a caption that appears in two steps is translated as one line.
+- Without a subtitle file, a caption that appears in two steps is treated as one line, and its full translation replaces the first half at once.
 - A power cut or a full disk while settings are being saved no longer loses your subtitle provider keys.
 - The translation model is released after five idle minutes, and translation on the CPU uses less processor time between subtitles.
 - **Settings → Debug → Copy report** copies a report of the last session without any subtitle text.
@@ -22,7 +22,7 @@ See the [release notes](docs/releases/v0.5.0.md).
 - **设置 → 检查与修复**可检查翻译、翻译加速、字幕识别和字幕匹配，先用电脑上已有的文件修复，仍缺文件时才询问是否下载。
 - 本地翻译会实测这台电脑，在 CPU、GPU 和受支持的 NPU 之间选择。缺少加速组件时，**开始识别并同步**会提示一次。
 - 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能改用备用下载源。设置里会显示大小和剩余时间。
-- 没有字幕文件时，分两步出现的字幕会当成一句来翻译。
+- 没有字幕文件时，分两步出现的字幕会当成一句来翻译，整句译好后立刻换掉前半句。
 - 保存设置时断电或磁盘写满，不会再丢失字幕来源的密钥。
 - 空闲五分钟后会释放翻译模型；用 CPU 翻译时，两句字幕之间占用的处理器更少。
 - **设置 → 调试 → 复制报告**可以复制最近一次会话的报告，其中不含任何字幕文字。
