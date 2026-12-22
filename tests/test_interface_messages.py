@@ -20,6 +20,7 @@ I18N = PACKAGE / "overlay/ui/src/i18n"
 # failures are not here: the studio shows those as technical details.
 VIEWER_FACING = (
     "capture.py",
+    "config_store.py",
     "languages.py",
     "subtitles.py",
     "translator.py",
