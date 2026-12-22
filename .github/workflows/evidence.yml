@@ -25,6 +25,12 @@ jobs:
           $setup = Get-Item package/*-setup.exe
           Start-Process $setup.FullName -ArgumentList '/S','/NS',"/D=$env:RUNNER_TEMP\sub2" -Wait
           Get-ChildItem "$env:RUNNER_TEMP\sub2" | Select-Object Name
+      - name: Let the test read the app's own pages
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333'
       - name: Use it
         shell: pwsh
         run: python evidence/e2e.py "$env:RUNNER_TEMP\sub2" "$env:RUNNER_TEMP\e2e"
