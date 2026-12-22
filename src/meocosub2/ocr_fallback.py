@@ -176,20 +176,32 @@ class _CueQueue:
         self._waiting = remaining
         self._visible = None
 
+    def _growing(self, cue: _Cue) -> bool:
+        """Report whether the latest read already shows `cue` completed.
+
+        One read does not confirm the longer line, but the next one settles it, so showing the
+        part now would only flash it.
+        """
+        if cue is not self._active or self._candidate is None:
+            return False
+        key, read_at, _ = self._candidate
+        return read_at - cue.started <= GROWS_WITHIN_S and extends(key, cue.key)
+
     def _next_display(self, now: float) -> str | None:
         head = self._waiting[0] if self._waiting else None
-        completes_visible = bool(head and head.answer and head.completes is self._visible)
+        answer = head.answer if head and not self._growing(head) else None
+        completes_visible = bool(head and answer and head.completes is self._visible)
         if self._visible is not None and not completes_visible:
             ended = self._visible.ended
             if ended is None or now - self._shown_at < self._visible.reading_time(self._shown_at):
                 return None
-            if head is not None and head.answer is None and now - ended < MAX_SUCCESSOR_WAIT_S:
+            if head is not None and answer is None and now - ended < MAX_SUCCESSOR_WAIT_S:
                 return None
 
-        if head is not None and head.answer is not None:
+        if head is not None and answer is not None:
             self._waiting.popleft()
-            self._visible = head if head.answer else None
-            return head.answer
+            self._visible = head if answer else None
+            return answer
         self._visible = None
         return "" if self.displayed else None
 

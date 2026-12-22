@@ -1,11 +1,12 @@
 """Subtitles that appear in steps while no subtitle file is available."""
 
 import asyncio
+from time import perf_counter
 
 import pytest
 
 from meocosub2 import ocr_fallback
-from meocosub2.ocr_fallback import extends, run_ocr_fallback
+from meocosub2.ocr_fallback import _CueQueue, extends, run_ocr_fallback
 
 INTERVAL_S = 0.02
 
@@ -51,6 +52,23 @@ async def test_a_partial_line_is_replaced_before_it_is_ever_shown() -> None:
         [("Where are", 0.12), ("Where are you going?", 0.4)], delays={"Where are": 0.25}
     )
     assert [text for text, _ in shown] == ["<Where are you going?>"]
+
+
+@pytest.mark.parametrize(
+    ("next_read", "displayed"),
+    [("Where are you going?", None), ("Where are", "<Where are>"), ("We left", "<Where are>")],
+)
+def test_a_translated_part_waits_when_the_latest_read_completes_it(next_read, displayed) -> None:
+    queue = _CueQueue(0.5)
+    queue.observe("Where are", 1.0)
+    queue.observe("Where are", 1.5)
+    queue._waiting[0].answer = "<Where are>"
+    queue.observe(next_read, 2.0)
+    assert queue._next_display(perf_counter()) == displayed
+
+    queue.observe(next_read, 2.5)
+    if displayed is None:
+        assert [cue.text for cue in queue._waiting] == [next_read]
 
 
 # The part is shown at about 0.4 s and leaves the screen at 0.5 s. Its reading time ends at about
