@@ -53,12 +53,11 @@ def launch(pw):
                 shot("no-webview")
                 raise
             time.sleep(1)
-    studio = None
     while time.time() < deadline:
-        pages = [p for c in browser.contexts for p in c.pages]
-        studio = next((p for p in pages if "127.0.0.1" in p.url and "/overlay" not in p.url and "desktopLaunch" in p.url), None)
-        if studio and studio.locator("button.language-trigger.target").count():
-            return child, browser, studio
+        for page in [p for c in browser.contexts for p in c.pages]:
+            page.wait_for_timeout(100)
+            if "desktopLaunch" in page.url and page.locator("button.language-trigger").count():
+                return child, browser, page
         time.sleep(0.5)
     shot("no-studio")
     raise SystemExit("studio did not open: " + str([p.url for c in browser.contexts for p in c.pages]))
