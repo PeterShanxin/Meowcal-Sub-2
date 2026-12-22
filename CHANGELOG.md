@@ -5,6 +5,7 @@
 The next app release candidate bundles Meowcal Core 0.3.7. This entry describes
 the candidate. The currently published Sub 2 release is v0.4.3.
 
+- Meowcal Sub 2 now runs on Windows 10 22H2 (build 19045) as well as Windows 11, including local translation setup and the Microsoft Store edition.
 - A power cut or a full disk while settings are being saved no longer loses your subtitle provider keys. The app keeps a backup of the settings and restores it if the file is damaged.
 - The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a backup source. Settings shows the downloaded size.
 - Local translation on the CPU uses less processor time between subtitles.
@@ -27,6 +28,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 
 下一次妙影 2 发行的候选版本将附带 Meowcal Core 0.3.7。以下是候选版本的变化。当前已发布的妙影 2 版本为 v0.4.3。
 
+- 妙影 2 现在支持 Windows 10 22H2（build 19045），本地翻译设置和 Microsoft Store 版同样可用；Windows 11 照常支持。
 - 保存设置时断电或磁盘写满，不会再丢失字幕来源的密钥。应用会保留一份设置备份，文件损坏时自动恢复。
 - 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能改用备用下载源。设置里会显示已下载的大小。
 - 用 CPU 翻译时，两句字幕之间占用的处理器更少。

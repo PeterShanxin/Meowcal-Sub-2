@@ -13,7 +13,8 @@ This guide covers v0.4.3. See the [release notes](releases/v0.4.3.md) for downlo
 
 ## Install and first launch
 
-Install from the [Microsoft Store](https://apps.microsoft.com/detail/9NH782JNLWJP) on Windows 11. The Store
+Install from the [Microsoft Store](https://apps.microsoft.com/detail/9NH782JNLWJP)
+on Windows 11 or Windows 10 22H2. The Store
 selects the matching architecture and manages app updates.
 
 Alternatively, get the Windows package matching your architecture from
@@ -46,7 +47,7 @@ Get-FileHash .\meowcal-sub-2-v*-windows-arm64-portable.zip -Algorithm SHA256
 
 Source-checkout setup is in the [developer guide](developer-guide.md).
 
-The desktop app needs Microsoft WebView2. Windows OCR needs the Windows language
+The desktop app needs Windows 11 or Windows 10 22H2, and Microsoft WebView2. Windows OCR needs the Windows language
 pack for the language on screen. To add one, add the language in Windows
 **Settings → Time & language → Language & region**; Windows may ask for
 administrator permission or a restart. Restart Meowcal Sub 2 after the pack is
