@@ -11,7 +11,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: windows-2022, arch: x64 }
+          - { runner: windows-2022, arch: x64, fixed: "no" }
+          - { runner: windows-2022, arch: x64, fixed: "yes" }
+          - { runner: windows-2025, arch: x64, fixed: "yes" }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", RUN_ID: "51106629364", SHA: "f5660a57228a156d63a89de20d7332b59bcbde9f" }
@@ -31,7 +33,9 @@ jobs:
         run: |
           $setup = Get-Item package/*-setup.exe
           Start-Process $setup.FullName -ArgumentList '/S','/NS',"/D=$env:RUNNER_TEMP\sub2" -Wait
-          Get-ChildItem "$env:RUNNER_TEMP\sub2" | Select-Object Name
+          $target = Get-ChildItem "$env:RUNNER_TEMP\sub2\backend" -Recurse -Filter ocr_fallback.py | Select-Object -First 1
+          $target.FullName
+          if ('${{ matrix.fixed }}' -eq 'yes') { Copy-Item evidence/ocr_fallback_fixed.py $target.FullName; Get-ChildItem $target.DirectoryName -Recurse -Filter 'ocr_fallback*.pyc' | Remove-Item }
       - name: Let the test read the app's own pages
         shell: pwsh
         run: |
@@ -53,46 +57,7 @@ jobs:
         shell: bash
         run: |
           git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
-          mkdir -p "shots/${{ matrix.arch }}"
-          cp "$RUNNER_TEMP"/e2e/shots/*.png "shots/${{ matrix.arch }}/" || true
+          mkdir -p "shots/${{ matrix.runner }}-${{ matrix.fixed }}"
+          cp "$RUNNER_TEMP"/e2e/shots/*.png "shots/${{ matrix.runner }}-${{ matrix.fixed }}/" || true
           git add shots; git commit -qm "temp: pictures ${{ matrix.arch }}" || true
-          for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/250-evidence && git push -q origin HEAD:tmp/250-evidence && break; sleep 5; done
-  upgrade:
-    runs-on: windows-2025
-    timeout-minutes: 45
-    env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", GH_TOKEN: "${{ github.token }}" }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with: { python-version: "3.13" }
-      - run: python -m pip install -q pillow playwright
-      - shell: bash
-        run: gh release download v0.4.3 -R PeterShanxin/Meowcal-Sub-2 -p '*x64-setup.exe' -D old
-      - uses: actions/download-artifact@v8
-        with:
-          name: meowcal-sub-2-windows-x64-f5660a57228a156d63a89de20d7332b59bcbde9f
-          path: package
-          run-id: 51106629364
-          github-token: ${{ github.token }}
-      - name: Let the test read the app's own pages
-        shell: pwsh
-        run: |
-          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-          New-Item $key -Force | Out-Null
-          Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333'
-      - name: Use v0.4.3, then upgrade
-        shell: pwsh
-        run: |
-          Start-Process (Get-Item old/*-setup.exe).FullName -ArgumentList '/S','/NS',"/D=$env:RUNNER_TEMP\sub2" -Wait
-          python evidence/e2e.py "$env:RUNNER_TEMP\sub2" "$env:RUNNER_TEMP\old"
-          Remove-Item "$env:APPDATA\meowcal-sub-2\config.toml"
-          Start-Process (Get-Item package/*-setup.exe).FullName -ArgumentList '/S','/NS','/UPDATE',"/D=$env:RUNNER_TEMP\sub2" -Wait
-          python evidence/e2e.py "$env:RUNNER_TEMP\sub2" "$env:RUNNER_TEMP\e2e" upgrade
-      - name: Keep the pictures on this branch
-        if: always()
-        shell: bash
-        run: |
-          git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
-          mkdir -p shots/upgrade; cp "$RUNNER_TEMP"/e2e/shots/*.png shots/upgrade/ || true
-          git add shots; git commit -qm "temp: pictures upgrade" || true
           for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/250-evidence && git push -q origin HEAD:tmp/250-evidence && break; sleep 5; done

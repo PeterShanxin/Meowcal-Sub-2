@@ -15,15 +15,23 @@ canvas = tk.Canvas(root, width=W, height=H, bg="#27405c", highlightthickness=0)
 canvas.pack()
 hills = [canvas.create_oval(0, 0, 1, 1, fill=c, outline="") for c in ("#35597f", "#3f6d5a", "#6b5a3c")]
 # (start, end, text): the second and third captions appear in two steps.
-CUES = [
-    (2.0, 5.5, "The train leaves at seven."),
-    (7.0, 7.6, "I waited for you"),
-    (7.6, 11.5, "I waited for you at the old station."),
-    (13.0, 14.6, "She opened the door"),
-    (14.6, 18.5, "She opened the door and said nothing."),
-    (20.0, 23.5, "Are you coming with us tonight?"),
-    (25.0, 28.5, "Then we should go now."),
+CUES = [(2.0, 5.5, "The train leaves at seven.")]
+PAIRS = [
+    ("I waited for you", "I waited for you at the old station.", 0.4),
+    ("She opened the door", "She opened the door and said nothing.", 0.6),
+    ("We could have gone", "We could have gone home before the rain.", 0.7),
+    ("My brother told me", "My brother told me about your plan.", 0.8),
+    ("The old man sold", "The old man sold his boat last winter.", 0.5),
+    ("Nobody knows", "Nobody knows where the key is.", 0.6),
+    ("He never forgot", "He never forgot the smell of the sea.", 0.7),
+    ("Please tell them", "Please tell them that dinner is ready.", 0.8),
+    ("I will find", "I will find a better way tomorrow.", 0.9),
 ]
+at = 7.0
+for half, full, gap in PAIRS:
+    CUES += [(at, at + gap, half), (at + gap, at + gap + 3.2, full)]
+    at += gap + 4.4
+CUES.append((at, at + 3.5, "Then we should go now."))
 items = []
 started = None
 shown = object()
