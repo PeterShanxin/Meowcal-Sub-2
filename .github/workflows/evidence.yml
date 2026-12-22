@@ -11,7 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: windows-11-arm, arch: arm64 }
+          - { runner: windows-11-arm, arch: arm64, fixed: "yes" }
+          - { runner: windows-11-arm, arch: arm64, fixed: "no" }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", RUN_ID: "51106629364", SHA: "f5660a57228a156d63a89de20d7332b59bcbde9f" }
@@ -32,7 +33,7 @@ jobs:
           $setup = Get-Item package/*-setup.exe
           Start-Process $setup.FullName -ArgumentList '/S','/NS',"/D=$env:RUNNER_TEMP\sub2" -Wait
           $target = Get-ChildItem "$env:RUNNER_TEMP\sub2\backend" -Recurse -Filter ocr_fallback.py | Select-Object -First 1
-          Copy-Item evidence/ocr_fallback_fixed.py $target.FullName; Get-ChildItem $target.DirectoryName -Recurse -Filter 'ocr_fallback*.pyc' | Remove-Item
+          if ('${{ matrix.fixed }}' -eq 'yes') { Copy-Item evidence/ocr_fallback_fixed.py $target.FullName; Get-ChildItem $target.DirectoryName -Recurse -Filter 'ocr_fallback*.pyc' | Remove-Item }
       - name: Let the test read the app's own pages
         shell: pwsh
         run: |
@@ -46,6 +47,9 @@ jobs:
         if: always()
         shell: pwsh
         run: |
+          Get-Content "$env:APPDATA\meowcal-sub-2\logs\meowcal-sub-2.log" -Tail 60
+          Get-Content "$env:APPDATA\meowcal-sub-2\logs\meowcal-sub-2.events.jsonl" -Tail 60
+          Get-ChildItem "$env:APPDATA\meowcal-sub-2\logs" -Recurse -Filter '*.js*' | Where-Object FullName -Match runtime | ForEach-Object { Get-Content $_.FullName }
           Get-ChildItem "$env:APPDATA\meowcal-sub-2" -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
           Get-Process 'meowcal-sub-2-shell','meowcal-core','llama-server' -ErrorAction SilentlyContinue | Format-Table
           exit 0
@@ -54,7 +58,7 @@ jobs:
         shell: bash
         run: |
           git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
-          mkdir -p "shots/${{ matrix.arch }}"
-          cp "$RUNNER_TEMP"/e2e/shots/*.png "shots/${{ matrix.arch }}/" || true
+          mkdir -p "shots/${{ matrix.arch }}-${{ matrix.fixed }}"
+          cp "$RUNNER_TEMP"/e2e/shots/*.png "shots/${{ matrix.arch }}-${{ matrix.fixed }}/" || true
           git add shots; git commit -qm "temp: pictures ${{ matrix.arch }}" || true
           for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/250-evidence && git push -q origin HEAD:tmp/250-evidence && break; sleep 5; done
