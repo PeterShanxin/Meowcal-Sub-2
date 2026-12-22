@@ -2,18 +2,10 @@ import type { JSX } from "react";
 import { useEffect, useRef, useState } from "react";
 import { configureAcceleration } from "../hooks/use-automatic-start";
 import { api } from "../hooks/use-api";
-import { getLocale, localizeError, t } from "../i18n";
-import { engineInstallProgress } from "../lib/engine-install-progress";
+import { localizeError, t } from "../i18n";
+import { downloadSize, engineInstallProgress } from "../lib/engine-install-progress";
 import type { AutomaticProfile, EngineStatus } from "../lib/types";
 import "./automatic-translation.css";
-
-export function downloadSize(bytes: number): string {
-  return new Intl.NumberFormat(getLocale(), {
-    style: "unit",
-    unit: "megabyte",
-    maximumFractionDigits: 1,
-  }).format(bytes / 1_000_000);
-}
 
 interface OfferProps {
   profile: AutomaticProfile;

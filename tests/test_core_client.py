@@ -6,11 +6,12 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
 
-from meocosub2 import core_client, core_process
+from meocosub2 import core_client, core_process, core_protocol
 from meocosub2.core_client import (
     CORE_CAPABILITIES,
     CoreClient,
@@ -765,3 +766,82 @@ def test_concurrent_cleanup_closes_job_handle_once(mocker):
         release.set()
         cleanup.join(1)
     kernel.CloseHandle.assert_called_once_with(123)
+
+
+def _slow_transfer(process, frame) -> None:
+    """Answer after 0.6 s, reporting transferred bytes on the way."""
+
+    def run() -> None:
+        for percent in (10, 20, 30):
+            process.send(frame["id"], event="progress", message="CORE_INSTALL_BYTES: 16384")
+            process.send(
+                frame["id"], event="progress", message=f"Model: {percent}% [bytes:{percent}]"
+            )
+            time.sleep(0.2)
+        process.send(frame["id"], result={"installed": True})
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_transferred_bytes_keep_a_long_install_alive_and_out_of_the_interface(
+    client_factory, monkeypatch, asynchronous
+) -> None:
+    monkeypatch.setattr(core_protocol, "TRANSFER_GRACE_S", 0.4)
+    client, processes = client_factory(_slow_transfer)
+    progress: list[str] = []
+    if asynchronous:
+        result = asyncio.run(
+            client.request("checkRepair", {}, timeout_s=0.3, progress=progress.append)
+        )
+    else:
+        result = client.request_sync("install", {}, timeout_s=0.3, progress=progress.append)
+
+    assert result == {"installed": True}
+    assert progress == ["Model: 10% [bytes:10]", "Model: 20% [bytes:20]", "Model: 30% [bytes:30]"]
+    assert processes[0].alive
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_an_install_stops_when_transferred_bytes_stop_arriving(
+    client_factory, monkeypatch, asynchronous
+) -> None:
+    monkeypatch.setattr(core_protocol, "TRANSFER_GRACE_S", 0.3)
+
+    def stall(process, frame) -> None:
+        process.send(frame["id"], event="progress", message="CORE_INSTALL_BYTES: 16384")
+        process.send(frame["id"], event="progress", message="Model download reconnecting.")
+
+    client, processes = client_factory(stall)
+    started = time.monotonic()
+    with pytest.raises(CoreTimeoutError, match="no more data arrived"):
+        if asynchronous:
+            asyncio.run(client.request("checkRepair", {}, timeout_s=0.1))
+        else:
+            client.request_sync("install", {}, timeout_s=0.1)
+    assert 0.25 < time.monotonic() - started < 2
+    assert not processes[0].alive
+
+
+@pytest.mark.parametrize(
+    "message", ["CORE_INSTALL_BYTES: 0", "CORE_INSTALL_BYTES: many", "Model: 42% [bytes:42]"]
+)
+def test_only_written_bytes_extend_a_request(client_factory, monkeypatch, message) -> None:
+    monkeypatch.setattr(core_protocol, "TRANSFER_GRACE_S", 5)
+    client, processes = client_factory(
+        lambda process, frame: process.send(frame["id"], event="progress", message=message)
+    )
+    with pytest.raises(CoreTimeoutError, match=r"Core install exceeded 0\.1s"):
+        client.request_sync("install", {}, timeout_s=0.1)
+    assert not processes[0].alive
+
+
+def test_an_early_transfer_never_shortens_the_original_limit(client_factory, monkeypatch) -> None:
+    monkeypatch.setattr(core_protocol, "TRANSFER_GRACE_S", 0.05)
+
+    def handler(process, frame) -> None:
+        process.send(frame["id"], event="progress", message="CORE_INSTALL_BYTES: 16384")
+        threading.Timer(0.3, process.send, (frame["id"],), {"result": {"installed": True}}).start()
+
+    client, _ = client_factory(handler)
+    assert client.request_sync("install", {}, timeout_s=5) == {"installed": True}
