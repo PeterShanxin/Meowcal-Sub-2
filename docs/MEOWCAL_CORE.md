@@ -84,7 +84,7 @@ the next start.
   earlier releases. Czech, Dutch, Filipino, Indonesian, Italian, Malay, Polish
   and Portuguese read with the embedded recognizer, and Kazakh, Mongolian,
   Russian, Tamil, Thai and Ukrainian with a recognizer pack.
-- Core 0.3.3 lists the admitted `korean` pack before Windows `ko-KR`. With a
+- Core 0.3.3 and later list the admitted `korean` pack before Windows `ko-KR`. With a
   source file, Automatic tries the installed pack first. Without a source file
   it tries Windows first, even when a target file is present. Explicit
   PP-OCRv6 tries the pack in either mode. If the pack is missing or fails to
@@ -233,10 +233,22 @@ When translation is verified and acceleration is uninstalled, the result reads t
 
 ## HY-MT download progress
 
-Settings renders Core's model percentage and optional ETA from the install
-progress message. During a stall, reconnection, or verification it displays
-the stage reported by Core. An older pinned Core continues to show percentage
-only. During repair, the independent BGE installer reports its own transfer percentage and estimates remaining time from bytes received.
+Settings renders Core's model percentage, saved size, and optional ETA from the
+install progress message. During a stall, reconnection, source change, or
+verification it displays the stage reported by Core. An older pinned Core
+continues to show percentage only.
+
+Core also reports the bytes it has just written or verified
+(`CORE_INSTALL_BYTES: 16384`). The Core client consumes these reports; they
+never reach the interface. Each one keeps the running request alive for another
+330 seconds, which covers the engine start, sample translation and performance
+check after the last byte. A slow download can therefore run past the request's
+original limit (1,810 seconds for `install`, 3,800 seconds for `checkRepair`),
+and stops when bytes stop arriving. Retry and stage messages do not extend a
+request. Core keeps the partial model, so a retry continues it. Core itself
+limits an acceleration download to 3,600 seconds.
+
+During repair, the independent BGE installer reports its own transfer percentage and estimates remaining time from bytes received.
 
 ## Automatic translation profile
 

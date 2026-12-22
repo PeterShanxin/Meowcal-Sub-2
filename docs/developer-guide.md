@@ -283,6 +283,11 @@ a shell rebuild.
    1 and 2 use the same timed display. Path 3 joins it when the generated track
    is ready. Path 4 displays live translations from the selected screen area.
    It queues confirmed reads in capture order without blocking OCR on inference.
+   A line that contains the current cue's text and is first read within two
+   seconds of that cue completes it, such as a caption that fades in or gains a
+   second row. The partial cue is dropped if the viewer has not seen it. If it is
+   on screen, the full translation replaces it without waiting for its reading
+   time. A word that only grew ("can" to "can't") starts a new cue.
    Late answers get a reading interval; after 15 seconds of backlog or 32 queued
    cues, the queue skips older work to catch up. Region changes, capture loss,
    and stopping discard pending work. This queue does not drive any file track.
@@ -570,6 +575,8 @@ Windows-managed data directory, see [Microsoft Store edition](microsoft-store.md
 | Data | Location |
 | --- | --- |
 | Configuration | `%APPDATA%\meowcal-sub-2\config.toml` |
+| Configuration backup, refreshed on each save | `%APPDATA%\meowcal-sub-2\config.bak.toml` |
+| Damaged configuration kept for inspection | `%APPDATA%\meowcal-sub-2\config.corrupt.toml` |
 | Runtime token (deleted when `serve` exits normally) | `%APPDATA%\meowcal-sub-2\runtime.json` |
 | TMDb cache | `%APPDATA%\meowcal-sub-2\tmdb_cache.json` |
 | Corrected subtitle copies | `%APPDATA%\meowcal-sub-2\subtitles\corrected` |
@@ -582,6 +589,15 @@ Windows-managed data directory, see [Microsoft Store edition](microsoft-store.md
 | Core executable | `core\meowcal-core.exe` in the app folder, or `src-tauri\resources\core\meowcal-core.exe` in a checkout; the shell passes it as `MEOWCAL_CORE_EXE` |
 
 [config.example.toml](../config.example.toml) shows the configuration format.
+
+`config_store.py` writes a complete file beside the configuration, flushes it to
+disk and then replaces the old one, so an interrupted save keeps the previous
+settings. If the configuration is damaged at startup, the backend restores the
+backup and keeps the damaged file. If another program has locked the file, the
+backend uses the backup for that run and refuses to save over the locked file;
+a restart loads it. The shell reads the port and language with the same
+fallback. A missing configuration is a reset: the app starts with its defaults.
+All three files can hold provider credentials.
 
 ## Pinned Meowcal Core
 

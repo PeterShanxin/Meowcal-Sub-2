@@ -80,7 +80,7 @@ Get-FileHash .\meowcal-sub-2-v*-windows-arm64-portable.zip -Algorithm SHA256
 
 打开**设置 → 翻译**，选择**下载翻译引擎**。这会下载约 1.1 GB 的模型数据和运行时。下载失败时，请选择**重新下载**。Meowcal Core 会校验翻译引擎，并把它与应用分开存放。GitHub 版可以导入早先的 Meowcal 安装中经过校验且版本匹配的文件。不需要安装 Sub 1。
 
-使用支持下载估时的 Core 时，收到足够的模型数据后会显示预计剩余时间。等待数据、重连或校验时会显示当前阶段。
+下载模型时会显示已下载的大小和百分比，收到足够的数据后还会显示预计剩余时间。等待数据、重连、改用备用下载源或校验时会显示当前阶段。网速慢时，只要还在收到数据，下载就会继续。如果一直收不到数据，安装会停止；选择**重新下载**会接着已下载的部分继续。
 
 Core 支持自动校准且有兼容的加速组件时，点击开始并选好捕获区域后，工作室可能提示下载。每个组件只提示一次。选择**下载后开始**会先下载组件、测试翻译性能，再开始已准备的会话。选择**跳过并开始**会沿用当前设置。停止同步后，打开**设置 → 检查与修复**运行检查，即可在结果中选择**下载加速组件**。如需重新校准，可前往**设置 → 翻译 → 翻译加速**。如果设置提示当前使用 CPU 且已锁定，重启妙影2后再校准。
 
@@ -215,7 +215,7 @@ PP-OCRv6 包含在 Core 中，不需要 Windows 语言包。在记录的测试�
 
 ## 存储的数据和网络连接
 
-GitHub 版的配置文件位于 `%APPDATA%\meowcal-sub-2\config.toml`。[config.example.toml](../config.example.toml) 展示了配置格式；通常通过设置修改即可。更改工作室端口需要重启。下载的字幕缓存在 `%USERPROFILE%\.cache\meowcal-sub-2`。
+GitHub 版的配置文件位于 `%APPDATA%\meowcal-sub-2\config.toml`。[config.example.toml](../config.example.toml) 展示了配置格式；通常通过设置修改即可。更改工作室端口需要重启。应用会在同一文件夹里保留一份备份 `config.bak.toml`，设置文件损坏时会自动用它恢复。要重置应用，请先关闭应用，再删除 `config.toml`。这两个文件，以及可能出现的 `config.corrupt.toml`，都可能包含你的字幕来源凭据。下载的字幕缓存在 `%USERPROFILE%\.cache\meowcal-sub-2`。
 
 Microsoft Store 版独立保存设置、凭据、字幕缓存、模型和 WebView 数据，根目录为 `%LOCALAPPDATA%\Packages\ShanxinLi.MeowcalSub2_hs4jcn39rmtjt\LocalState`。从 GitHub 版切换时，请重新填写字幕来源凭据。商店版默认端口为 8766，GitHub 版为 8765。
 

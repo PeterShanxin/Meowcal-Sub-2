@@ -5,6 +5,9 @@
   "Wait for the session to finish stopping.": "请等当前会话停止后再开始。",
   "Acceleration setup could not finish.": "未能完成翻译加速设置。",
   "Checking Automatic translation performance...": "正在测试自动翻译性能…",
+  "Setup stopped because no more data arrived. Try again to continue the download.": "一直没有收到新数据，安装已停止。重试会接着下载。",
+  "Install failed ({error}); restored the last known-good engine.": "安装失败（{error}），已恢复上一个可用的引擎。",
+  "The existing translation runtime is ready; Snapdragon acceleration is unavailable.": "翻译引擎可以使用，骁龙加速组件暂时没装上。",
   "Downloading the optional Snapdragon translation runtime...": "正在下载可选的骁龙翻译加速组件…",
   "Finish preparing or stop sync before changing acceleration.": "请等字幕准备完成，或停止同步，再更改翻译加速设置。",
   "Wait for the translation engine setup to finish.": "请等待翻译引擎设置完成。",
@@ -34,6 +37,8 @@
   "Reopen this file before saving.": "保存前请重新打开这个文件。",
   "Corrected copies saved and ready for sync. Playback offset reset to 0 ms.": "修正后的副本已保存，可以同步了。播放偏移已重置为 0 毫秒。",
   "Could not save subtitles.": "无法保存字幕。",
+  "Could not save settings. Check the free disk space, and close other programs that use the settings file.": "无法保存设置。请检查磁盘剩余空间，并关闭正在使用设置文件的其他程序。",
+  "Your saved settings could not be read when the app started. Restart the app to load them, then change settings.": "启动时没能读取已保存的设置。请重启应用重新读取，再修改设置。",
   "Could not edit this subtitle.": "无法编辑这条字幕。",
   "Invalid timing values.": "时间数值无效。",
   "{file}:{line}:{column}: {message}": "{file} 第 {line} 行第 {column} 列：{message}",
@@ -247,5 +252,11 @@
   "Verifying the recognizer pack…": "正在校验识别包…",
   "Preparing acceleration…": "正在准备加速组件…",
   "Checking Windows, memory, and storage...": "正在检查 Windows、内存和存储空间…",
-  "Translation runtime verified.": "翻译运行时已通过校验。"
+  "Translation runtime verified.": "翻译运行时已通过校验。",
+  "Preparing the bundled translation runtime...": "正在准备内置的翻译引擎…",
+  "Downloading the translation runtime...": "正在下载翻译引擎…",
+  "Installing or repairing the translation runtime...": "正在安装翻译引擎…",
+  "HY-MT model already downloaded.": "翻译模型已下载。",
+  "Warming up and checking a sample translation...": "正在翻译测试样句…",
+  "Local Translation Engine verified.": "翻译引擎已通过校验，正在收尾…"
 }

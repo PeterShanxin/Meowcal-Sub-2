@@ -138,9 +138,11 @@ about 1.1 GB of model data plus the runtime. If the download fails, choose
 separately from the app. In the GitHub edition, matching verified artifacts from an earlier Meowcal
 installation can be imported. Sub 1 is not required.
 
-With a Core build that reports download estimates, the model download shows
-the approximate time remaining once enough data has arrived. The status
-shows waiting, reconnecting, or verification as those stages happen.
+The model download shows the downloaded size, the percentage, and the
+approximate time remaining once enough data has arrived. The status shows
+waiting, reconnecting, a backup source, or verification as those stages happen.
+On a slow connection, the download continues as long as data arrives. If no more
+data arrives, setup stops; **Retry download** continues from the saved part.
 
 When Core supports automatic calibration and a compatible acceleration component
 is available, the studio can offer the download as you start a prepared session,
@@ -368,6 +370,10 @@ readable text inside the selected area.
 In the GitHub edition, configuration lives at `%APPDATA%\meowcal-sub-2\config.toml`.
 [config.example.toml](../config.example.toml) shows the configuration format;
 Settings is the usual way to edit it. Changing the studio port requires a restart.
+The app keeps a backup, `config.bak.toml`, in the same folder and restores it if
+the settings file is damaged. To reset the app, close it and delete `config.toml`.
+Both files, and `config.corrupt.toml` if it exists, can hold your provider
+credentials.
 Downloaded subtitles are cached under `%USERPROFILE%\.cache\meowcal-sub-2`.
 
 The Store edition keeps separate settings, credentials, subtitle cache, models
