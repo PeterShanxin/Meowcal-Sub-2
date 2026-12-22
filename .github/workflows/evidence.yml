@@ -10,10 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-2025]
-        arch: [x64]
-        fixed: ["no", "yes"]
-        round: [1, 2, 3, 4]
+        include:
+          - { runner: windows-11-arm, arch: arm64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", RUN_ID: "51106629364", SHA: "f5660a57228a156d63a89de20d7332b59bcbde9f" }
@@ -34,8 +32,7 @@ jobs:
           $setup = Get-Item package/*-setup.exe
           Start-Process $setup.FullName -ArgumentList '/S','/NS',"/D=$env:RUNNER_TEMP\sub2" -Wait
           $target = Get-ChildItem "$env:RUNNER_TEMP\sub2\backend" -Recurse -Filter ocr_fallback.py | Select-Object -First 1
-          $target.FullName
-          if ('${{ matrix.fixed }}' -eq 'yes') { Copy-Item evidence/ocr_fallback_fixed.py $target.FullName; Get-ChildItem $target.DirectoryName -Recurse -Filter 'ocr_fallback*.pyc' | Remove-Item }
+          Copy-Item evidence/ocr_fallback_fixed.py $target.FullName; Get-ChildItem $target.DirectoryName -Recurse -Filter 'ocr_fallback*.pyc' | Remove-Item
       - name: Let the test read the app's own pages
         shell: pwsh
         run: |
@@ -52,3 +49,12 @@ jobs:
           Get-ChildItem "$env:APPDATA\meowcal-sub-2" -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
           Get-Process 'meowcal-sub-2-shell','meowcal-core','llama-server' -ErrorAction SilentlyContinue | Format-Table
           exit 0
+      - name: Keep the pictures on this branch
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
+          mkdir -p "shots/${{ matrix.arch }}"
+          cp "$RUNNER_TEMP"/e2e/shots/*.png "shots/${{ matrix.arch }}/" || true
+          git add shots; git commit -qm "temp: pictures ${{ matrix.arch }}" || true
+          for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/250-evidence && git push -q origin HEAD:tmp/250-evidence && break; sleep 5; done
