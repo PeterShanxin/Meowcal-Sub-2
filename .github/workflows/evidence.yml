@@ -3,54 +3,25 @@ on:
   push:
     branches: [tmp/247-evidence]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  run:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: windows-2025, arch: x64, py: "3.11" }
-          - { runner: windows-11-arm, arch: arm64, py: "3.14.7" }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+  shots:
+    runs-on: windows-2025
+    timeout-minutes: 15
     env:
       PYTHONIOENCODING: utf-8
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v7
-        with: { path: after, persist-credentials: false }
+        with: { path: after }
       - uses: actions/checkout@v7
         with: { path: before, ref: main, persist-credentials: false }
       - uses: actions/setup-python@v7
-        with: { python-version: "${{ matrix.py }}", architecture: "${{ matrix.arch }}" }
+        with: { python-version: "3.11" }
       - run: python -m pip install -q -e "after[dev]"
-      - name: Core 0.3.7
-        shell: pwsh
-        working-directory: after
-        run: ./scripts/fetch-meowcal-core.ps1; Get-ChildItem src-tauri/resources/core
-      - name: Before, limit shorter than the download
-        shell: pwsh
+      - run: python -m playwright install --only-shell chromium
+      - shell: pwsh
         run: |
-          $env:PYTHONPATH="$PWD/before/src"; $env:MEOWCAL_CORE_EXE="$PWD/after/src-tauri/resources/core/meowcal-core.exe"
-          $env:MEOWCAL_CORE_STORAGE_ROOT="$env:RUNNER_TEMP/core-before"
-          python after/evidence/install.py 6
-          exit 0
-      - name: After, the same limit
-        shell: pwsh
-        run: |
-          $env:PYTHONPATH="$PWD/after/src"; $env:MEOWCAL_CORE_EXE="$PWD/after/src-tauri/resources/core/meowcal-core.exe"
-          $env:MEOWCAL_CORE_STORAGE_ROOT="$env:RUNNER_TEMP/core-after"
-          python after/evidence/install.py 6 use
-      - name: Leftover processes
-        if: always()
-        shell: pwsh
-        run: Get-Process llama-server,meowcal-core -ErrorAction SilentlyContinue | Format-Table; exit 0
-      - name: Screenshots
-        if: matrix.arch == 'x64'
-        shell: pwsh
-        run: |
-          python -m playwright install --only-shell chromium
           mkdir shots
           foreach ($side in 'before','after') {
             Copy-Item after/evidence/shots.py "$side/tests/test_shots.py"
@@ -59,6 +30,15 @@ jobs:
             python -m pytest -q tests/test_shots.py
             Pop-Location
           }
-      - uses: actions/upload-artifact@v4
-        if: matrix.arch == 'x64'
-        with: { name: shots, path: shots, retention-days: 1 }
+      - name: Publish the pictures for the PR body
+        shell: bash
+        run: |
+          cd after
+          git config user.name "LI SHANXIN"
+          git config user.email "128674037+PeterShanxin@users.noreply.github.com"
+          git checkout --orphan evidence/247-install-progress
+          git rm -rfq --cached .
+          for side in before after; do for f in ../shots/$side/*.png; do cp "$f" "$side-$(basename $f)"; done; done
+          git add before-*.png after-*.png
+          git commit -qm "docs(evidence): install progress before and after"
+          git push -f origin HEAD:refs/heads/evidence/247-install-progress
