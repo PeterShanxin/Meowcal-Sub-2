@@ -120,6 +120,20 @@ def test_a_locked_backup_is_kept_when_the_settings_are_damaged(path, lock) -> No
     assert load_config(path) == KEYS
 
 
+def test_a_backup_is_kept_when_both_files_were_locked_and_the_settings_are_damaged(
+    path, lock
+) -> None:
+    save_config(KEYS, path)
+    path.write_bytes(b"")
+    lock.update({path, backup_path(path)})
+    assert load_config(path) == AppConfig()
+
+    lock.clear()
+    with pytest.raises(SettingsSaveError, match="Restart the app"):
+        save_config(AppConfig(), path)
+    assert load_config(path) == KEYS
+
+
 def test_saves_resume_once_the_locked_file_is_gone(path, lock) -> None:
     save_config(KEYS, path)
     lock.add(path)

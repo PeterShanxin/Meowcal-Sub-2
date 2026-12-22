@@ -30,10 +30,10 @@ class SettingsSaveError(RuntimeError):
     """The settings were not written, and the file on disk was left as it was."""
 
 
-# For a settings path, the file that could not be read at startup: the settings themselves, or
-# the backup that should have replaced damaged settings. It may hold the only good copy, so
-# nothing is saved over the pair until that file proves missing or damaged.
-_unread: dict[Path, Path] = {}
+# For a settings path, the files that could not be read at startup: the settings themselves, the
+# backup that should have replaced them, or both. Either may hold the only good copy, so nothing
+# is saved over the pair until every one of them proves missing or damaged.
+_unread: dict[Path, list[Path]] = {}
 
 
 def backup_path(path: Path) -> Path:
@@ -101,7 +101,7 @@ def load_document(path: Path) -> dict[str, Any]:
     except FileNotFoundError:
         return {}
     except OSError as error:
-        _unread[path] = path
+        _unread[path] = [path]
         logger.warning("Could not read the settings file (%s)", type(error).__name__)
         return _read_backup(path) or {}
     except _DamagedError as error:
@@ -117,7 +117,7 @@ def _read_backup(path: Path) -> dict[str, Any] | None:
     except (FileNotFoundError, _DamagedError):
         return None
     except OSError as error:
-        _unread.setdefault(path, backup_path(path))
+        _unread.setdefault(path, []).append(backup_path(path))
         logger.warning("Could not read the settings backup (%s)", type(error).__name__)
         return None
 
@@ -143,9 +143,9 @@ def _recover(path: Path) -> dict[str, Any]:
 def save_document(path: Path, document: dict[str, Any]) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        if path in _unread:
-            _require_unusable(_unread[path])
-            del _unread[path]
+        for unread in _unread.get(path, []):
+            _require_unusable(unread)
+        _unread.pop(path, None)
         _replace(path, lambda handle: tomli_w.dump(document, handle))
     except OSError as error:
         logger.warning("Could not save the settings (%s)", type(error).__name__)
