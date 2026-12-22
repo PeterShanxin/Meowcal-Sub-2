@@ -17,6 +17,7 @@ from playwright.sync_api import sync_playwright
 app = Path(sys.argv[1]) / "meowcal-sub-2-shell.exe"
 work = Path(sys.argv[2])
 work.mkdir(parents=True, exist_ok=True)
+UPGRADE = "upgrade" in sys.argv[3:]
 shots = work / "shots"
 shots.mkdir(exist_ok=True)
 profile = Path(os.environ["APPDATA"]) / "meowcal-sub-2"
@@ -102,7 +103,14 @@ with sync_playwright() as pw:
     studio.get_by_role("button", name="Open settings", exact=True).click()
     dialog = studio.get_by_role("dialog", name="Settings", exact=True)
     dialog.get_by_role("button", name="Translation", exact=True).click()
-    dialog.get_by_role("button", name="Download engine", exact=True).click()
+    time.sleep(3)
+    ask = dialog.get_by_role("button", name="Download engine", exact=True)
+    if UPGRADE:
+        print("after the upgrade the settings row says:", dialog.get_by_text("ocal translation", exact=False).all_inner_texts()[:4])
+        check("the upgrade keeps the downloaded model", ask.count() == 0)
+        shot("2-after-upgrade")
+    if ask.count():
+        ask.click()
     began, texts, taken = time.time(), [], False
     status = dialog.get_by_role("status").first
     while time.time() - began < 1500:
