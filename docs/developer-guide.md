@@ -283,6 +283,11 @@ a shell rebuild.
    1 and 2 use the same timed display. Path 3 joins it when the generated track
    is ready. Path 4 displays live translations from the selected screen area.
    It queues confirmed reads in capture order without blocking OCR on inference.
+   A line that contains the current cue's text and is first read within two
+   seconds of that cue completes it, such as a caption that fades in or gains a
+   second row. The partial cue is dropped if the viewer has not seen it. If it is
+   on screen, the full translation replaces it without waiting for its reading
+   time. A word that only grew ("can" to "can't") starts a new cue.
    Late answers get a reading interval; after 15 seconds of backlog or 32 queued
    cues, the queue skips older work to catch up. Region changes, capture loss,
    and stopping discard pending work. This queue does not drive any file track.
