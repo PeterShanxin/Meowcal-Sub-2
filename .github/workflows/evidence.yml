@@ -40,6 +40,14 @@ jobs:
           $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           New-Item $key -Force | Out-Null
           Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333'
+      - name: Take away the first-run privacy page that covers this runner's desktop
+        shell: pwsh
+        run: |
+          Get-Process | Where-Object MainWindowTitle | Select-Object Name, MainWindowTitle | Format-Table
+          Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker, WebExperienceHostApp -ErrorAction SilentlyContinue | Select-Object Name, Id | Format-Table
+          Stop-Process -Name WWAHost, UserOOBEBroker, WebExperienceHostApp -Force -ErrorAction SilentlyContinue
+          Start-Sleep 5
+          exit 0
       - name: Use it
         shell: pwsh
         run: python evidence/e2e.py "$env:RUNNER_TEMP\sub2" "$env:RUNNER_TEMP\e2e"
