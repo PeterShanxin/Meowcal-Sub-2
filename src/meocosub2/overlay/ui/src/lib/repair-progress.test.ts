@@ -30,6 +30,11 @@ it.each([
     "Downloading acceleration part 2/3: 40% · About 2 min left",
     40,
   ],
+  [
+    "Model: 42% (ETA: 168s) [bytes:475730000]",
+    "Downloading model: 475.7 MB (42%) · About 3 min left",
+    42,
+  ],
   ["Runtime: 100%", "Downloading engine: 100%", 100],
 ])("reports completion only within the named stage %s", (event, label, percent) => {
   setUiLanguage("en");

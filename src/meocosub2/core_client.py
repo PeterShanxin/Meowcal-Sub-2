@@ -11,7 +11,6 @@ import threading
 from collections import deque
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from time import monotonic
 from typing import Any
 
 from meocosub2.core_process import (
@@ -33,8 +32,10 @@ from meocosub2.core_protocol import (
     CoreClientError,
     CoreProtocolError,
     CoreTimeoutError,
+    RequestDeadline,
     decode_error,
     hello_params,
+    is_transfer_activity,
     settle_core_task,
     validate_hello,
     validate_payload,
@@ -93,7 +94,7 @@ class CoreClient:
         return self._request_sync(
             method,
             params,
-            timeout_s=timeout_s,
+            deadline=RequestDeadline(method, timeout_s),
             progress=progress,
             payload=payload,
             token=self._request_token(),
@@ -105,7 +106,7 @@ class CoreClient:
         method: str,
         params: dict[str, Any],
         *,
-        timeout_s: float,
+        deadline: RequestDeadline,
         progress: ProgressCallback | None,
         payload: bytes,
         token: int,
@@ -113,37 +114,37 @@ class CoreClient:
         externally_timed: bool = False,
     ) -> dict[str, Any]:
         validate_payload(method, params, payload)
-        if timeout_s <= 0:
-            raise ValueError("timeout_s must be positive")
-        deadline = monotonic() + timeout_s
         while True:
             if cancelled.is_set():
                 raise CoreClientError(f"Core {method} was cancelled")
-            remaining = deadline - monotonic()
+            remaining = deadline.remaining()
             if remaining <= 0:
-                raise CoreTimeoutError("CLIENT_TIMEOUT", f"Core {method} exceeded {timeout_s:.3g}s")
+                raise deadline.error()
             if self._request_lock.acquire(timeout=min(0.05, remaining)):
                 break
         timed_out = threading.Event()
+        finished = threading.Event()
 
-        def expire() -> None:
+        def watch() -> None:
+            while (remaining := deadline.remaining()) > 0:
+                if finished.wait(remaining):
+                    return
             timed_out.set()
             self._abort_if_active(token)
 
-        timer = (
-            None if externally_timed else threading.Timer(max(0, deadline - monotonic()), expire)
-        )
-        if timer is not None:
-            timer.daemon = True
+        def report(message: str) -> None:
+            if is_transfer_activity(message):
+                deadline.transferred()
+            elif progress is not None:
+                progress(message)
+
         try:
             with self._state_lock:
                 self._active_token = token
             if cancelled.is_set():
                 raise CoreClientError(f"Core {method} was cancelled")
-            if timer is not None:
-                timer.start()
-            if timed_out.is_set():
-                raise CoreTimeoutError("CLIENT_TIMEOUT", f"Core {method} exceeded {timeout_s:.3g}s")
+            if not externally_timed:
+                threading.Thread(target=watch, name="meowcal-core-deadline", daemon=True).start()
             process, started = self._ensure_started(cancelled, timed_out)
             if cancelled.is_set():
                 if started:
@@ -151,26 +152,23 @@ class CoreClient:
                 raise CoreClientError(f"Core {method} was cancelled")
             if timed_out.is_set():
                 self._discard(process)
-                raise CoreTimeoutError("CLIENT_TIMEOUT", f"Core {method} exceeded {timeout_s:.3g}s")
-            result = self._exchange(process, method, params, progress, payload)
+                raise deadline.error()
+            result = self._exchange(process, method, params, report, payload)
             if not isinstance(result, dict):
                 self._discard(process)
                 raise CoreProtocolError(f"Core {method} result must be an object")
         except (OSError, ValueError, CoreProtocolError) as error:
             if timed_out.is_set():
-                raise CoreTimeoutError(
-                    "CLIENT_TIMEOUT", f"Core {method} exceeded {timeout_s:.3g}s"
-                ) from error
+                raise deadline.error() from error
             raise
         finally:
-            if timer is not None:
-                timer.cancel()
+            finished.set()
             with self._state_lock:
                 if self._active_token == token:
                     self._active_token = None
             self._request_lock.release()
         if timed_out.is_set():
-            raise CoreTimeoutError("CLIENT_TIMEOUT", f"Core {method} exceeded {timeout_s:.3g}s")
+            raise deadline.error()
         return result
 
     async def request(
@@ -184,12 +182,13 @@ class CoreClient:
     ) -> dict[str, Any]:
         token = self._request_token()
         cancelled = threading.Event()
+        deadline = RequestDeadline(method, timeout_s)
         task = asyncio.create_task(
             asyncio.to_thread(
                 self._request_sync,
                 method,
                 params,
-                timeout_s=timeout_s,
+                deadline=deadline,
                 progress=progress,
                 payload=payload,
                 token=token,
@@ -199,16 +198,13 @@ class CoreClient:
             )
         )
         try:
-            return await asyncio.wait_for(asyncio.shield(task), timeout=timeout_s)
-        except CoreTimeoutError:
-            raise
-        except TimeoutError as error:
+            while (remaining := deadline.remaining()) > 0:
+                if (await asyncio.wait({task}, timeout=remaining))[0]:
+                    return task.result()
             cancelled.set()
             self._abort_if_active(token)
             await settle_core_task(task)
-            raise CoreTimeoutError(
-                "CLIENT_TIMEOUT", f"Core {method} exceeded {timeout_s:.3g}s"
-            ) from error
+            raise deadline.error()
         except asyncio.CancelledError:
             cancelled.set()
             if method == "complete":

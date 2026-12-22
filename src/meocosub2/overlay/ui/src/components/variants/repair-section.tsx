@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import type { AssetRepair } from "../../hooks/use-asset-repair";
 import type { RepairComponent, RepairResult } from "../../hooks/use-api";
 import { localizeError, localizeMessage, t } from "../../i18n";
+import { downloadSize } from "../../lib/engine-install-progress";
 import { repairProgress } from "../../lib/repair-progress";
 import type { EngineStatus } from "../../lib/types";
-import { downloadSize } from "../automatic-translation";
 import "./repair-section.css";
 
 type State = RepairResult["components"][RepairComponent]["state"];

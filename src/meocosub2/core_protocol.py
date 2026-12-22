@@ -2,9 +2,11 @@
 
 import asyncio
 import json
+import re
 from collections.abc import Iterable
 from contextlib import suppress
 from pathlib import Path
+from time import monotonic
 from typing import Any, BinaryIO
 
 CORE_API_VERSION = 1
@@ -25,6 +27,10 @@ CORE_CAPABILITIES = frozenset(
 FRAME_BYTES = 256 * 1024
 OCR_PAYLOAD_BYTES = 64 * 1024 * 1024
 PROGRESS_CHARS = 4096
+# After the last byte, Core still starts the engine, translates a sample and may
+# measure performance. Each of those steps has its own limit inside Core.
+TRANSFER_GRACE_S = 330.0
+_TRANSFER_ACTIVITY = re.compile(r"CORE_INSTALL_BYTES: 0*[1-9]\d*")
 
 
 class CoreClientError(RuntimeError):
@@ -49,6 +55,40 @@ class CoreTimeoutError(TimeoutError, CoreClientError):
 
 class CoreProtocolError(CoreClientError):
     """Core ended or returned a frame outside the pinned protocol."""
+
+
+class RequestDeadline:
+    """The latest moment a request may run. Core's transfer reports push it back."""
+
+    def __init__(self, method: str, timeout_s: float) -> None:
+        if timeout_s <= 0:
+            raise ValueError("timeout_s must be positive")
+        self._method = method
+        self._timeout_s = timeout_s
+        self._at = monotonic() + timeout_s
+        self._extended = False
+
+    def remaining(self) -> float:
+        return self._at - monotonic()
+
+    def transferred(self) -> None:
+        at = monotonic() + TRANSFER_GRACE_S
+        if at > self._at:
+            self._at = at
+            self._extended = True
+
+    def error(self) -> CoreTimeoutError:
+        message = (
+            "Setup stopped because no more data arrived. Try again to continue the download."
+            if self._extended
+            else f"Core {self._method} exceeded {self._timeout_s:.3g}s"
+        )
+        return CoreTimeoutError("CLIENT_TIMEOUT", message)
+
+
+def is_transfer_activity(message: str) -> bool:
+    """Report whether Core wrote or verified bytes. The message is not display text."""
+    return _TRANSFER_ACTIVITY.fullmatch(message) is not None
 
 
 def decode_error(value: Any) -> CoreError | CoreTimeoutError:

@@ -137,9 +137,11 @@ about 1.1 GB of model data plus the runtime. If the download fails, choose
 separately from the app. In the GitHub edition, matching verified artifacts from an earlier Meowcal
 installation can be imported. Sub 1 is not required.
 
-With a Core build that reports download estimates, the model download shows
-the approximate time remaining once enough data has arrived. The status
-shows waiting, reconnecting, or verification as those stages happen.
+The model download shows the downloaded size, the percentage, and the
+approximate time remaining once enough data has arrived. The status shows
+waiting, reconnecting, a backup source, or verification as those stages happen.
+On a slow connection, the download continues as long as data arrives. If no more
+data arrives, setup stops; **Retry download** continues from the saved part.
 
 When Core supports automatic calibration and a compatible acceleration component
 is available, the studio can offer the download as you start a prepared session,

@@ -14,7 +14,7 @@ from time import monotonic
 from typing import Any
 
 from meocosub2.core_client import CoreClient
-from meocosub2.core_protocol import CoreTimeoutError
+from meocosub2.core_protocol import CoreTimeoutError, RequestDeadline
 
 logger = logging.getLogger(__name__)
 WARM_IDLE_SECONDS = 5 * 60
@@ -61,28 +61,22 @@ class TranslationIdle:
                 timer.start()
 
     @contextmanager
-    def request(self, method: str, timeout_s: float) -> Iterator[float]:
+    def request(self, method: str, deadline: RequestDeadline) -> Iterator[None]:
         if method == "shutdown":
             # The idle closer itself sends this request.
-            yield timeout_s
+            yield
             return
         active = method != "status"
         closing = self._enter(active)
         try:
             if closing is not None:
-                deadline = monotonic() + timeout_s
                 try:
-                    closing.result(timeout=timeout_s)
+                    closing.result(timeout=max(0, deadline.remaining()))
                 except TimeoutError as error:
                     raise CoreTimeoutError(
                         "CLIENT_TIMEOUT", f"Core {method} waited for idle shutdown"
                     ) from error
-                timeout_s = deadline - monotonic()
-                if timeout_s <= 0:
-                    raise CoreTimeoutError(
-                        "CLIENT_TIMEOUT", f"Core {method} waited for idle shutdown"
-                    )
-            yield timeout_s
+            yield
         finally:
             self._leave(active)
 
@@ -135,11 +129,11 @@ class TranslationCoreClient(CoreClient):
         self.backend_status = ("unknown", False)
 
     def _request_sync(
-        self, method: str, params: dict[str, Any], *, timeout_s: float, **options: Any
+        self, method: str, params: dict[str, Any], *, deadline: RequestDeadline, **options: Any
     ) -> dict[str, Any]:
         # The worker can still be draining a completion after its asyncio caller was cancelled.
-        with self._idle.request(method, timeout_s) as remaining:
-            result = super()._request_sync(method, params, timeout_s=remaining, **options)
+        with self._idle.request(method, deadline):
+            result = super()._request_sync(method, params, deadline=deadline, **options)
             if method in {"ready", "status"}:
                 self.backend_status = (
                     (
