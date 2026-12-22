@@ -1,43 +1,34 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
-The next app release candidate bundles Meowcal Core 0.3.7. This entry describes
-the candidate. The currently published Sub 2 release is v0.4.3.
+- Local translation into 36 languages, and more languages to read from the screen: Czech, Dutch, Filipino, Indonesian, Italian, Malay, Polish and Portuguese with the built-in reader, and Kazakh, Mongolian, Russian, Tamil, Thai and Ukrainian with a small recognizer pack that **Check & Repair** installs. Korean uses its pack when you have a source subtitle file and Windows OCR otherwise.
+- Runs on Windows 10 22H2 as well as Windows 11.
+- **Settings → Check & Repair** checks translation, acceleration, subtitle recognition and subtitle matching, and fixes what it can from files already on the PC before it offers a download.
+- Local translation measures the PC and chooses between CPU, GPU and a supported NPU. **Start OCR and sync** offers a missing acceleration component once.
+- The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a backup source. Settings shows the size and the time left.
+- Without a subtitle file, a caption that appears in two steps is translated as one line.
+- A power cut or a full disk while settings are being saved no longer loses your subtitle provider keys.
+- The translation model is released after five idle minutes, and translation on the CPU uses less processor time between subtitles.
+- **Settings → Debug → Copy report** copies a report of the last session without any subtitle text.
+- Bundles Meowcal Core 0.3.7.
 
-- Meowcal Sub 2 now runs on Windows 10 22H2 (build 19045) as well as Windows 11, including local translation setup and the Microsoft Store edition.
-- A power cut or a full disk while settings are being saved no longer loses your subtitle provider keys. The app keeps a backup of the settings and restores it if the file is damaged.
-- The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a backup source. Settings shows the downloaded size.
-- Local translation on the CPU uses less processor time between subtitles.
-- The source menu now includes the languages Core can read: Czech, Dutch, Filipino, Indonesian, Italian, Malay, Polish and Portuguese with the built-in reader, and Kazakh, Mongolian, Russian, Tamil, Thai and Ukrainian with a recognizer pack. **Automatic** uses an installed pack and never downloads one; without it, the session uses Windows OCR where that can read the language and otherwise asks you to install the pack in Meowcal Sub. English, Chinese, Japanese, Spanish, French and German keep their current default reader. Korean reads with Windows OCR.
-- Without a subtitle file, a caption that appears in two steps is translated as one line. The strip no longer shows the first half on its own and then the full line.
-- Choose from 38 local translation targets in the studio or Capture settings. Search by language name or code. Changing the source selects its subtitle reader. Translation quality varies by pair.
-- **Settings → Check & Repair** checks translation, acceleration, subtitle recognition and subtitle matching. It shows live progress, restores available local copies first, and offers downloads for remaining issues. On supported devices you can also install acceleration here after skipping the first offer.
-- Local translation measures performance and chooses between CPU, GPU, and a
-  supported NPU. Among those fast enough for subtitles, it picks the one that
-  uses the least CPU and memory. When an existing installation needs an optional
-  acceleration component, **Start OCR and sync** offers it once after you select
-  the capture region. **Skip and start** uses the current setup.
-- Under **Settings → Translation → Translation acceleration**, you can get the
-  component or recalibrate while sync is stopped. If the download fails during
-  Start, the app restores local translation and reports the failure in the dock.
-  If Settings asks you to restart while using CPU, restart the app before
-  recalibrating.
+See the [release notes](docs/releases/v0.5.0.md).
 
 ### 简体中文
 
-下一次妙影 2 发行的候选版本将附带 Meowcal Core 0.3.7。以下是候选版本的变化。当前已发布的妙影 2 版本为 v0.4.3。
+- 本地翻译支持 36 种目标语言和变体，屏幕上能识别的语言也更多：捷克语、荷兰语、菲律宾语、印度尼西亚语、意大利语、马来语、波兰语和葡萄牙语使用内置识别器；哈萨克语、蒙古语、俄语、泰米尔语、泰语和乌克兰语需要一个小的识别包，可在**检查与修复**中安装。韩语在有原文字幕文件时使用识别包，否则使用 Windows OCR。
+- 除 Windows 11 外，也支持 Windows 10 22H2。
+- **设置 → 检查与修复**可检查翻译、翻译加速、字幕识别和字幕匹配，先用电脑上已有的文件修复，仍缺文件时才询问是否下载。
+- 本地翻译会实测这台电脑，在 CPU、GPU 和受支持的 NPU 之间选择。缺少加速组件时，**开始识别并同步**会提示一次。
+- 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能改用备用下载源。设置里会显示大小和剩余时间。
+- 没有字幕文件时，分两步出现的字幕会当成一句来翻译。
+- 保存设置时断电或磁盘写满，不会再丢失字幕来源的密钥。
+- 空闲五分钟后会释放翻译模型；用 CPU 翻译时，两句字幕之间占用的处理器更少。
+- **设置 → 调试 → 复制报告**可以复制最近一次会话的报告，其中不含任何字幕文字。
+- 附带 Meowcal Core 0.3.7。
 
-- 妙影 2 现在支持 Windows 10 22H2（build 19045），本地翻译设置和 Microsoft Store 版同样可用；Windows 11 照常支持。
-- 保存设置时断电或磁盘写满，不会再丢失字幕来源的密钥。应用会保留一份设置备份，文件损坏时自动恢复。
-- 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能改用备用下载源。设置里会显示已下载的大小。
-- 用 CPU 翻译时，两句字幕之间占用的处理器更少。
-- 原文菜单新增 Core 能识别的语言：捷克语、荷兰语、菲律宾语、印度尼西亚语、意大利语、马来语、波兰语和葡萄牙语使用内置识别器，哈萨克语、蒙古语、俄语、泰米尔语、泰语和乌克兰语使用识别包。**自动**会使用已安装的识别包，从不自行下载；缺少识别包时，如果 Windows OCR 能识别该语言就改用它，否则提示在妙影（Meowcal Sub）中安装识别包。英语、中文、日语、西班牙语、法语和德语的默认识别器不变。韩语使用 Windows OCR。
-- 没有字幕文件时，分两步出现的字幕会当成一句来翻译，不再先单独显示半句、再出整句。
-- 工作室和画面捕获设置可选择 38 种本地翻译目标语言和变体，支持按名称或代码搜索。更改原文语言会选用对应的字幕识别器。翻译质量随语言组合而异。
-- **设置 → 检查与修复**可检查翻译、翻译加速、字幕识别和字幕匹配。界面显示实时进度，优先使用本机副本修复，仍缺文件时再询问是否下载。支持加速的设备此前若跳过安装，也能在这里补装。
-- 本地翻译会实测性能，在 CPU、GPU 和受支持的 NPU 之间选择。在速度够用的选项中，优先选占用 CPU 和内存最少的。旧版升级后，如果设备可用的加速组件尚未安装，点**开始识别并同步**并确认选区后，应用会对该组件提示一次。点**跳过并开始**即可用现有配置继续。
-- 停止同步后，可在**设置 → 翻译 → 翻译加速**下载组件或重新校准。开始时如果可选组件下载失败，应用会恢复本地翻译，并在控制栏提示。如果设置页提示当前使用 CPU、需要重启，请重启应用后再重新校准。
+请看[版本说明](docs/releases/v0.5.0.zh-CN.md)。
 
 ## 0.4.3
 
