@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from meocosub2.auth import TOKEN_HEADER, TOKEN_QUERY, token_matches
 from meocosub2.capture import available_ocr_languages, capture_region_jpeg
 from meocosub2.config import AppConfig, overlay_style_payload
+from meocosub2.config_store import SettingsSaveError
 from meocosub2.core_client import CoreClientError
 from meocosub2.engine import AutomaticAction, AutomaticProfile
 from meocosub2.errors import OcrUnavailableError, SubtitleSourceError, TranslationError
@@ -218,7 +219,7 @@ class OverlayServer:
         async def api_put_config(payload: dict[str, object]) -> dict[str, object]:
             try:
                 return await self.controller.save_config_payload(payload)
-            except ValueError as exc:
+            except (ValueError, SettingsSaveError) as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         @self.app.get("/api/state")

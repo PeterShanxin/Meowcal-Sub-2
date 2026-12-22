@@ -367,6 +367,10 @@ readable text inside the selected area.
 In the GitHub edition, configuration lives at `%APPDATA%\meowcal-sub-2\config.toml`.
 [config.example.toml](../config.example.toml) shows the configuration format;
 Settings is the usual way to edit it. Changing the studio port requires a restart.
+The app keeps a backup, `config.bak.toml`, in the same folder and restores it if
+the settings file is damaged. To reset the app, close it and delete `config.toml`.
+Both files, and `config.corrupt.toml` if it exists, can hold your provider
+credentials.
 Downloaded subtitles are cached under `%USERPROFILE%\.cache\meowcal-sub-2`.
 
 The Store edition keeps separate settings, credentials, subtitle cache, models

@@ -215,7 +215,7 @@ PP-OCRv6 包含在 Core 中，不需要 Windows 语言包。在记录的测试�
 
 ## 存储的数据和网络连接
 
-GitHub 版的配置文件位于 `%APPDATA%\meowcal-sub-2\config.toml`。[config.example.toml](../config.example.toml) 展示了配置格式；通常通过设置修改即可。更改工作室端口需要重启。下载的字幕缓存在 `%USERPROFILE%\.cache\meowcal-sub-2`。
+GitHub 版的配置文件位于 `%APPDATA%\meowcal-sub-2\config.toml`。[config.example.toml](../config.example.toml) 展示了配置格式；通常通过设置修改即可。更改工作室端口需要重启。应用会在同一文件夹里保留一份备份 `config.bak.toml`，设置文件损坏时会自动用它恢复。要重置应用，请先关闭应用，再删除 `config.toml`。这两个文件，以及可能出现的 `config.corrupt.toml`，都可能包含你的字幕来源凭据。下载的字幕缓存在 `%USERPROFILE%\.cache\meowcal-sub-2`。
 
 Microsoft Store 版独立保存设置、凭据、字幕缓存、模型和 WebView 数据，根目录为 `%LOCALAPPDATA%\Packages\ShanxinLi.MeowcalSub2_hs4jcn39rmtjt\LocalState`。从 GitHub 版切换时，请重新填写字幕来源凭据。商店版默认端口为 8766，GitHub 版为 8765。
 

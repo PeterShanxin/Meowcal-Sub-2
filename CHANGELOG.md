@@ -5,6 +5,7 @@
 The next app release candidate bundles Meowcal Core 0.3.2. This entry describes
 the candidate. The currently published Sub 2 release is v0.4.3.
 
+- A power cut or a full disk while settings are being saved no longer loses your subtitle provider keys. The app keeps a backup of the settings and restores it if the file is damaged.
 - The source menu now includes the languages Core 0.3.2 can read: Czech, Dutch, Filipino, Indonesian, Italian, Malay, Polish and Portuguese with the built-in reader, and Kazakh, Mongolian, Russian, Tamil, Thai and Ukrainian with a recognizer pack. **Automatic** uses an installed pack and never downloads one; without it, the session uses Windows OCR where that can read the language and otherwise asks you to install the pack in Meowcal Sub. English, Chinese, Japanese, Spanish, French and German keep their current default reader. Korean reads with Windows OCR.
 - Choose from 38 local translation targets in the studio or Capture settings. Search by language name or code. Changing the source selects its subtitle reader. Translation quality varies by pair.
 - **Settings → Check & Repair** checks translation, acceleration, subtitle recognition and subtitle matching. It shows live progress, restores available local copies first, and offers downloads for remaining issues. On supported devices you can also install acceleration here after skipping the first offer.
@@ -23,6 +24,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 
 下一次妙影 2 发行的候选版本将附带 Meowcal Core 0.3.2。以下是候选版本的变化。当前已发布的妙影 2 版本为 v0.4.3。
 
+- 保存设置时断电或磁盘写满，不会再丢失字幕来源的密钥。应用会保留一份设置备份，文件损坏时自动恢复。
 - 原文菜单新增 Core 0.3.2 能识别的语言：捷克语、荷兰语、菲律宾语、印度尼西亚语、意大利语、马来语、波兰语和葡萄牙语使用内置识别器，哈萨克语、蒙古语、俄语、泰米尔语、泰语和乌克兰语使用识别包。**自动**会使用已安装的识别包，从不自行下载；缺少识别包时，如果 Windows OCR 能识别该语言就改用它，否则提示在妙影（Meowcal Sub）中安装识别包。英语、中文、日语、西班牙语、法语和德语的默认识别器不变。韩语使用 Windows OCR。
 - 工作室和画面捕获设置可选择 38 种本地翻译目标语言和变体，支持按名称或代码搜索。更改原文语言会选用对应的字幕识别器。翻译质量随语言组合而异。
 - **设置 → 检查与修复**可检查翻译、翻译加速、字幕识别和字幕匹配。界面显示实时进度，优先使用本机副本修复，仍缺文件时再询问是否下载。支持加速的设备此前若跳过安装，也能在这里补装。

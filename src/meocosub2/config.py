@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import os
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import tomli_w
-
+from meocosub2.config_store import load_document, save_document
 from meocosub2.language_catalog import language_catalog
 from meocosub2.languages import (
     derive_ocr_language,
@@ -120,13 +118,8 @@ def default_config_path() -> Path:
 
 
 def load_config(path: Path | None = None) -> AppConfig:
-    config_path = path or default_config_path()
-    try:
-        with config_path.open("rb") as handle:
-            data = tomllib.load(handle)
-    except FileNotFoundError:
-        return AppConfig()
-    except tomllib.TOMLDecodeError:
+    data = load_document(path or default_config_path())
+    if not data:
         return AppConfig()
 
     # New config writes live under subtitle_sources, but older local installs may
@@ -214,8 +207,6 @@ def load_config(path: Path | None = None) -> AppConfig:
 
 
 def save_config(config: AppConfig, path: Path | None = None) -> None:
-    config_path = path or default_config_path()
-    config_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "subtitle_sources": {
             "opensubtitles": {
@@ -290,8 +281,7 @@ def save_config(config: AppConfig, path: Path | None = None) -> None:
             "language": config.ui_language,
         },
     }
-    with config_path.open("wb") as handle:
-        tomli_w.dump(payload, handle)
+    save_document(path or default_config_path(), payload)
 
 
 def overlay_style_payload(config: AppConfig) -> dict[str, object]:
