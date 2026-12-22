@@ -22,6 +22,13 @@ describe("HY-MT download progress", () => {
       "Downloading model: 10% · About 1 hr left",
       "正在下载模型：10% · 预计剩余 1 小时",
     ],
+    [
+      "Model: 42% (ETA: 168s) [bytes:475730000]",
+      "Downloading model: 475.7 MB (42%) · About 3 min left",
+      "正在下载模型：475.7 MB（42%） · 预计剩余 3 分钟",
+    ],
+    ["Model: 0% [bytes:745000]", "Downloading model: 0.7 MB (0%)", "正在下载模型：0.7 MB（0%）"],
+    ["Recognition pack: 40%", "Downloading recognizer pack: 40%", "正在下载识别包：40%"],
     ["Model download waiting for data.", "Waiting for download data…", "正在等待下载数据…"],
     ["Model download reconnecting.", "Reconnecting…", "正在重新连接…"],
     ["Verifying the HY-MT model...", "Verifying the model…", "正在校验模型…"],
@@ -50,6 +57,22 @@ describe("HY-MT download progress", () => {
       "Checking Automatic translation performance...",
       "Checking Automatic translation performance...",
       "正在测试自动翻译性能…",
+    ],
+    [
+      "Model download trying another source.",
+      "Trying a backup download source…",
+      "正在改用备用下载源…",
+    ],
+    [
+      "Automatic trial: 2/4",
+      "Testing translation performance · trial 2 of 4",
+      "正在测试翻译性能 · 第 2/4 次",
+    ],
+    ["inferenceCpuLocked", "Starting the translation engine…", "正在启动翻译引擎…"],
+    [
+      "Preparing the bundled translation runtime...",
+      "Preparing the bundled translation runtime...",
+      "正在准备内置的翻译引擎…",
     ],
     ["ENGINE_UNAVAILABLE", "ENGINE_UNAVAILABLE", "ENGINE_UNAVAILABLE"],
   ])("renders %s in both languages", (message, english, chinese) => {

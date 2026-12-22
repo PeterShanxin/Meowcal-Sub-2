@@ -25,6 +25,7 @@ from meocosub2.engine.progress import InstallJob as _InstallJob
 logger = logging.getLogger(__name__)
 
 STARTUP_TIMEOUT_S = 120.0
+# Downloaded and verified bytes extend this limit (see RequestDeadline).
 INSTALL_TIMEOUT_S = 1810.0
 PROFILE_TIMEOUT_S = 3.0
 PROFILE_DOWNLOAD_TIMEOUT_S = 3800.0

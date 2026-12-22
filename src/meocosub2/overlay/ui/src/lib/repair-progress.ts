@@ -8,7 +8,6 @@ export function repairProgress(message: string): { label: string; percent?: numb
     "Repair: restore": t("Restoring translation files…"),
     "Repair: acceleration": t("Verifying translation acceleration…"),
     "Repair: restoreAcceleration": t("Restoring translation acceleration…"),
-    "Automatic: starting": t("Starting the selected translation engine…"),
     "Repair: start": t("Starting the translation engine…"),
     "Repair: sample": t("Testing a sample translation…"),
     "Repair: restart": t("Restarting the translation engine…"),
@@ -20,14 +19,6 @@ export function repairProgress(message: string): { label: string; percent?: numb
       label: t("Verifying the translation model · {percent}%", { percent: model[1] }),
       percent: Number(model[1]),
     };
-  const trial = /^Automatic trial: (\d+)\/(\d+)$/.exec(message);
-  if (trial)
-    return {
-      label: t("Testing translation performance · trial {current} of {total}", {
-        current: trial[1],
-        total: trial[2],
-      }),
-    };
   const files = /^Matching files: (\d+)\/(\d+)$/.exec(message);
   if (files && Number(files[2]) > 0 && Number(files[1]) <= Number(files[2]))
     return {
@@ -38,7 +29,7 @@ export function repairProgress(message: string): { label: string; percent?: numb
       percent: (100 * Number(files[1])) / Number(files[2]),
     };
   const transfer =
-    /^(?:Runtime|Model|Acceleration(?: \d+\/\d+)?|Matching runtime|Subtitle matching model): (\d{1,3})%(?: \(ETA: \d+s\))?$/.exec(
+    /^(?:Runtime|Model|Acceleration(?: \d+\/\d+)?|Recognition pack|Matching runtime|Subtitle matching model): (\d{1,3})%(?: \(ETA: \d+s\))?(?: \[bytes:\d+\])?$/.exec(
       message,
     );
   const label = engineInstallProgress(message);
