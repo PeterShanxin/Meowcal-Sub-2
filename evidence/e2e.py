@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import tomllib
+import urllib.request
 from ctypes import wintypes
 from pathlib import Path
 
@@ -46,13 +47,17 @@ def launch(pw):
     deadline = time.time() + 90
     while True:
         try:
-            browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{CDP}")
-            break
-        except Exception:
-            if time.time() > deadline:
-                shot("no-webview")
-                raise
-            time.sleep(1)
+            with urllib.request.urlopen(f"http://127.0.0.1:{CDP}/json/list", timeout=5) as answer:
+                urls = [t["url"] for t in json.load(answer)]
+            if any("desktopLaunch" in u for u in urls) and any("/overlay" in u for u in urls):
+                break
+        except OSError:
+            pass
+        if time.time() > deadline:
+            shot("no-webview")
+            raise SystemExit("the app's pages did not appear")
+        time.sleep(1)
+    browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{CDP}")
     while time.time() < deadline:
         for page in [p for c in browser.contexts for p in c.pages]:
             page.wait_for_timeout(100)
