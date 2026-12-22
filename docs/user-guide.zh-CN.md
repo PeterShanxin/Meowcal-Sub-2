@@ -8,7 +8,7 @@
 
 ## 安装与首次启动
 
-在 Windows 11 上，可以通过 [Microsoft Store](https://apps.microsoft.com/detail/9NH782JNLWJP) 安装。商店自动匹配处理器架构，并管理应用更新。
+在 Windows 11 或 Windows 10 22H2 上，可以通过 [Microsoft Store](https://apps.microsoft.com/detail/9NH782JNLWJP) 安装。商店自动匹配处理器架构，并管理应用更新。
 
 也可以从 [GitHub 发布页](https://github.com/PeterShanxin/Meowcal-Sub-2/releases/latest) 下载与你的处理器架构匹配的 Windows 安装包。Windows on ARM 选择 `arm64`，Intel/AMD 处理器的 Windows 选择 `x64`。可以在 Windows **设置 → 系统 → 系统信息 → 系统类型**中查看架构。
 
@@ -24,7 +24,7 @@ Get-FileHash .\meowcal-sub-2-v*-windows-arm64-portable.zip -Algorithm SHA256
 
 从源代码运行的方法见[开发者指南](developer-guide.md)（英文）。
 
-桌面应用需要 Microsoft WebView2。Windows OCR 需要屏幕上那种语言的 Windows 语言包。要添加语言包，请在 Windows **设置 → 时间和语言 → 语言和区域**中添加该语言；Windows 可能会要求管理员权限或重启。语言包安装完成后，请重启妙影2。
+桌面应用需要 Windows 11 或 Windows 10 22H2，以及 Microsoft WebView2。Windows OCR 需要屏幕上那种语言的 Windows 语言包。要添加语言包，请在 Windows **设置 → 时间和语言 → 语言和区域**中添加该语言；Windows 可能会要求管理员权限或重启。语言包安装完成后，请重启妙影2。
 
 ### 界面语言
 
