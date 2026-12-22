@@ -56,7 +56,7 @@ def launch(pw):
     while time.time() < deadline:
         for page in [p for c in browser.contexts for p in c.pages]:
             page.wait_for_timeout(100)
-            if "desktopLaunch" in page.url and page.locator("button.language-trigger").count():
+            if "desktopLaunch" in page.url and page.locator('input[data-palette="true"]').count():
                 return child, browser, page
         time.sleep(0.5)
     shot("no-studio")
