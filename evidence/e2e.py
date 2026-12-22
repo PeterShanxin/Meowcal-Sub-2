@@ -134,6 +134,7 @@ with sync_playwright() as pw:
 
     player = subprocess.Popen([sys.executable, str(Path(__file__).with_name("player.py")), str(work)])
     time.sleep(2)
+    subprocess.run(["taskkill", "/f", "/im", "StartMenuExperienceHost.exe", "/im", "wsl.exe"], capture_output=True)
     studio.get_by_role("button", name="Translate on-screen subtitles").click()
     studio.get_by_role("button", name="Start OCR and sync").click(timeout=60000)
     selector = find(browser, "selector")

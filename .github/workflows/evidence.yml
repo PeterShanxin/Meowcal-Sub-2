@@ -50,10 +50,8 @@ jobs:
             Stop-Process -Name WWAHost, UserOOBEBroker, CloudExperienceHostBroker -Force -ErrorAction SilentlyContinue
             Start-Sleep 2
           }
-          Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
-          Start-Sleep 5
-          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
-          Start-Sleep 5
+          Stop-Process -Name StartMenuExperienceHost, SearchHost, wsl -Force -ErrorAction SilentlyContinue
+          Start-Sleep 3
           Get-Process | Sort-Object Name | Select-Object -ExpandProperty Name -Unique | Join-String -Separator ' '
           exit 0
       - name: Use it
