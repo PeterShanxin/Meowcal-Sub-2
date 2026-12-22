@@ -24,6 +24,9 @@ MAX_QUEUE_AGE_S = 15.0
 MAX_QUEUE_DEPTH = 32
 MAX_SUCCESSOR_WAIT_S = 4.0
 DISPLAY_TICK_S = 0.025
+# A line first read this soon after the cue it extends is that cue completed, not a new one:
+# a subtitle fading in, or its second row arriving late.
+GROWS_WITHIN_S = 2.0
 _PUNCTUATION_NOISE = re.compile(r"(?<!\d)[.,:，。：]|[.,:，。：](?!\d)|[!?;！？；、…]")
 _IDENTITY_EQUIVALENTS = str.maketrans({"’": "'", "‘": "'", "凈": "净", "淨": "净"})
 
@@ -38,6 +41,8 @@ class _Cue:
     ended: float | None = None
     answer: str | None = None
     timing: diagnostics.CueTiming | None = None
+    # The earlier cue this one completes. Its translation replaces that cue's at once.
+    completes: _Cue | None = None
 
     def reading_time(self, shown_at: float) -> float:
         assert self.answer and self.ended is not None
@@ -49,6 +54,30 @@ class _Cue:
         minimum = max(0.35, min(1.2, 0.25 + 0.025 * other + 0.05 * cjk))
         delay = shown_at - self.started
         return min(budget, max(minimum, max(source_s, estimate) - delay))
+
+
+def _in_word(char: str) -> bool:
+    # Han and kana run words together, so a part can end after any of them. Hangul has spaces.
+    unspaced = is_cjk_char(char) and not "\uac00" <= char <= "\ud7af"
+    return (char.isalnum() or char == "'") and not unspaced
+
+
+def extends(line: str, partial: str) -> bool:
+    """Report whether `line` is `partial` with more text around it.
+
+    A word that only grew ("can" to "can't") is a different line, not a completed one.
+    """
+    if not partial or line == partial:
+        return False
+    at = line.find(partial)
+    while at >= 0:
+        before, after = line[:at], line[at + len(partial) :]
+        if not (before and _in_word(before[-1]) and _in_word(partial[0])) and not (
+            after and _in_word(after[0]) and _in_word(partial[-1])
+        ):
+            return True
+        at = line.find(partial, at + 1)
+    return False
 
 
 class _CueQueue:
@@ -106,9 +135,20 @@ class _CueQueue:
 
         _, started, interval = candidate
         self._candidate = None
+        partial = self._active
         self._end_active(started)
         queued_at = perf_counter()
         self._active = _Cue(key, text, started, interval, queued_at)
+        if (
+            partial is not None
+            and started - partial.started <= GROWS_WITHIN_S
+            and extends(key, partial.key)
+        ):
+            self._active.completes = partial
+            if partial in self._waiting:
+                # Never shown. The presenter cancels its translation if one is running.
+                self._waiting.remove(partial)
+                self._active.completes = partial.completes
         self._active.timing = diagnostics.CueTiming(started, queued_at - at)
         self._waiting.append(self._active)
         self._recover_if_stalled(queued_at)
@@ -138,7 +178,8 @@ class _CueQueue:
 
     def _next_display(self, now: float) -> str | None:
         head = self._waiting[0] if self._waiting else None
-        if self._visible is not None:
+        completes_visible = bool(head and head.answer and head.completes is self._visible)
+        if self._visible is not None and not completes_visible:
             ended = self._visible.ended
             if ended is None or now - self._shown_at < self._visible.reading_time(self._shown_at):
                 return None
