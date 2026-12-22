@@ -7,26 +7,18 @@ permissions:
   actions: read
 jobs:
   use:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: windows-2022, arch: x64 }
-          - { runner: windows-11-arm, arch: arm64 }
-    runs-on: ${{ matrix.runner }}
+    runs-on: windows-2025
     timeout-minutes: 45
     env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", RUN_ID: "51106629364", SHA: "f5660a57228a156d63a89de20d7332b59bcbde9f" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        with: { python-version: "3.13", architecture: "${{ matrix.arch }}" }
+        with: { python-version: "3.13", architecture: "x64" }
       - run: python -m pip install -q pillow playwright
-      - uses: actions/download-artifact@v8
-        with:
-          name: meowcal-sub-2-windows-${{ matrix.arch }}-${{ env.SHA }}
-          path: package
-          run-id: ${{ env.RUN_ID }}
-          github-token: ${{ github.token }}
+      - name: The published v0.4.3
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download v0.4.3 -R PeterShanxin/Meowcal-Sub-2 -p '*x64-setup.exe' -D package
       - name: Install silently
         shell: pwsh
         run: |
@@ -48,7 +40,7 @@ jobs:
         shell: bash
         run: |
           git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
-          mkdir -p "shots/${{ matrix.arch }}"
-          cp "$RUNNER_TEMP"/e2e/shots/*.png "shots/${{ matrix.arch }}/" || true
-          git add shots; git commit -qm "temp: pictures ${{ matrix.arch }}" || true
+          mkdir -p "shots/before"
+          cp "$RUNNER_TEMP"/e2e/shots/*.png "shots/before/" || true
+          git add shots; git commit -qm "temp: pictures x64" || true
           for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/250-evidence && git push -q origin HEAD:tmp/250-evidence && break; sleep 5; done
