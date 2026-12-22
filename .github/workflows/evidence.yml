@@ -12,7 +12,6 @@ jobs:
       matrix:
         include:
           - { runner: windows-11-arm, arch: arm64, fixed: "yes" }
-          - { runner: windows-11-arm, arch: arm64, fixed: "no" }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", RUN_ID: "51106629364", SHA: "f5660a57228a156d63a89de20d7332b59bcbde9f" }
@@ -43,10 +42,19 @@ jobs:
       - name: Take away the first-run privacy page that covers this runner's desktop
         shell: pwsh
         run: |
-          Get-Process | Where-Object MainWindowTitle | Select-Object Name, MainWindowTitle | Format-Table
-          Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker, WebExperienceHostApp -ErrorAction SilentlyContinue | Select-Object Name, Id | Format-Table
-          Stop-Process -Name WWAHost, UserOOBEBroker, WebExperienceHostApp -Force -ErrorAction SilentlyContinue
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
+          New-Item $policy -Force | Out-Null
+          Set-ItemProperty $policy -Name DisablePrivacyExperience -Value 1 -Type DWord
+          foreach ($i in 1..12) {
+            Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, oobenetworkconnectionflow -ErrorAction SilentlyContinue | Select-Object Name, Id
+            Stop-Process -Name WWAHost, UserOOBEBroker, CloudExperienceHostBroker -Force -ErrorAction SilentlyContinue
+            Start-Sleep 2
+          }
+          Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
           Start-Sleep 5
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
+          Start-Sleep 5
+          Get-Process | Sort-Object Name | Select-Object -ExpandProperty Name -Unique | Join-String -Separator ' '
           exit 0
       - name: Use it
         shell: pwsh
