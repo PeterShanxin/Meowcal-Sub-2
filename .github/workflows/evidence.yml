@@ -33,7 +33,7 @@ jobs:
         shell: pwsh
         run: |
           Get-ChildItem "$env:APPDATA\meowcal-sub-2" -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
-          Get-Process 'Meowcal Sub 2','meowcal-core','llama-server' -ErrorAction SilentlyContinue | Format-Table
+          Get-Process 'meowcal-sub-2-shell','meowcal-core','llama-server' -ErrorAction SilentlyContinue | Format-Table
           exit 0
       - name: Keep the pictures on this branch
         if: always()

@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import ImageGrab
 from playwright.sync_api import sync_playwright
 
-app = Path(sys.argv[1]) / "Meowcal Sub 2.exe"
+app = Path(sys.argv[1]) / "meowcal-sub-2-shell.exe"
 work = Path(sys.argv[2])
 work.mkdir(parents=True, exist_ok=True)
 shots = work / "shots"
@@ -35,7 +35,7 @@ def shot(name):
 
 def processes():
     out = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout
-    names = ("meowcal sub 2.exe", "meowcal-core.exe", "llama-server.exe")
+    names = ("meowcal-sub-2-shell.exe", "meowcal-core.exe", "llama-server.exe")
     found = [line.split('","')[0].strip('"') for line in out.splitlines()]
     return [n for n in found if n.lower() in names]
 
