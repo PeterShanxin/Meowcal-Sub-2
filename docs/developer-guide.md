@@ -733,6 +733,54 @@ real pinned-Core handshake and PP-OCRv6 checks, and maintainability ratchets.
 The served-dashboard smoke refuses to reuse a backend already occupying its
 port.
 
+### Linux checks
+
+```bash
+bash scripts/verify-linux.sh
+```
+
+This runs the part of `verify.ps1` that does not need Windows, for cloud agents
+and for early feedback on pull requests. `Verify x64` and `Verify ARM64` are
+still the merge gate, and Windows is the only product platform. The
+`Verify Linux` job in [`linux-ci.yml`](../.github/workflows/linux-ci.yml) runs
+the same command on Ubuntu 24.04.
+
+It needs Python 3.11 or later, Node 22, stable Rust from rustup with `rustfmt`
+and `clippy`, and these packages:
+
+```bash
+sudo apt-get install build-essential python3-venv pkg-config \
+  gcc-mingw-w64-x86-64 libssl-dev libwebkit2gtk-4.1-dev
+```
+
+The script puts the Python dependencies in `.venv` and runs `npm ci` for the
+studio. It also downloads Playwright's headless Chromium, so the machine must
+be able to reach `cdn.playwright.dev`. If Chromium does not start, run
+`sudo .venv/bin/python -m playwright install-deps chromium`.
+
+Name one or more stages to run only those: `python`, `browser`, `frontend`,
+`rust`. The table shows where each `verify.ps1` check runs.
+
+| Check in `verify.ps1` | Linux stage | Reason |
+| --- | --- | --- |
+| Dependency setup | every run | The script installs what the stages need |
+| Ruff format and lint, app manifest versions, banner PNG export | `python` | Reads files only |
+| pytest and the Python coverage floor | `python` | Tests that need Windows skip and print the reason. The rest, without the browser tests, must meet the same floor |
+| Browser tests, served dashboard | `browser` | Chromium draws the same served page |
+| Biome, `tsc`, studio bundle, vitest and its coverage floors | `frontend` | Node tools; the bundle is byte-identical on both systems |
+| `cargo fmt`, both `cargo clippy` runs | `rust` | Clippy checks the whole shell for the Windows GNU target. Releases use MSVC |
+| `cargo test` | `rust`, in part | `scripts/linux-shell-tests` runs the tests of `config_port`, `live_controls`, `overlay_window`, `ui_language` and `updater/download`. The other modules use the `windows` crate, or their tests use Windows processes or the whole shell |
+| Maintainability ratchets | every run | Judges the figures of the stages that ran |
+| Core package, candidate and upgrade contracts, updater signing | Windows only | PowerShell scripts that prepare Windows packages |
+| Pinned Core download, handshake and PP-OCRv6 | Windows only | Core is a Windows program |
+| Backend release lock | Windows only | pip resolves the lock for the Python that runs it |
+
+A pass covers the checks in the stages that ran, and nothing else. It says
+nothing about OCR, capture, the selector, WebView2, window placement on a real
+desktop, Windows process and file handling, packaging, or installation. When you
+report a Linux run, name its stages and state that Windows verification is still
+needed.
+
 ### What each layer proves
 
 | Layer | Proves | Does not prove |

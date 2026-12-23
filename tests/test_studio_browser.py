@@ -1245,11 +1245,11 @@ def test_plate_fits_its_window_to_the_line_and_carries_no_mark(search_server):
         page.route_web_socket("**/ws/app*", sent.append)
         page.goto(urljoin(page.url, f"/overlay?token={TEST_TOKEN}"))
         lines = (("Short", "target"), ("A much longer line", "translated"))
-        for count, (text, source) in enumerate(lines, 1):
+        for count, (text, source) in enumerate(lines, start=1):
             sent[-1].send(json.dumps({"type": "subtitle", "text": text, "source": source}))
             expect(page.locator("#plate")).to_have_text(text)
-            # The page measures on its next frame, so the next line must wait for it.
-            page.wait_for_function("(count) => window.fits.length === count", arg=count)
+            # The page measures on the next frame, so the next line has to wait.
+            page.wait_for_function("count => window.fits.length === count", arg=count)
         short, longer = page.evaluate("window.fits")
         assert short["widthCss"] < longer["widthCss"] < 900
         assert short["heightCss"] == longer["heightCss"]

@@ -1,0 +1,17 @@
+[package]
+name = "meowcal-sub-2-linux-shell-tests"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+# verify-linux.sh copies src-tauri/Cargo.lock here, which picks the versions.
+[dependencies]
+reqwest = { version = "*", default-features = false, features = ["native-tls"] }
+serde_json = "*"
+tauri = "*"
+tokio = { version = "*", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+toml = "*"
+url = "*"

@@ -64,7 +64,9 @@ def test_a_cancelled_or_failed_operation_gives_no_result(failure):
 
 def test_this_windows_answers_for_a_window_with_no_player():
     desktop = ctypes.windll.user32.GetShellWindow() or ctypes.windll.user32.GetDesktopWindow()
-    window, sessions = media.read_media(desktop)
+    # A cold media service can miss the short live deadline, which reads as no answer.
+    answers = (media.read_media(desktop) for _ in range(20))
+    window, sessions = next(answer for answer in answers if answer is not None)
     assert isinstance(window, WindowIdentity)
     assert isinstance(sessions, list)
 

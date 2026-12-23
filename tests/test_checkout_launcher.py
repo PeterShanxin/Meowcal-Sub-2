@@ -18,7 +18,10 @@ def test_conflicting_custom_listener_survives_launch_check():
         assert not check_port(port)
         with socket.create_connection(("127.0.0.1", port), timeout=2):
             connection, _ = listener.accept()
-            connection.close()
+        # The side that closes first keeps its port in TIME_WAIT, which Linux
+        # counts as taken, so the client goes first.
+        with connection:
+            assert connection.recv(1) == b""
     assert check_port(port)
 
 

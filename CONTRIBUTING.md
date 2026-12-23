@@ -30,6 +30,9 @@ Run the repository's review gate from PowerShell:
 .\scripts\verify.ps1
 ```
 
+On Linux, `bash scripts/verify-linux.sh` runs the
+[checks that do not need Windows](docs/developer-guide.md#linux-checks).
+
 Python and browser checks cannot prove native OCR, WebView2 rendering, capture
 selection, or subtitle placement. Changes to those paths also need a real
 Windows run.
