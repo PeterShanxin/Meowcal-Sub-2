@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { verifyBuildArtifact, verifyBuildRun, verifyRelease } from "../scripts/store-release-gate.mjs";
 import { confirmCommit, createStoreClient, PRODUCT_ID, STORE_IDENTITY, submitRelease, updateSubmission } from "../scripts/store-submission.mjs";
@@ -233,4 +234,13 @@ test("commit success requires progression beyond its asynchronous acknowledgemen
     confirmCommit({ getStatus: async () => ({ status: "CommitStarted" }) }, "202", "CommitStarted", fast),
     /store_commit_timeout/,
   );
+});
+
+test("a pull request push cannot cancel a release or dispatched Store build", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/microsoft-store.yml", import.meta.url), "utf8");
+  assert.match(
+    workflow,
+    /^concurrency:\r?\n {2}group: microsoft-store-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}\r?\n {2}cancel-in-progress: true\r?$/m,
+  );
+  assert.ok(workflow.includes("retention-days: ${{ github.event_name == 'pull_request' && 7 || 14 }}"));
 });
