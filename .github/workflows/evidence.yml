@@ -57,10 +57,10 @@ jobs:
       - name: Pictures
         shell: bash
         run: |
-          (cd repo && python evidence/measure.py)
+          (cd repo && mkdir -p "$RUNNER_TEMP/out/bar" && python evidence/measure.py "$RUNNER_TEMP/out/bar")
           (cd repo && python -m pytest -q tests/test_studio_browser.py -k "match or live or warning" -p no:cacheprovider)
           cd repo; git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
-          exit 0
+          mkdir -p shots; cp -r "$RUNNER_TEMP"/out/* shots/; git add shots; git commit -qm "temp: pictures"
           for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/158-evidence && git push -q origin HEAD:tmp/158-evidence && break; sleep 4; done
   real:
     if: false

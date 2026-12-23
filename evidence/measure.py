@@ -10,3 +10,4 @@ for lang in ("en","zh-CN"):
                 if warn: page.locator(".live-controls-warn").click()
                 e=page.locator(".live-controls-status"); T.expect(e).to_be_visible()
                 print("ROOM",lang,bool(warn),m,e.evaluate("(el)=>[el.scrollWidth, el.clientWidth, el.firstChild.getBoundingClientRect().width]"),flush=True)
+                page.screenshot(path=f"{sys.argv[1]}/{lang}-{bool(warn)}-{m}.png")

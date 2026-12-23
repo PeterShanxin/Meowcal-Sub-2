@@ -37,6 +37,13 @@
   padding-left: 10px;
 }
 
+/* English says some of these at more length than the controls leave free. */
+.live-controls-status > span:only-child {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.2;
+}
+
 .live-controls-pill {
   position: absolute;
   max-width: 100%;

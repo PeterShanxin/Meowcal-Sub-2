@@ -1151,6 +1151,7 @@ def test_every_match_status_fits_beside_the_live_controls(tmp_path, language):
             expect(status).to_be_visible()
             room = status.evaluate("(el) => [el.scrollWidth, el.clientWidth]")
             assert room[0] <= room[1], (match, room)
+            assert status.bounding_box()["height"] <= 44, match
 
 
 def test_plate_restores_the_current_line_and_silence_after_reconnecting(search_server):
