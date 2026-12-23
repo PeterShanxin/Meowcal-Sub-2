@@ -62,7 +62,7 @@ jobs:
           mkdir -p shots; cp -r "$RUNNER_TEMP"/out/* shots/; git add shots; git commit -qm "temp: pictures"
           for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/158-evidence && git push -q origin HEAD:tmp/158-evidence && break; sleep 4; done
   real:
-    runs-on: windows-2025
+    runs-on: windows-11-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

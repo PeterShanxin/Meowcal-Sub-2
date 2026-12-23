@@ -16,7 +16,7 @@ use crate::overlay_window::{cursor_position, raise_topmost, PlacedPlate, Rect};
 mod bounds;
 mod visibility;
 mod window;
-use bounds::middle;
+use bounds::Part;
 use visibility::{Seen, View, Visibility};
 pub use window::unclip;
 use window::{clip, is_covered, restore_without_focus};
@@ -86,7 +86,7 @@ impl LiveControls {
         plate: Arc<Mutex<Option<PlacedPlate>>>,
     ) -> Result<(), String> {
         let ticket = self.retire_watcher()?;
-        clip(window, 0)?;
+        clip(window, Part::default())?;
         // The page may already have asked to show the first status. Anything else
         // was asked before there was a session.
         if let Ok(mut slot) = self.request.lock() {
@@ -110,7 +110,7 @@ async fn watch(
     let mut visibility = Visibility::default();
     let mut shown: Option<Rect> = None;
     let mut view = View::Closed;
-    let mut uncovered = 0;
+    let mut uncovered = Part::default();
     while controls.is_current(ticket) {
         let placed = plate.lock().ok().and_then(|plate| *plate);
         if let (Some(placed), Some(window)) = (placed, app.get_webview_window("main")) {
@@ -129,36 +129,35 @@ async fn watch(
                     .ok()
                     .and_then(|mut slot| slot.take()),
             };
-            let next = visibility.update(Instant::now(), seen, placed.visible_rect(), at);
-            let width = match next {
-                View::Closed => 0,
-                View::Status(css) => middle(at, css * placed.scale).width,
-                View::Controls => at.width,
+            let over = placed.visible_rect();
+            let next = visibility.update(Instant::now(), seen, over, at);
+            let part = match next {
+                View::Closed => uncovered.shut(),
+                View::Status(css) => Part::status(at, over, css * placed.scale),
+                View::Controls => Part::whole(at),
             };
+            if view == View::Closed {
+                uncovered = part.shut();
+            }
             if next != View::Closed {
-                keep_in_place(
-                    &app,
-                    &controls,
-                    ticket,
-                    at,
-                    placed.visible_rect(),
-                    uncovered,
-                );
+                keep_in_place(&app, &controls, ticket, at, over, uncovered);
                 shown = Some(at);
             }
-            if next != view {
-                let _ = app.emit("live-controls-view", next.name());
+            if (next, part) != (view, uncovered) {
+                let left_css = f64::from(part.left) / placed.scale;
+                let shape = serde_json::json!({ "view": next.name(), "leftCss": left_css });
+                let _ = app.emit("live-controls-view", shape);
                 if next != View::Closed {
                     tokio::time::sleep(DRAW).await;
                 }
             }
-            if width != uncovered {
-                animate(&app, &controls, ticket, uncovered, width).await;
+            if part != uncovered {
+                animate(&app, &controls, ticket, uncovered, part).await;
             }
             if next == View::Closed {
                 shown = None;
             }
-            (view, uncovered) = (next, width);
+            (view, uncovered) = (next, part);
         }
         tokio::time::sleep(POLL).await;
     }
@@ -167,12 +166,11 @@ async fn watch(
 /// Change how much of the window is uncovered, a frame at a time.
 ///
 /// Only the clip changes. Resizing a webview window once per frame tears it.
-async fn animate(app: &AppHandle, controls: &LiveControls, ticket: u64, from: i32, to: i32) {
+async fn animate(app: &AppHandle, controls: &LiveControls, ticket: u64, from: Part, to: Part) {
     for frame in 1..=FRAMES {
-        let part = ease_out(f64::from(frame) / f64::from(FRAMES));
-        let visible = from + (f64::from(to - from) * part).round() as i32;
+        let part = from.toward(to, ease_out(f64::from(frame) / f64::from(FRAMES)));
         on_window(app, controls, ticket, "clip", move |window| {
-            clip(window, visible)
+            clip(window, part)
         });
         tokio::time::sleep(FRAME).await;
     }
@@ -189,7 +187,7 @@ fn keep_in_place(
     ticket: u64,
     at: Rect,
     plate: Rect,
-    uncovered: i32,
+    uncovered: Part,
 ) {
     on_window(app, controls, ticket, "place", move |window| {
         restore_without_focus(window)?;
@@ -214,12 +212,12 @@ fn keep_in_place(
                 .map_err(|e| e.to_string())?;
             // The clip keeps the old size, for example after a move to a monitor
             // with another scale. On the way to opening, `animate` sets it.
-            if uncovered > 0 {
+            if uncovered.width > 0 {
                 clip(window, uncovered)?;
             }
         }
-        let visible = middle(at, f64::from(uncovered));
-        if uncovered == 0 || visible.overlaps(plate) || is_covered(window, visible)? {
+        let visible = uncovered.of(at);
+        if uncovered.width == 0 || visible.overlaps(plate) || is_covered(window, visible)? {
             raise_topmost(window)?;
         }
         Ok(())

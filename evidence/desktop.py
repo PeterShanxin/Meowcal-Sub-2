@@ -295,6 +295,7 @@ def run(pw):
             app.controller._state.subtitle_match = "matching"; app.controller._state.status = "running"; push(); time.sleep(0.8); say("我在旧车站等了你一整夜。"); time.sleep(0.9)
             r, p = seen_rect(main), plate(); print(name, "region", region, "plate", p, "controls", r); shot(name, video)
             check(name + ": off the region", r and (r[3] <= region[1] or r[1] >= region[1] + region[3]), r)
+            check(name + ": the status is next to the plate", r and (abs(r[0] + r[2] - p[0] - p[2]) <= 4 or 0 < r[0] - p[2] <= 14 or 0 < p[0] - r[2] <= 14), (r, p))
         # the button itself ends the session
         p = plate(); move(((p[0] + p[2]) // 2, (p[1] + p[3]) // 2), 0.3); check("they open there too", until(opened, 2) is not None); time.sleep(0.4); r = seen_rect(main); shot("edge-open", video)
         check("off the region or beside it", r and (r[3] <= region[1] or r[1] >= region[1] + region[3]) and r[0] >= 0 and r[2] <= W and r[3] <= H, r)

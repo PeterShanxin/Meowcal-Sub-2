@@ -39,10 +39,8 @@
 
 .live-controls-pill {
   position: absolute;
-  left: 50%;
   max-width: 100%;
   padding: 0 20px;
-  transform: translateX(-50%);
   font-size: 13.5px;
 }
 
@@ -54,55 +52,6 @@
 /* A long title gives way before the episode does. */
 .live-controls-title {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.live-controls-status + .live-controls-group,
-.live-controls-group + .live-controls-group {
-  margin-left: 6px;
-  padding-left: 8px;
-  border-left: 1px solid rgba(255, 255, 255, 0.12);
-}
-
-.live-controls-status,
-.live-controls-pill {
-  display: flex;
-  gap: 6px;
-  margin: 0;
-  color: #f1eff6;
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.live-controls-status {
-  flex: 1 1 0;
-  min-width: 0;
-  padding-left: 10px;
-}
-
-.live-controls-pill {
-  position: absolute;
-  left: 50%;
-  max-width: 100%;
-  padding: 0 20px;
-  transform: translateX(-50%);
-  font-size: 13.5px;
-}
-
-.live-controls-status > span,
-.live-controls-pill > span {
-  flex: 0 0 auto;
-}
-
-/* A long title gives way before the episode does. */
-.live-controls-title {
-  color: #a9a6b3;
-}
-
-.live-controls-status > .live-controls-title:nth-child(2),
-.live-controls-pill > .live-controls-title:nth-child(2) {
-  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }

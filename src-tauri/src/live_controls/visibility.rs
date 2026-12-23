@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::bounds::middle;
+use super::bounds::Part;
 use super::{Request, STATUS_PEEK};
 use crate::overlay_window::Rect;
 
@@ -73,7 +73,8 @@ impl Visibility {
             .filter(|(_, until)| now < *until)
             .map(|(width, _)| width);
 
-        let pill = status.map(|width| middle(controls, width * seen.scale));
+        let pill =
+            status.map(|width| Part::status(controls, plate, width * seen.scale).of(controls));
         let over = self.pointer_asks(now, seen.pointer, plate, pill, controls);
         let left = self.arrived_at.is_some() && !over;
         if over {

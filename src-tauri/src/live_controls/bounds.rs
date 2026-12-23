@@ -55,13 +55,55 @@ pub fn beside(placed: &PlacedPlate) -> Rect {
         )
 }
 
-/// The middle of `controls` at this width, which is the part a status takes up.
-pub fn middle(controls: Rect, width: f64) -> Rect {
-    let width = (width.round() as i32).clamp(0, controls.width);
-    Rect {
-        x: controls.x + (controls.width - width) / 2,
-        width,
-        ..controls
+/// How much of the controls is on screen, measured from their left edge.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Part {
+    pub left: i32,
+    pub width: i32,
+}
+
+impl Part {
+    pub fn whole(controls: Rect) -> Self {
+        Self {
+            left: 0,
+            width: controls.width,
+        }
+    }
+
+    /// What a status this wide takes up. It stays as close to the middle of the
+    /// plate as the controls do, also when they are beside it.
+    pub fn status(controls: Rect, plate: Rect, width: f64) -> Self {
+        let width = (width.round() as i32).clamp(0, controls.width);
+        let centered = plate.x + (plate.width - width) / 2 - controls.x;
+        Self {
+            left: centered.clamp(0, controls.width - width),
+            width,
+        }
+    }
+
+    /// Nothing, at the middle of what was on screen.
+    pub fn shut(self) -> Self {
+        Self {
+            left: self.left + self.width / 2,
+            width: 0,
+        }
+    }
+
+    /// This far on the way from here to `to`.
+    pub fn toward(self, to: Self, progress: f64) -> Self {
+        let between = |from: i32, to: i32| from + (f64::from(to - from) * progress).round() as i32;
+        Self {
+            left: between(self.left, to.left),
+            width: between(self.width, to.width),
+        }
+    }
+
+    pub fn of(self, controls: Rect) -> Rect {
+        Rect {
+            x: controls.x + self.left,
+            width: self.width,
+            ..controls
+        }
     }
 }
 
@@ -124,6 +166,23 @@ mod tests {
         let (plate, at) = (placed.visible_rect(), beside(&placed));
         assert_eq!(at.x, plate.x + plate.width + 8);
         assert!(!at.overlaps(region_rect(&placed)));
+    }
+
+    #[test]
+    fn a_status_stays_next_to_the_plate_wherever_the_controls_go() {
+        let gap = |region: [i32; 4], width_css: f64| {
+            let placed = placed(region, width_css);
+            let (plate, at) = (placed.visible_rect(), beside(&placed));
+            let status = Part::status(at, plate, 160.0).of(at);
+            assert!(!status.overlaps(plate));
+            (status.x - plate.x - plate.width, plate.x - status.x - 160)
+        };
+        assert_eq!(gap([500, 890, 920, 90], 600.0).0, 8);
+        assert_eq!(gap([1000, 890, 900, 90], 880.0).1, 8);
+        let below = placed([500, 700, 920, 90], 600.0);
+        let (plate, at) = (below.visible_rect(), beside(&below));
+        let status = Part::status(at, plate, 160.0).of(at);
+        assert_eq!(status.x + 80, plate.x + plate.width / 2);
     }
 
     #[test]
