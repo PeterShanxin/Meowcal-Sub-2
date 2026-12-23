@@ -1,0 +1,32 @@
+name: Watermark OCR samples
+on:
+  push:
+    branches: [tmp/wm-winocr]
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1" }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: python -m pip install -q -e .
+      - name: Chinese reader
+        shell: pwsh
+        timeout-minutes: 15
+        continue-on-error: true
+        run: Get-WindowsCapability -Online -Name 'Language.OCR*zh-CN*' | Where-Object State -ne Installed | Add-WindowsCapability -Online
+      - name: Record
+        shell: pwsh
+        run: |
+          $core = ./scripts/fetch-meowcal-core.ps1
+          $env:MEOWCAL_CORE_EXE = (Get-ChildItem src-tauri -Recurse -Filter meowcal-core.exe | Select-Object -First 1).FullName
+          python evidence/record.py "$env:RUNNER_TEMP\reads.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: reads
+          path: ${{ runner.temp }}/reads.json
