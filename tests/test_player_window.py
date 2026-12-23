@@ -126,5 +126,5 @@ def test_visual_context_checks_both_bands_and_restores_thread_dpi(monkeypatch, b
 
     system.api.GetClassNameW.side_effect = window_class
     result = player.find_visual_context((-600, 400, 400, 60))
-    assert result == (None if blocked else player.VisualContext(42, (-600, 235, 400, 225)))
+    assert result == (None if blocked else player.VisualContext(42, (-600, 235, 400, 225), 100))
     assert system.api.SetThreadDpiAwarenessContext.call_args_list[-1].args == (17,)
