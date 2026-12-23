@@ -3,51 +3,25 @@ on:
   push:
     branches: [tmp/250-evidence]
 permissions:
-  contents: read
-  actions: read
+  contents: write
 jobs:
-  dirty:
-    strategy: { fail-fast: false, matrix: { stage: [setup, python, typescript, rust, smoke] } }
+  schemas:
     runs-on: windows-2025
     timeout-minutes: 15
-    env: { CARGO_BUILD_JOBS: "1", GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v7
-        with: { ref: 8f4cc03fa45fbfb982ad62c1e2bee41cfa439a5f, persist-credentials: false }
+        with: { ref: e0a55a4a6eea747b4e36f6d3420534b69127b532 }
       - uses: actions/setup-python@v7
-        with: { python-version: '3.14.7', architecture: x64 }
-      - name: What earlier packages say
-        shell: pwsh
-        run: |
-          foreach ($run in 48980065606, 51106629364, 51116011895) {
-            $to = Join-Path $env:RUNNER_TEMP "p$run"
-            gh run download $run -R $env:GITHUB_REPOSITORY -p '*windows-x64-*' -D $to
-            Get-ChildItem $to -Recurse -Filter '*-portable.zip' | ForEach-Object {
-              "RUN $run $($_.Name)"
-              tar -xOf $_.FullName "$($_.BaseName -replace '-portable$','')/release.json"
-            }
-          }
-          exit 0
-      - uses: actions/setup-node@v7
-        with: { node-version: '22', cache: npm, cache-dependency-path: src/meocosub2/overlay/ui/package-lock.json }
+        with: { python-version: '3.14.7' }
       - uses: dtolnay/rust-toolchain@stable
-        with: { components: "rustfmt, clippy" }
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: src-tauri -> target }
       - shell: pwsh
-        run: '"AFTER SETUP"; cargo --version; git status --porcelain'
-      - shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          python -m pip install -q --require-hashes -r config/backend-requirements.txt
-          python -m pip install -q -e '.[dev]'
-          npm --prefix src/meocosub2/overlay/ui ci
-          python -m playwright install chromium
-          "AFTER INSTALL"; git status --porcelain
-      - name: One stage
-        shell: pwsh
-        timeout-minutes: 9
-        run: pwsh -File .\scripts\verify.ps1 -Stage ${{ matrix.stage }}
-      - if: always()
-        shell: pwsh
-        run: |
-          "AFTER ${{ matrix.stage }}"; git status --porcelain; git diff | Select-Object -First 120; exit 0
+          .\scripts\fetch-meowcal-core.ps1 | Out-Null
+          cargo check --locked --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          git status --porcelain
+          git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
+          git add src-tauri/gen/schemas; git commit -qm "temp: regenerated schemas"; git push -q origin HEAD:refs/heads/tmp/251-schemas
