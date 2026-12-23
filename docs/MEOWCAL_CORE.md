@@ -248,7 +248,7 @@ and stops when bytes stop arriving. Retry and stage messages do not extend a
 request. Core keeps the partial model, so a retry continues it. Core itself
 limits an acceleration download to 3,600 seconds.
 
-During repair, the independent BGE installer reports its own transfer percentage and estimates remaining time from bytes received.
+During repair, the independent BGE installer reports its own transfer percentage and estimates remaining time from bytes received. It keeps an interrupted file as `<file>.part`, or `<file>.mirror.part` for the [mirror](developer-guide.md#download-mirror), and a later attempt continues it. The transfer has no overall limit; a connection that stays silent for 30 seconds is resumed.
 
 ## Automatic translation profile
 
