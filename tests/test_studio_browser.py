@@ -1145,7 +1145,7 @@ def test_every_match_status_fits_beside_the_live_controls(tmp_path, language):
     with _studio(server, 500, 44) as page:
         for match in ("matching", "matched", "unmatched", "translating"):
             state.subtitle_match = match
-            page.reload()
+            page.goto(urljoin(page.url, f"/?token={TEST_TOKEN}&desktopLaunch=1"))
             page.locator(".live-controls-warn").click()
             status = page.locator(".live-controls-status")
             expect(status).to_be_visible()

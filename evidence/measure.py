@@ -6,7 +6,7 @@ for lang in ("en","zh-CN"):
         st.warning_message=warn
         with T._studio(s,500,44) as page:
             for m in ("matching","matched","unmatched","translating"):
-                st.subtitle_match=m; page.reload()
+                st.subtitle_match=m; page.goto(T.urljoin(page.url, f"/?token={T.TEST_TOKEN}&desktopLaunch=1"))
                 if warn: page.locator(".live-controls-warn").click()
                 e=page.locator(".live-controls-status"); T.expect(e).to_be_visible()
                 print("ROOM",lang,bool(warn),m,e.evaluate("(el)=>[el.scrollWidth, el.clientWidth, el.firstChild.getBoundingClientRect().width]"),flush=True)
