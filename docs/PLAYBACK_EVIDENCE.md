@@ -56,9 +56,10 @@ withheld), two matching sessions that disagree, or no answer all leave the
 report unknown. Titles are compared in memory and never logged.
 
 **Earned trust in sound.** Sound with no known owner earns weight while it runs
-together with this picture's motion, up to full weight after ten seconds. A
-picture that stands still or goes dark under it spends that weight, which lasts
-at most fifteen seconds; silent movement spends it too. Sound that outlasts a
+together with this picture's motion, up to full weight after five seconds. Changes
+too small to prove progress, such as a moving mouth, count half. A picture that
+stands still or goes dark under the sound spends that weight, which lasts at most
+fifteen seconds; silent movement spends it too. Sound that outlasts a
 confirmed pause belongs to something else and has no weight until it stops.
 
 | Picture | Sound | Report | Result |
@@ -69,7 +70,7 @@ confirmed pause belongs to something else and has no weight until it stops.
 | Still | silent, though this video was heard before | playing | Two-second freeze policy |
 | Still | silent, and this video was never heard | playing | Playing |
 | No distributed motion | any | paused | Paused at once |
-| Still, dark or black | audible, with earned trust | unknown | Playing until the trust is spent |
+| No distributed motion | audible, with earned trust | unknown | Playing until the trust is spent |
 | Still | audible, trust spent or never earned | unknown | Two-second freeze policy |
 | Still | silent | unknown | Two-second freeze policy |
 | Dark or black | silent | unknown | No evidence; the clock is dropped after its grace period |

@@ -29,13 +29,19 @@ class Viewing:
         self.now, self.true_ms, self.offset = 0.0, 600_000.0, 0
         self.polled = -POLL_S
         self.states = []
+        self.mouth = False
 
     def watch(self, seconds, picture, *, sound, playing=True, report=None):
         self.states = []
         for _ in range(round(seconds / STEP_S)):
             if picture == "moving":
                 self.offset += 5
+            if picture == "talking":
+                self.mouth = not self.mouth
             image = BLACK if picture == "black" else ImageChops.offset(PATTERN, self.offset, 0)
+            if self.mouth:
+                image = image.copy()
+                image.paste(200, (300, 60, 340, 80))
             if self.now - self.polled >= POLL_S:
                 self.polled = self.now
                 self.audio = AudioObservation(0, True, 0.3, False) if sound else None
@@ -94,6 +100,15 @@ def test_unowned_sound_carries_an_unmoving_picture_only_for_a_bounded_time():
     assert PlaybackState.STOPPED not in viewing.states
     viewing.watch(3, "still", sound=True)
     assert viewing.states[-1] is PlaybackState.STOPPED
+
+
+def test_small_movements_with_sound_keep_playing_and_silence_over_them_does_not():
+    viewing = Viewing(reports=False).watch(4, "moving", sound=True)
+    viewing.watch(40, "talking", sound=True)
+    assert set(viewing.states) == {PlaybackState.ADVANCING}
+    assert viewing.error < 50
+    viewing.watch(12, "talking", sound=False)
+    assert PlaybackState.ADVANCING not in viewing.states[-10:]
 
 
 def test_sound_that_never_ran_with_motion_carries_nothing():
