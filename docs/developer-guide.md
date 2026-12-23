@@ -214,6 +214,7 @@ The [November 2026 maintainability review](reviews/2026-11-20-maintainability.zh
 | Capture loop and session strategies | `src/meocosub2/sync.py` |
 | Path 2 screen translations and target-file position | [target_follower.py](../src/meocosub2/target_follower.py) |
 | Path 3 current and background translations, completion and handoff | [source_track.py](../src/meocosub2/source_track.py), [live_translation.py](../src/meocosub2/live_translation.py) |
+| Names kept the same in Paths 2 and 4 | `src/meocosub2/names/`, [live_translation.py](../src/meocosub2/live_translation.py) |
 | Playback clock | `src/meocosub2/timeline.py` |
 | Target cue presentation | `src/meocosub2/presentation.py` |
 | Gap filling and idle prefill | `src/meocosub2/gapfill.py`, `src/meocosub2/prefill.py` |
@@ -468,6 +469,20 @@ file wording. Paths 2 and 4 use the same local translation model.
 
 Live OCR translation can read scene text that a source file would have rejected.
 
+Without a source file, a session between Chinese and English keeps a name table
+in memory. Rules over common-word lists find people, places, organizations and
+named things in the lines read. No model checks them, so names that appear once
+or that look like everyday words are missed. The rules and lists match Meowcal
+Sub's. Each new name is translated once inside a short sentence ("My name is
+X."), in the pause after a line is answered. If the next line arrives during
+that request, it waits for the request to finish. A line that holds a settled
+name carries that name's translation in HY-MT's terminology template. These
+sessions send no recent lines: with them, HY-MT returned an earlier line or part
+of the instruction for some lines, which left the strip blank. Other language
+pairs send the last three translated lines. The table ends with the session and
+is not logged. `src/meocosub2/names/data/` holds the word lists and their
+licenses.
+
 ### Subtitle checks and editing
 
 Every playback file is checked when loaded, including automatic candidates and
@@ -475,6 +490,11 @@ OCR fallback targets. Empty cues and pure ASS drawing paths retained by conversi
 are skipped. Exact same-text/same-interval duplicates are removed, and cues are
 stably ordered by start time before matching, bilingual splitting, coverage
 measurement or prefill. Other overlaps and repeated dialogue are retained.
+In a bilingual file, `credits.py` finds release credits among the cues written in one
+script. A cue is excluded only when it sits on top of the dialogue or outside it, and its
+wording carries two signs of a credit, or shares them with a neighbouring cue. Other cues
+in the source script stay matchable and are filled, because an untranslated line can be
+spoken dialogue.
 Invalid intervals, NUL text and tracks without playable cues stop preparation
 with a file-specific error; their timing is not guessed. These changes affect
 playback data only. The prepared card reports the per-file results, and original
