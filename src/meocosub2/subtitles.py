@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -10,6 +11,9 @@ import pysubs2
 
 from meocosub2.models import SubtitleCheck, SubtitleLine, SubtitlePair
 from meocosub2.presentation import PresentationTrack
+from meocosub2.subtitle_encoding import decode_subtitle
+
+logger = logging.getLogger(__name__)
 
 _DRAWING_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
 
@@ -44,6 +48,10 @@ def _drawing_only(text: str) -> bool:
     return has_segment
 
 
+class UnknownEncodingError(ValueError):
+    """The file may be fine, but no reading of its bytes is clearly right."""
+
+
 @dataclass(frozen=True)
 class AlignmentReport:
     """Source cues lacking target coverage and their own human translation."""
@@ -54,16 +62,17 @@ class AlignmentReport:
 
 
 def load_subtitle_file(
-    path: Path, *, checks: list[SubtitleCheck] | None = None
+    path: Path, language: str = "", *, checks: list[SubtitleCheck] | None = None
 ) -> list[SubtitleLine]:
-    for encoding in ("utf-8", "utf-8-sig", "latin-1"):
-        try:
-            subtitles = pysubs2.load(str(path), encoding=encoding)
-            break
-        except UnicodeDecodeError:
-            continue
-    else:
-        raise ValueError(f"Could not decode subtitle file: {path}")
+    """Parse a subtitle file. `language` is the one its source lists, if known."""
+    decoded = decode_subtitle(path.read_bytes(), language)
+    if decoded is None:
+        raise UnknownEncodingError(f"Could not decode subtitle file: {path.name}")
+    text, encoding = decoded
+    if encoding != "utf-8":
+        logger.info("Read a subtitle file as %s", encoding)
+    # The parser expects the line endings that reading in text mode gives.
+    subtitles = pysubs2.SSAFile.from_string(text.replace("\r\n", "\n").replace("\r", "\n"))
 
     report = SubtitleCheck(file_name=path.name)
     lines: list[SubtitleLine] = []

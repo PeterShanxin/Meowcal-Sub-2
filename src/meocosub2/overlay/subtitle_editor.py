@@ -153,12 +153,16 @@ def stage_tracks(
                 stream.write(raw)
             paths[key] = path
         checks: list[SubtitleCheck] = []
-        target = load_subtitle_file(paths["target"], checks=checks) if "target" in paths else []
+        target = []
+        if "target" in paths:
+            target = load_subtitle_file(
+                paths["target"], language=session.target_language, checks=checks
+            )
         candidates = []
         split_count = 0
         for candidate in runtime.source_candidates:
             key = f"source:{candidate.result_id}"
-            source = load_subtitle_file(paths[key], checks=checks)
+            source = load_subtitle_file(paths[key], language=candidate.language, checks=checks)
             bilingual = split_bilingual(source, session.source_language, session.target_language)
             split_count += bilingual.split_cues
             candidates.append(

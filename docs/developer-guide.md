@@ -526,6 +526,27 @@ licenses.
 
 ### Subtitle checks and editing
 
+`load_subtitle_file` reads every playback file, whichever way it was chosen.
+`subtitle_encoding.py` finds the encoding. UTF-8, UTF-16 and ISO-2022-JP
+identify themselves. For other files it reads the bytes in each encoding in
+`_READINGS`, and scores the characters and common words against the languages of
+that encoding. In an ASS file only the text after `[Events]` counts, because a
+style can name a font in another encoding. It accepts the best reading only when
+that reading clearly beats random bytes and every reading with different text.
+The language that the subtitle site lists settles near ties; it cannot outvote
+the text. Files with few accents fit several Latin encodings, so cp1252 wins a
+near tie among those unless the listed language uses the other one. A few
+damaged bytes show as U+FFFD, and so does an unclear line in a film that is
+otherwise plain ASCII, such as a translator credit. When no reading is clearly
+right, `UnknownEncodingError` stops preparation with the file name. Automatic
+preparation skips such a source candidate while another one is readable, and
+stops when the target file is unreadable.
+
+The scores come from `dialogue_characters.py`. To add a language, list its
+characters and common words there and add it to its encoding in `_READINGS`. Then
+add dialogue to `tests/dialogue_samples.py`, which tests every encoding with
+long, short, bilingual, styled and damaged files.
+
 Every playback file is checked when loaded, including automatic candidates and
 OCR fallback targets. Empty cues and pure ASS drawing paths retained by conversion
 are skipped. Exact same-text/same-interval duplicates are removed, and cues are

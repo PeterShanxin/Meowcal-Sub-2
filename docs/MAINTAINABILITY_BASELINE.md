@@ -52,6 +52,7 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `overlay/controller.py` | 2123 | 2133 | Pass each file's listed language to the loader, and keep an automatic session when one of its candidates has no readable encoding. The decision is in `subtitle_encoding.py`. |
 | `sync.py` | 984 | 991 | Report whether the subtitle file fits the video after each capture. The decision is in `match_status.py`. |
 | `overlay/controller.py` | 2115 | 2123 | Publish that report with the session state. |
 | `overlay/ui/src/app.tsx` | 1728 | 1730 | Hand it to the live controls. |
