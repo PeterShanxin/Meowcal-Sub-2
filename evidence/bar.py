@@ -20,19 +20,20 @@ UPDATE = {
     "storeUpdateAvailable": False, "portableUpdateVersion": None, "reason": None,
 }
 STUB = """(() => {
-  const shell = window.__TAURI__, invoke = shell.core.invoke, listen = shell.event.listen;
-  shell.core.invoke = (command, args) => {
+  const shell = window.__TAURI__;
+  const invoke = (command, args) => {
     if (command === "check_app_update") return Promise.resolve(args.automatic ? null : UPDATE);
     if (command === "install_app_update")
       return new Promise((_, reject) => { window.failInstall = reject; });
-    return invoke(command, args);
+    return shell.core.invoke(command, args);
   };
-  shell.event.listen = async (event, handler) => {
-    if (event !== "update-progress") return listen(event, handler);
+  const listen = async (event, handler) => {
+    if (event !== "update-progress") return shell.event.listen(event, handler);
     window.progress = (payload) => handler({ payload });
     return () => {};
   };
-  return shell.core.invoke !== invoke && shell.event.listen !== listen;
+  window.__TAURI__ = { ...shell, core: { ...shell.core, invoke }, event: { ...shell.event, listen } };
+  return window.__TAURI__.core.invoke === invoke && window.__TAURI__.event.listen === listen;
 })()""".replace("UPDATE", json.dumps(UPDATE))
 
 
@@ -127,6 +128,8 @@ INSTALL = ("安装更新", "Install update")
 OUT = Path(sys.argv[1])
 page = Page()
 check("the page can be driven without a download", page.run(STUB))
+if failed:  # never press Install against the real updater
+    raise SystemExit(1)
 page.press("打开设置", "Open settings")
 page.press("更新", "Updates")
 page.press("检查更新", "Check for updates")
@@ -147,5 +150,5 @@ page.run("window.failInstall('Could not download the update. Check your connecti
 time.sleep(0.5)
 check("a failure brings the buttons back", page.run("!document.querySelector('progress')"))
 page.picture("bar-failed.png")
-page.press("稍后", "以后再说", "Later")
+page.press("稍后", "Later")
 raise SystemExit(bool(failed))
