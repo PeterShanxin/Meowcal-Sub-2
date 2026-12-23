@@ -370,6 +370,9 @@ async def test_automatic_session_plays_later_targets_under_stable_ocr(monkeypatc
         shown.append(text)
         if text == "third target":
             completed.set()
+            # The simulated clock does not wait for the test to notice, and past
+            # the last cue the renderer clears the plate.
+            await asyncio.Future()
 
     monkeypatch.setattr(sync, "ocr_image", ocr)
     monkeypatch.setattr(sync, "capture_region", lambda region: MagicMock())
