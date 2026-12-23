@@ -8,7 +8,7 @@ jobs:
   use:
     runs-on: windows-2022
     timeout-minutes: 60
-    env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", OUT: "${{ github.workspace }}/shots", SLOW_S: "660" }
+    env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", OUT: "${{ github.workspace }}/shots", SLOW_S: "60" }
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
@@ -21,21 +21,6 @@ jobs:
           New-Item -ItemType Directory $env:OUT -Force | Out-Null
           python -m pip install -q -e '.[dev]'
           python -m playwright install chromium
-      - name: Real hosts
-        run: python evidence/real_hosts.py
-      - name: GitHub continues a release asset
-        shell: bash
-        run: |
-          url=https://github.com/PeterShanxin/Meowcal-Sub-2/releases/download/v0.4.3/meowcal-sub-2-v0.4.3-windows-x64-setup.exe
-          etag=$(curl -sIL "$url" | tr -d '\r' | awk 'tolower($1)=="etag:"{print $2}' | tail -1); echo "etag $etag"
-          curl -sL -D - -o /dev/null -H "Range: bytes=50000000-" -H "If-Range: $etag" "$url" | grep -iE "^HTTP|content-range|content-length"
-      - name: Pictures
-        shell: bash
-        run: |
-          PYTHONPATH="$PWD" python evidence/visuals.py "$OUT" after
-          git worktree add ../before origin/main
-          cp evidence/visuals.py ../before/visuals.py
-          (cd ../before && PYTHONPATH="$PWD/src;$PWD" python visuals.py "$OUT" before)
       - name: Build the shell and a signed stand-in update
         shell: pwsh
         env: { CARGO_PROFILE_RELEASE_OPT_LEVEL: "0" }
@@ -54,7 +39,7 @@ jobs:
         run: |
           $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           New-Item $key -Force | Out-Null
-          Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333'
+          Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333 --lang=zh-CN'
       - name: Use the updater
         shell: pwsh
         run: |

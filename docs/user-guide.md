@@ -32,8 +32,8 @@ executable; translation models are installed separately through Settings.
 All editions check at most once a day when you open the app. To check
 again, go to **Settings → Updates → Check for updates**. The Store edition
 checks Microsoft Store and opens its listing for available updates. Signed
-GitHub installer releases offer **Install update** in the app. The button shows
-the download percentage. If the download stops, choose **Install update** again
+GitHub installer releases offer **Install update** in the app. A progress
+bar replaces the buttons during the download. If the download stops, choose **Install update** again
 without closing the app to continue it. Portable copies
 open the GitHub release page when a newer ZIP for your PC is available.
 Download and extract that ZIP yourself; the app does not replace any files. GitHub releases v0.1.0 and v0.2.0 need a one-time
@@ -224,7 +224,8 @@ Checking a source and preparing it share the same download for that search.
   lists; open its name to check.
 - **Bilingual sources.** When the chosen source carries a translation, the Target
   list puts **Translation inside the source file** first. It has exact timing and
-  needs no download.
+  needs no download. The app skips credit lines from the file's makers, such as staff names and
+  website addresses.
 - **Better targets.** After preparation, the card can suggest another target file
   that answers more lines. Choose **Use it** to prepare with that file.
 - **Target timing is unverified.** This note means that no shared human
@@ -240,10 +241,11 @@ These choices appear after you select a movie or an episode.
 | Path 1 · Dual-track playback | Yes | Yes | Choose both files, preferably for the same cut. | After the screen text matches the source, the strip follows the target file's start and end times. One source line can span two successive target cues with a blank interval between them. |
 | Path 2 · Target-track playback | No | Yes | Choose **Use on-screen OCR**, then the target file. | The strip translates what you see while it looks for your place. Once several different lines agree on where you are, it plays the target file from that point. For example, the next line can appear even if the screen reader misses it. After a jump it checks the new scene and shows live answers until it finds your place again. |
 | Path 3 · Source-track translation | Yes | No | For a bilingual source, choose **Translation inside the source file**. For a monolingual source, choose **Local translation**. | Carried translations use source timings. You can watch immediately with live translations while the app translates the remaining lines. The finished target follows Path 1 from your current position. |
-| Path 4 · Live screen translation | No | No | Choose **Use on-screen OCR**, then **OCR fallback only**. | The local engine translates readable text in the selected region. On main, confirmed captions appear in order, with time to read late translations. A large backlog skips old captions to catch up. After a seek, the strip needs text from the new scene. |
+| Path 4 · Live screen translation | No | No | Choose **Use on-screen OCR**, then **OCR fallback only**. | The local engine translates readable text in the selected region. On main, confirmed captions appear in order, with time to read late translations. A large backlog skips old captions to catch up. After a seek, the strip needs text from the new scene. Between Chinese and English, a name that the app recognizes keeps one translation until you stop. The first lines with a name can differ, and a name that appears only once is translated on its own. |
 
 Both modes without a source file need the local translation engine. Signs and
-title cards inside the region can also be translated. If no subtitle source is
+title cards inside the region can also be translated. With no files at all, a watermark that
+stays beside the captions is translated for the first few lines and then left out. If no subtitle source is
 configured or a search returns no title, choose **Translate on-screen subtitles**
 in the search panel, then **Start OCR and sync**.
 

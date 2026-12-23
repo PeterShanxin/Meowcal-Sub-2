@@ -1,5 +1,4 @@
-"""Use Settings > Updates in the real shell against evidence/host.py."""
-import json
+"""The merged progress bar in the real shell, against evidence/host.py."""
 import os
 import subprocess
 import sys
@@ -24,6 +23,10 @@ def mode(name):
     urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:8099/{name}", data=b"", method="POST"))
 
 
+def button(area, zh, en):
+    return area.get_by_role("button", name=zh, exact=True).or_(area.get_by_role("button", name=en, exact=True))
+
+
 def launch(pw):
     child = subprocess.Popen([str(exe)])
     end = time.time() + 90
@@ -32,10 +35,7 @@ def launch(pw):
             browser = pw.chromium.connect_over_cdp("http://127.0.0.1:9333")
             for page in [p for c in browser.contexts for p in c.pages]:
                 if "desktopLaunch" in page.url and page.locator('input[data-palette="true"]').count():
-                    page.get_by_role("button", name="Open settings", exact=True).click()
-                    dialog = page.get_by_role("dialog", name="Settings", exact=True)
-                    dialog.get_by_role("button", name="Updates", exact=True).click()
-                    return child, page, dialog
+                    return child, page
             browser.close()
         except Exception as error:
             print("waiting:", str(error)[:100])
@@ -43,65 +43,55 @@ def launch(pw):
     raise SystemExit("the studio did not open")
 
 
-def installs(child, name, wait_s):
+with sync_playwright() as pw:
+    child, page = launch(pw)
+    print("language", page.evaluate("navigator.language"))
+    button(page, "打开设置", "Open settings").click()
+    dialog = page.get_by_role("dialog").first
+    button(dialog, "更新", "Updates").click()
+    mode("cut")
+    button(dialog, "检查更新", "Check for updates").click()
+    install = button(dialog, "安装更新", "Install update")
+    install.click()
+    page.locator("progress").first.wait_for()
+    time.sleep(1)
+    print("cut:", page.locator(".update-progress").first.inner_text().replace("\n", " "))
+    install.wait_for(timeout=120000)
+    check("a cut download brings the button back with advice", child.poll() is None)
+    page.screenshot(path=out / "desktop-failed.png")
+
+    mode("mirror")
+    install.click()
+    began, seen, shot = time.time(), [], set()
+    while child.poll() is None and time.time() - began < 400:
+        try:
+            text = page.locator(".update-progress").first.inner_text(timeout=2000).replace("\n", " ")
+        except Exception as error:
+            print("ended:", str(error)[:80])
+            break
+        if not seen or seen[-1] != text:
+            seen.append(text)
+            number = int("".join(c for c in text if c.isdigit()) or 100)
+            if number >= 45 and "settings" not in shot:
+                shot.add("settings")
+                page.screenshot(path=out / "desktop-settings.png")
+                button(page, "关闭设置", "Close settings").first.click()
+            elif number >= 60 and "prompt" not in shot:
+                shot.add("prompt")
+                page.screenshot(path=out / "desktop-prompt.png")
+        time.sleep(0.3)
     try:
-        child.wait(wait_s)
+        child.wait(60)
     except subprocess.TimeoutExpired:
         pass
     time.sleep(3)
-    check(name, child.poll() == 0 and marker.exists(), marker.read_text() if marker.exists() else f"exit={child.poll()}")
-    marker.unlink(missing_ok=True)
+    check("the bar followed the real download", len(seen) > 10, f"{seen[:3]} ... {seen[-3:]}")
+    check("the bar was seen in settings and in the prompt", shot == {"settings", "prompt"}, shot)
+    check("the installer started", child.poll() == 0 and marker.exists(), child.poll())
 
+    child, page = launch(pw)
+    code = subprocess.run([sys.executable, "evidence/bar.py", str(out)]).returncode
+    check("the laptop script works on the desktop build", code == 0)
+    child.kill()
 
-def install_until_message(dialog, text, wait_s=90):
-    dialog.get_by_role("button", name="Install update", exact=True).click()
-    dialog.get_by_text(text).wait_for(timeout=wait_s * 1000)
-
-
-with sync_playwright() as pw:
-    child, page, dialog = launch(pw)
-    mode("healthy")
-    dialog.get_by_role("button", name="Check for updates").click()
-    dialog.get_by_text("Version 9.9.9 is ready to install.").wait_for()
-    check("a healthy GitHub needs no mirror and shows no error", dialog.get_by_text("Could not").count() == 0)
-
-    mode("corrupt")
-    began = time.time()
-    install_until_message(dialog, "The downloaded update failed its integrity check.")
-    check("a damaged package never reaches the installer", not marker.exists() and child.poll() is None, f"{time.time() - began:.0f} s")
-    page.screenshot(path=out / "rejected.png")
-
-    mode("cut")
-    began = time.time()
-    install_until_message(dialog, "Could not download the update.")
-    check("a cut connection without a mirror copy ends with advice", child.poll() is None, f"{time.time() - began:.0f} s")
-    page.screenshot(path=out / "cut.png")
-
-    mode("healthy")
-    dialog.get_by_role("button", name="Install update", exact=True).click()
-    installs(child, "trying again continues and starts the installer", 60)
-
-    child, page, dialog = launch(pw)
-    mode("mirror")
-    dialog.get_by_role("button", name="Check for updates").click()
-    dialog.get_by_text("Version 9.9.9 is ready to install.").wait_for()
-    check("the mirror's manifest is used while GitHub fails", True)
-    began = time.time()
-    dialog.get_by_role("button", name="Install update", exact=True).click()
-    seen = []
-    while child.poll() is None and time.time() - began < 1500:
-        try:
-            label = dialog.locator("button:disabled", has_text="…").last.inner_text(timeout=2000)
-        except Exception:
-            break
-        if not seen or seen[-1] != label:
-            seen.append(label)
-            if "43%" in label:
-                page.screenshot(path=out / "progress.png")
-        time.sleep(1)
-    installs(child, "a slow mirror download outlasts ten minutes", 60)
-    took = time.time() - began
-    check("it took longer than the old limit", took > 610, f"{took:.0f} s, {len(seen)} labels: {seen[:3]} ... {seen[-3:]}")
-
-print(Path(out / "requests.txt").read_text())
 raise SystemExit(bool(failed))

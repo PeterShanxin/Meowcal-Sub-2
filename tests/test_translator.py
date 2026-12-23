@@ -298,6 +298,50 @@ async def test_an_answer_that_echoes_twice_is_still_refused(monkeypatch) -> None
     await client.close()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "reply",
+    [
+        # Measured with HY-MT1.5 on misread lines: all the context, joined or as rows.
+        "Wait a moment. Did you hear that? They will be back soon.",
+        "Wait a moment.  \nDid you hear that?  \nThey will be back soon.",
+        "",
+    ],
+)
+async def test_an_answer_with_nothing_new_is_asked_again_without_the_context(
+    monkeypatch, reply
+) -> None:
+    context = ["Wait a moment.", "Did you hear that?", "They will be back soon."]
+    prompts: list[str] = []
+
+    def handler(request: dict) -> dict:
+        prompts.append(json.dumps(request, ensure_ascii=False))
+        content = reply if len(prompts) == 1 else "Close the door, it is cold outside."
+        return {"choices": [{"message": {"content": content}}]}
+
+    client = _client(monkeypatch, handler)
+    answer = await client.translate("申0关上，外面太冷土", "zh", "en", context)
+    assert answer == "Close the door, it is cold outside."
+    assert len(prompts) == 2
+    assert not any(line in prompts[1] for line in context)
+    await client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("context", "calls"), [([], 1), (["Wait a moment."], 2)])
+async def test_an_unusable_answer_is_asked_again_once_at_most(monkeypatch, context, calls) -> None:
+    prompts: list[str] = []
+
+    def handler(request: dict) -> dict:
+        prompts.append(json.dumps(request, ensure_ascii=False))
+        return {"choices": [{"message": {"content": "申0关上，外面太冷土"}}]}
+
+    client = _client(monkeypatch, handler)
+    assert await client.translate("申0关上，外面太冷土", "zh", "en", context) == ""
+    assert len(prompts) == calls
+    await client.close()
+
+
 def test_a_pair_answering_this_very_line_is_not_held_against_the_answer() -> None:
     """Dialogue repeats, and the repeat's honest answer is the neighbour's answer."""
     pairs = [("好的", "Okay."), ("你看这个", "Look at this.")]

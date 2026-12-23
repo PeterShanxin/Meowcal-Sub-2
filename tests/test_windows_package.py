@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.check_windows_package import check_package, pe_machine
+from scripts.check_windows_package import NAME_DATA, check_package, pe_machine
 
 
 def write_pe(path: Path, machine: int) -> None:
@@ -55,6 +55,7 @@ def test_rejects_private_build_provenance_in_an_otherwise_complete_package(
         "backend/backend-requirements.txt",
         "backend/python314._pth",
         "backend/Lib/site-packages/meocosub2/overlay/static/index.html",
+        *(f"backend/Lib/site-packages/meocosub2/names/data/{name}" for name in NAME_DATA),
         "core/meowcal-core.json",
         "core/LICENSE",
         "third-party-licenses/index.json",

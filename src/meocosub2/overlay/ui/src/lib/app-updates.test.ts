@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppUpdateCheck } from "../hooks/use-tauri";
-import { installingLabel, requestAppUpdate } from "./app-updates";
+import { requestAppUpdate, updateInstall } from "./app-updates";
 
 const current: AppUpdateCheck = {
   enabled: true,
@@ -12,12 +12,6 @@ const current: AppUpdateCheck = {
 };
 
 describe("update actions", () => {
-  it("shows the download percentage until the package is complete", () => {
-    expect(installingLabel(null)).toBe("Installing…");
-    expect(installingLabel(43)).toBe("Downloading… 43%");
-    expect(installingLabel(100)).toBe("Installing…");
-  });
-
   it("opens the Store only when a Store package update is available", async () => {
     const actions = {
       openPortableUpdate: vi.fn(async () => undefined),
@@ -43,5 +37,61 @@ describe("update actions", () => {
     await requestAppUpdate({ ...current, availableVersion: "0.5.0" }, actions);
     expect(actions.installAppUpdate).toHaveBeenCalledWith("0.5.0");
     expect(actions.openStoreUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("a running update", () => {
+  const update = { ...current, availableVersion: "0.5.0" };
+  afterEach(() => {
+    updateInstall.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("shares its progress and refuses a second start", async () => {
+    let progress: (event: unknown) => void = () => undefined;
+    const unlisten = vi.fn();
+    vi.stubGlobal("window", {
+      __TAURI__: {
+        event: {
+          listen: async (_: string, handler: (event: unknown) => void) => {
+            progress = handler;
+            return unlisten;
+          },
+        },
+      },
+    });
+    let finish: () => void = () => undefined;
+    const request = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const seen = vi.fn();
+    const unsubscribe = updateInstall.subscribe(seen);
+
+    const running = updateInstall.start(update, request);
+    await vi.waitFor(() => expect(request).toHaveBeenCalledWith(update));
+    progress({ payload: 43 });
+    expect(updateInstall.get()).toEqual({ update, installing: true, percent: 43, error: null });
+    expect(await updateInstall.start(update, request)).toBe(false);
+    updateInstall.clear();
+    expect(updateInstall.get().installing).toBe(true);
+
+    finish();
+    expect(await running).toBe(true);
+    expect(updateInstall.get().update).toBeNull();
+    expect(unlisten).toHaveBeenCalledOnce();
+    expect(seen).toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it("keeps a failed update ready to try again", async () => {
+    vi.stubGlobal("window", {});
+    const request = vi.fn().mockRejectedValueOnce("offline").mockResolvedValueOnce(undefined);
+    expect(await updateInstall.start(update, request)).toBe(false);
+    expect(updateInstall.get()).toEqual({
+      update,
+      installing: false,
+      percent: null,
+      error: "offline",
+    });
+    expect(await updateInstall.start(update, request)).toBe(true);
+    expect(updateInstall.get().error).toBeNull();
   });
 });
