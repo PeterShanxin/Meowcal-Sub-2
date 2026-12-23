@@ -63,7 +63,11 @@ impl Visibility {
     pub fn update(&mut self, now: Instant, seen: Seen, plate: Rect, controls: Rect) -> View {
         match seen.request {
             Some(Request::Peek(length)) => self.peek_until = Some(now + length),
-            Some(Request::Status(width)) => self.status = Some((width, now + STATUS_PEEK)),
+            Some(Request::Status(width)) => {
+                // A warning on screen covers the status, which then follows it.
+                let from = self.peek_until.map_or(now, |until| until.max(now));
+                self.status = Some((width, from + STATUS_PEEK));
+            }
             Some(Request::Hold) => self.held = true,
             None => {}
         }
@@ -300,6 +304,15 @@ mod tests {
         assert_eq!(session.view(90, Some(Request::Status(200.0))), status);
         assert_eq!(session.view(2900, None), status);
         assert_eq!(session.view(200, None), View::Closed);
+    }
+
+    #[test]
+    fn a_status_during_a_warning_shows_after_it() {
+        let mut session = Session::new();
+        assert!(session.ask(90, Some(Request::Peek(Duration::from_secs(8)))));
+        assert!(session.ask(2000, Some(Request::Status(200.0))));
+        assert_eq!(session.view(6100, None), View::Status(200.0));
+        assert_eq!(session.view(3000, None), View::Closed);
     }
 
     #[test]

@@ -4,6 +4,63 @@ permissions: { contents: write }
 concurrency: { group: evidence-158, cancel-in-progress: true }
 env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", BEFORE: c0ed4d9bd49ac97edc537f9897ccba2772d114aa }
 jobs:
+  desktop:
+    strategy: { fail-fast: false, matrix: { which: [after, after125] } }
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: tools }
+      - uses: actions/checkout@v7
+        with: { path: repo, ref: "${{ matrix.which == 'before' && 'c0ed4d9bd49ac97edc537f9897ccba2772d114aa' || github.sha }}" }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "repo/src-tauri -> target", shared-key: evidence, save-if: true }
+      - run: python -m pip install -q -e "repo[dev]" pillow
+      - name: Build the shell
+        shell: pwsh
+        working-directory: repo/src-tauri
+        run: |
+          New-Item resources/core -ItemType Directory -Force | Out-Null
+          foreach ($f in 'meowcal-core.exe','meowcal-core.json','LICENSE') { New-Item "resources/core/$f" -Force | Out-Null }
+          cargo build --locked
+          if ('${{ matrix.which }}' -like 'after*') { cargo test --locked }
+          git status --short
+      - name: Desktop
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333'
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { $_ }
+          python tools/evidence/desktop.py ${{ matrix.which }} repo "$env:RUNNER_TEMP\out\desktop-${{ matrix.which }}"
+      - name: Keep pictures
+        if: always()
+        shell: bash
+        run: |
+          cd tools; git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
+          mkdir -p shots; cp -r "$RUNNER_TEMP"/out/* shots/; rm -rf shots/*/work; git add shots; git commit -qm "temp: pictures" || true
+          for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/158-evidence && git push -q origin HEAD:tmp/158-evidence && break; sleep 4; done
+  browser:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: repo }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: python -m pip install -q -e "repo[dev]"
+      - run: python -m playwright install --only-shell chromium
+      - name: Pictures
+        shell: bash
+        run: |
+          (cd repo && python evidence/browser.py after . "$RUNNER_TEMP/out/browser-after")
+          (cd repo && python -m pytest -q tests/test_studio_browser.py -k "match or live or warning" -p no:cacheprovider)
+          cd repo; git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
+          mkdir -p shots; cp -r "$RUNNER_TEMP"/out/* shots/; git add shots; git commit -qm "temp: pictures"
+          for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/158-evidence && git push -q origin HEAD:tmp/158-evidence && break; sleep 4; done
   real:
     runs-on: windows-2025
     timeout-minutes: 15

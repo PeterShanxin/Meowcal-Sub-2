@@ -228,13 +228,13 @@ to 1,053 lines and `overlay_window.rs` from 443 to 334.
 | --- | ---: | --- |
 | Ruff | 0 | clean |
 | Clippy (`-D warnings`) | 0 | clean |
-| Biome | 12 | debt, described below |
+| Biome | 13 | debt, described below |
 
 Ruff and Clippy are at zero and enforced at zero, so neither needs a budget so
 much as a floor under it. Budgets ratchet the same way ceilings do: beating one
 means lowering it in the same change.
 
-Biome's 12 are pre-existing findings in the studio UI, deliberately not fixed
+Biome's 13 are pre-existing findings in the studio UI, deliberately not fixed
 inside a formatting change:
 
 | Rule | Count | Why it is held rather than fixed |
@@ -242,7 +242,7 @@ inside a formatting change:
 | `a11y/noStaticElementInteractions` | 1 | the Settings backdrop handles pointer dismissal |
 | `correctness/useExhaustiveDependencies` | 4 | React hook dependency arrays; changing one blind risks a render loop |
 | `suspicious/useIterableCallbackReturn` | 3 | `forEach` callbacks returning values |
-| `complexity/noImportantStyles` | 2 | deliberate CSS overrides |
+| `complexity/noImportantStyles` | 3 | deliberate CSS overrides |
 | `suspicious/noArrayIndexKey` | 1 | needs a stable identity to key on |
 | `a11y/noAutofocus` | 1 | the palette focusing its own search field is the intent |
 

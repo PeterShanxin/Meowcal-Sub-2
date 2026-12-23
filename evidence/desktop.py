@@ -286,7 +286,7 @@ def run(pw):
         user.SetCursorPos(80, 200); t = until(lambda: seen_rect(main) is None, 7); check("then they close", t is not None, t)
         # a region above the plate's room: plate beside the edge
         for name, region in (("plate-above", [W // 2 - 400, H - 100, 800, 80]), ("plate-at-edge", [W // 2 - 400, H - 185, 800, 80])):
-            app.controller.config.capture_region = region; app.controller._state.warning_message = ""
+            app.controller.config.capture_region = region; app.controller._state.warning_message = "PP-OCRv6 could not start. Using Windows OCR." if name == "plate-above" else ""
             do(app.controller.stop_session()); time.sleep(1.5)
             if name == "plate-above":
                 r2 = wintypes.RECT(); user.GetWindowRect(main, ctypes.byref(r2))
@@ -294,6 +294,7 @@ def run(pw):
                 check("stopping gives the studio window back", seen_rect(main) and same, (seen_rect(main), [getattr(before_rect, k) for k, _ in r2._fields_])); shot("stopped")
             app.controller._state.subtitle_match = "matching"; app.controller._state.status = "running"; push(); time.sleep(0.8); say("我在旧车站等了你一整夜。"); time.sleep(0.9)
             r, p = seen_rect(main), plate(); print(name, "region", region, "plate", p, "controls", r); shot(name, video)
+            if name == "plate-above": check("a warning present at the start shows then", opened() and studio.locator(".live-controls-warning").count() == 1, r)
             check(name + ": off the region", r and (r[3] <= region[1] or r[1] >= region[1] + region[3]), r)
             check(name + ": the status is next to the plate", r and (abs(r[0] + r[2] - p[0] - p[2]) <= 4 or 0 < r[0] - p[2] <= 14 or 0 < p[0] - r[2] <= 14), (r, p))
         # the button itself ends the session

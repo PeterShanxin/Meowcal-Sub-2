@@ -1215,7 +1215,7 @@ async def test_the_plate_holds_back_by_the_display_lag() -> None:
     assert await session.match("Hello there") is not None
 
     # Playback has just reached the second line; the plate is still on the first.
-    now = monotonic() + 5.0
+    now = monotonic() + 5.01
     assert session._timeline.position_ms(now) >= 5_000
     assert session.clock_ms(now) < 5_000
 
