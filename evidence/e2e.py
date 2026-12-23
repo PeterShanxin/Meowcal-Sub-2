@@ -134,7 +134,8 @@ with sync_playwright() as pw:
 
     player = subprocess.Popen([sys.executable, str(Path(__file__).with_name("player.py")), str(work)])
     time.sleep(2)
-    subprocess.run(["taskkill", "/f", "/im", "StartMenuExperienceHost.exe", "/im", "wsl.exe"], capture_output=True)
+    COVERS = ["taskkill", "/f", "/im", "StartMenuExperienceHost.exe", "/im", "wsl.exe", "/im", "WindowsTerminal.exe", "/im", "OpenConsole.exe"]
+    subprocess.run(COVERS, capture_output=True)
     studio.get_by_role("button", name="Translate on-screen subtitles").click()
     studio.get_by_role("button", name="Start OCR and sync").click(timeout=60000)
     selector = find(browser, "selector")
@@ -173,6 +174,9 @@ with sync_playwright() as pw:
         new MutationObserver(note).observe(line, {childList: true, characterData: true, subtree: true}); }"""
     )
     time.sleep(3)
+    subprocess.run(COVERS, capture_output=True)
+    time.sleep(1)
+    shot("5-before-play")
     (work / "play").touch()
     began, taken = time.time(), set()
     while not (work / "finished").exists() and time.time() - began < 100:

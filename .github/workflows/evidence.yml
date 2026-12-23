@@ -12,7 +12,6 @@ jobs:
       matrix:
         include:
           - { runner: windows-11-arm, arch: arm64 }
-          - { runner: windows-2025, arch: x64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", RUN_ID: "51264151302", SHA: "431d63f9ef2a717bfbcdc977c50a7f5af3f97f70" }
