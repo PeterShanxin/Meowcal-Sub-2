@@ -5,7 +5,7 @@ import pytest
 
 from meocosub2 import live_translation
 from meocosub2.config import AppConfig
-from meocosub2.errors import TranslationError
+from meocosub2.engine import EngineInstallError
 from meocosub2.live_translation import LiveTranslator, open_live_translator
 from meocosub2.models import PreparedRuntime
 from meocosub2.names.table import NameTable
@@ -30,7 +30,7 @@ class Client:
         await self.release.wait()
         if text == CARRIER:
             if not self.rendering:
-                raise TranslationError("engine stopped")
+                raise EngineInstallError("model files are missing")
             return self.rendering
         return f"译文{len(self.requests)}"
 

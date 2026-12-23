@@ -109,8 +109,9 @@ class LiveTranslator:
                 answer = await self._client.translate(
                     request.sentence, self._source_language, self._target_language
                 )
-            except TranslationError as error:
-                logger.debug("A name was left to the model (%s)", type(error).__name__)
+            except Exception as error:
+                # Lines still translate without the name, and report a broken engine themselves.
+                logger.warning("A name could not be settled (%s)", type(error).__name__)
                 answer = ""
             names.settle(request, answer)
 
