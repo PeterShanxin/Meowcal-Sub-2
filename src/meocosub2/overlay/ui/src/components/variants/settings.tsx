@@ -324,20 +324,17 @@ export function SettingsView({
                 <button
                   type="button"
                   key={s.id}
+                  className="settings-tab"
+                  aria-current={active}
                   onClick={() => setSection(s.id)}
                   style={{
                     display: "flex",
                     alignItems: "center",
                     gap: 10,
                     padding: "8px 10px",
-                    border: "none",
-                    borderRadius: 7,
                     cursor: "pointer",
                     fontSize: 13,
-                    background: active ? "var(--accent-tint)" : "transparent",
                     color: active ? "var(--accent-text)" : "#a8a8b2",
-                    borderLeft: `2px solid ${active ? "var(--accent-hex)" : "transparent"}`,
-                    textAlign: "left",
                   }}
                 >
                   <span style={{ flex: 1 }}>{s.label}</span>

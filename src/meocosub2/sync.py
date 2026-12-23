@@ -102,8 +102,8 @@ class CandidateSession:
         self._pairs = {candidate.result_id: candidate.pair for candidate in candidates}
         self._open_translator = translator
         self._open_index = semantic
-        # Read rather than captured: the viewer retimes the plate from the dock
-        # while the session runs, the same way they reselect the capture region.
+        # Read rather than captured: the viewer retimes the plate from the live
+        # controls while the session runs, the same way they reselect the capture region.
         self._bias_ms = bias_source or (lambda: config.sync_bias_ms)
         self._timeline = PlaybackTimeline()
         self._locked: str | None = next(iter(self._matchers)) if len(self._matchers) == 1 else None
@@ -567,7 +567,7 @@ async def run_session_loop(
     debug_broadcast: DebugBroadcast | None = None,
     region_source: RegionSource | None = None,
 ) -> None:
-    # Read the region every frame: the live dock can reselect it without stopping.
+    # Read the region every frame: the live controls can reselect it without stopping.
     read_region = region_source or (lambda: tuple(config.capture_region))
     interval_s = config.capture_interval_ms / 1000
     if isinstance(session, DirectTranslationSession) and session.target is None:

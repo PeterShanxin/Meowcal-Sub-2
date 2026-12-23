@@ -107,6 +107,8 @@ body,
 .selector-toolbar {
   position: absolute;
   z-index: 3;
+  /* Near the right edge an absolute box otherwise shrinks to the space left. */
+  width: max-content;
   display: flex;
   gap: 12px;
   align-items: center;

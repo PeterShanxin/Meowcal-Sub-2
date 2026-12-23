@@ -35,7 +35,7 @@ use the bundled `backend/python.exe` and do not fall back to a developer install
 
 | Mode | Start | What runs |
 | --- | --- | --- |
-| Browser mode | `python -m meocosub2.cli serve`, then open the printed token-bearing URL | Source backend and the committed studio bundle in a browser. No capture selector, subtitle plate, live dock, tray, or updater. |
+| Browser mode | `python -m meocosub2.cli serve`, then open the printed token-bearing URL | Source backend and the committed studio bundle in a browser. No capture selector, subtitle plate, live controls, tray, or updater. |
 | Tauri debug | `run_app.vbs` (`--rebuild` rebuilds the studio bundle) | Debug shell from `src-tauri/target/debug`, source backend, committed studio bundle. |
 | Optimized build | `.\scripts\build-windows-release.ps1` | Release shell with a bundled CPython backend, Core, and a rebuilt studio bundle in `dist/`. |
 | Installer | `…-setup.exe` from a build or release | Per-user NSIS installation of the optimized build. Signed releases can update in place. |
@@ -244,8 +244,11 @@ a shell rebuild.
   through typed HTTP wrappers and the `/ws/app` WebSocket. It does not restate
   backend rules.
 - **Shell** (Tauri): owns the windows, the capture selector, the subtitle plate,
-  the live dock, the tray, the updater, and the backend process when it starts
-  one. It reads the runtime token from `runtime.json`.
+  the live controls, the tray, the updater, and the backend process when it starts
+  one. It reads the runtime token from `runtime.json`. During a session the studio
+  window holds the live controls: `src-tauri/src/live_controls` clips it to nothing
+  at rest and opens it on the side of the plate away from the capture region, so
+  OCR does not read it.
 
 ### End-to-end sequence
 
@@ -679,8 +682,8 @@ port.
 | Unit tests and policy replay | Logic and state transitions on recorded or synthetic inputs | Real OCR, real providers, timing on a device, native windows |
 | Real provider APIs and downloads | Current provider responses, language parsing, member resolution, quota reporting for that query | Results for other titles or later dates; they spend allowances |
 | Real Core and models | Handshake, capability checks, recognition or inference on known inputs | Capture, playback timing, the plate |
-| Browser studio | The served page, its API calls, keyboard and layout in Chromium | WebView2 rendering, the selector, the plate, the dock |
-| Native Tauri/WebView2 run | Capture, selector, plate, dock, and process shutdown on that device | Other architectures, monitors, players, or whole films |
+| Browser studio | The served page, its API calls, keyboard and layout in Chromium | WebView2 rendering, the selector, the plate, the live controls |
+| Native Tauri/WebView2 run | Capture, selector, plate, live controls, and process shutdown on that device | Other architectures, monitors, players, or whole films |
 | Packaging, installation, upgrade, rollback | Payload, signatures, install/upgrade/uninstall paths, data retention | Production update discovery unless the real feed was used |
 
 Evidence from one architecture does not prove the other.
