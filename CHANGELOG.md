@@ -7,7 +7,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 
 - While a session runs, only the subtitle strip stays on screen. The dot in the corner is gone: move the pointer over the strip to open the timing, region, settings and stop controls beside it. The tray's **Open App** and Alt+Tab open them too.
 - The strip no longer carries a **SUB** or **AI** mark. Lines from the local model stay in italics and slightly dimmer.
-- Highlighted rows in the result lists and Settings are marked as a whole instead of by a stripe on their left edge.
+- Highlighted rows in the result lists and Settings are marked as a whole instead of by a stripe on their left edge, and the status line at the top has no dots.
 - The capture selector keeps **Confirm** and **Cancel** on screen when the box is near the right edge, and off the box when it is near the top.
 - Meowcal Sub 2 now runs on Windows 10 22H2 (build 19045) as well as Windows 11, including local translation setup and the Microsoft Store edition.
 - A power cut or a full disk while settings are being saved no longer loses your subtitle provider keys. The app keeps a backup of the settings and restores it if the file is damaged.
@@ -34,7 +34,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 
 - 会话进行时，屏幕上只留字幕条，角落里的小圆点没有了。把鼠标移到字幕条上，旁边会出现时间调整、选区、设置和停止；托盘菜单的**打开应用**或 Alt+Tab 也能打开。
 - 字幕条上不再有“字幕”或“AI”角标。本地模型翻译的行仍然是斜体，颜色稍暗。
-- 结果列表和设置中，选中的行改为整行标示，不再只在左侧加竖条。
+- 结果列表和设置中，选中的行改为整行标示，不再只在左侧加竖条；顶部状态文字旁的小圆点也去掉了。
 - 框选靠近屏幕右边时，**确认**和**取消**会留在屏幕内；靠近顶部时，也不会挡住选框。
 - 妙影 2 现在支持 Windows 10 22H2（build 19045），本地翻译设置和 Microsoft Store 版同样可用；Windows 11 照常支持。
 - 保存设置时断电或磁盘写满，不会再丢失字幕来源的密钥。应用会保留一份设置备份，文件损坏时自动恢复。

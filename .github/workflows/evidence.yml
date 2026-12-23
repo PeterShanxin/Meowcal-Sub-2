@@ -31,6 +31,9 @@ jobs:
       - name: Desktop
         shell: pwsh
         run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333'
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { $_ }
           python tools/evidence/desktop.py ${{ matrix.which }} repo "$env:RUNNER_TEMP\out\desktop-${{ matrix.which }}"
       - name: Keep pictures

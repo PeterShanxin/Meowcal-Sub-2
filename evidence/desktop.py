@@ -129,6 +129,8 @@ def push(): do(app.controller._emit_app_state())
 
 player = subprocess.Popen([sys.executable, str(Path(__file__).with_name("player.py")), str(REGION[1] + REGION[3] // 2)])
 subprocess.run(["taskkill", "/f", "/im", "StartMenuExperienceHost.exe"], capture_output=True)
+user.FindWindowW.restype = wintypes.HWND
+user.ShowWindow(user.FindWindowW("Shell_TrayWnd", None), 0)
 time.sleep(2)
 exe = repo / "src-tauri/target/debug/meowcal-sub-2-shell.exe"
 CDP = 9333

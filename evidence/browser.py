@@ -22,8 +22,7 @@ with T._studio(server(), 1100, 760, "zh-CN") as page:
     card = page.locator(".work-card").filter(has_text="Harbor"); card.locator(".work-nested [data-cursor-row]").first.click(); page.wait_for_timeout(500)
     card.locator(".work-nested").get_by_text("S01E01", exact=False).click(); page.wait_for_timeout(900)
     page.screenshot(path=out / "after-pick.png")
-    s = page.locator('input[data-palette="true"]')
-    page.get_by_role("button", name=T.re.compile("^片名|^标题|^Titles")).first.click() if page.get_by_role("button", name=T.re.compile("^片名|^标题|^Titles")).count() else None
+    page.get_by_role("button", name=T.re.compile("^影视")).first.click()
     page.wait_for_timeout(500); page.screenshot(path=out / "episodes.png")
 with T._studio(server(), 1100, 760, "zh-CN") as page:
     s = T._search(page, "Paper"); page.wait_for_timeout(500); page.screenshot(path=out / "titles.png")
@@ -31,8 +30,7 @@ with T._studio(server(), 1100, 760, "zh-CN") as page:
     page.get_by_text("Paper.Lanterns.2021.WEB-DL.1080p.en.srt").click(); page.wait_for_timeout(500); page.screenshot(path=out / "targets.png")
     s.press("Shift+Tab"); page.wait_for_timeout(400); page.screenshot(path=out / "sources.png")
     s.press("ArrowDown"); page.wait_for_timeout(300); page.screenshot(path=out / "sources-cursor.png")
-    page.keyboard.press("Escape")
-    page.locator("body").press(","); page.wait_for_timeout(900); page.screenshot(path=out / "settings.png")
+    page.get_by_role("button", name="打开设置").click(); page.wait_for_timeout(900); page.screenshot(path=out / "settings.png")
 STUB = "window.__TAURI__ = { core: { invoke: async () => null }, event: { listen: async () => () => {} } };"
 with T._studio(server(), 1280, 720, "zh-CN") as page:
     page.add_init_script(STUB); page.goto(urljoin(page.url, "/static/selector.html"))

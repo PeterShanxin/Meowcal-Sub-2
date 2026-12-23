@@ -549,6 +549,11 @@ fn enter_live_mode(
         "window.live.enter_requested",
         serde_json::json!({ "region": region }),
     );
+    let region: [i32; 4] = region
+        .try_into()
+        .map_err(|_| "capture region must contain four coordinates".to_string())?;
+    // The controls open beside the plate, so without one the studio stays as it is.
+    show_subtitle_plate(&app, &shell, region)?;
     let window = main_window(&app)?;
     let maximized = window.is_maximized().map_err(|e| e.to_string())?;
     if maximized {
@@ -568,34 +573,23 @@ fn enter_live_mode(
     window.set_decorations(false).map_err(|e| e.to_string())?;
     window.set_always_on_top(true).map_err(|e| e.to_string())?;
     window.set_resizable(false).map_err(|e| e.to_string())?;
-    // The plate comes first: the controls open beside it.
-    show_subtitle_plate(&app, &shell, &region);
     shell
         .live_controls
         .start(&app, &window, Arc::clone(&shell.plate))
 }
 
 /// Put the subtitle plate beside the capture region, and remember where.
-///
-/// A session without a usable region has nothing to anchor to; the studio blocks
-/// starting one, so this only guards against a config written by hand.
-fn show_subtitle_plate(app: &AppHandle, shell: &ShellState, region: &[i32]) {
-    let Ok(region) = <[i32; 4]>::try_from(region) else {
-        log_shell_event(
-            "overlay.place.skipped",
-            serde_json::json!({ "reason": "region is not four numbers" }),
-        );
-        return;
-    };
-    match overlay_window::show(app, region) {
-        Ok(placed) => {
-            if let Ok(mut plate) = shell.plate.lock() {
-                *plate = Some(placed);
-            }
-            log_shell_event("overlay.shown", serde_json::json!({ "region": region }));
-        }
-        Err(error) => log_shell_event("overlay.show.failed", serde_json::json!({ "error": error })),
-    }
+fn show_subtitle_plate(
+    app: &AppHandle,
+    shell: &ShellState,
+    region: [i32; 4],
+) -> Result<(), String> {
+    let placed = overlay_window::show(app, region).inspect_err(|error| {
+        log_shell_event("overlay.show.failed", serde_json::json!({ "error": error }))
+    })?;
+    *shell.plate.lock().map_err(|_| "plate lock poisoned")? = Some(placed);
+    log_shell_event("overlay.shown", serde_json::json!({ "region": region }));
+    Ok(())
 }
 
 /// Fit the plate to what its content actually needs.
@@ -756,7 +750,7 @@ fn set_capture_region(
     // A region re-drawn during a session moves the plate with it, and the
     // controls follow the plate; outside one the plate is hidden.
     if shell.plate.lock().is_ok_and(|plate| plate.is_some()) {
-        show_subtitle_plate(&app, &shell, &region);
+        let _ = show_subtitle_plate(&app, &shell, region);
         shell
             .live_controls
             .request(live_controls::Request::Peek(live_controls::START_PEEK));

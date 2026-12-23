@@ -160,16 +160,6 @@ kbd[data-dim="true"] {
   }
 }
 
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.3;
-  }
-}
-
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -430,15 +420,6 @@ kbd[data-dim="true"] {
   .palette-key-hints {
     display: none;
   }
-}
-
-.source-health-dot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--accent-hex);
-  box-shadow: 0 0 10px rgba(242, 199, 143, 0.45);
 }
 
 .source-health-text {
