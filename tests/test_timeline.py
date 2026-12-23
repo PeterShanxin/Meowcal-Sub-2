@@ -481,3 +481,76 @@ def test_agreement_is_judged_on_position_rather_than_on_the_line_number() -> Non
     drifted = 600_000 + 4_000 + AGREEING_OFFSET_MS + 1
     assert not read(timeline, drifted, 11, score=70.0, now=4.0)
     assert not timeline.anchored
+
+
+def captured(timeline: PlaybackTimeline, *moments: float) -> None:
+    for moment in moments:
+        timeline.begin_capture(moment)
+
+
+def test_a_second_row_does_not_move_the_line_it_joins_back_to_its_onset() -> None:
+    timeline = anchored_at(600_000)
+    timeline.saw_same_cue(now=1.0)
+    # A second speaker's row arrives 1.5 s in; the read still matches the first line.
+    timeline.saw_new_cue(now=1.5)
+    assert timeline.accepts(600_000, 10, score=95.0, now=1.5, line_end_ms=603_000)
+    assert timeline.predicted_ms(now=1.5) == 601_500
+    # The capture loop compares later matches with the line the clock anchored on.
+    assert timeline.anchor_ms == 600_000
+
+
+def test_a_line_seen_again_after_it_ended_moves_the_clock() -> None:
+    timeline = anchored_at(600_000)
+    # The line ran two seconds; seeing it again at four is a replay.
+    timeline.saw_new_cue(now=4.0)
+    assert timeline.accepts(600_000, 10, score=95.0, now=4.0, line_end_ms=602_000)
+    assert timeline.predicted_ms(now=4.0) == 600_000
+
+
+def test_a_line_seen_again_after_the_screen_cleared_moves_the_clock() -> None:
+    timeline = anchored_at(600_000)
+    timeline.clear_cue()
+    # A rewind to the same line, inside its six seconds.
+    timeline.saw_new_cue(now=5.0)
+    assert timeline.accepts(600_000, 10, score=95.0, now=5.0, line_end_ms=606_000)
+    assert timeline.predicted_ms(now=5.0) == 600_000
+
+
+def test_a_line_read_after_a_recognition_stall_does_not_pull_the_clock_back() -> None:
+    timeline = anchored_at(600_000)
+    # Captures every quarter second, then one held up until 3.0 s.
+    captured(timeline, 0.0, 0.25, 0.5, 0.75, 1.0, 3.0)
+    timeline.saw_new_cue(now=3.0)
+    assert timeline.accepts(602_000, 11, score=95.0, now=3.0, line_end_ms=604_000)
+    assert timeline.predicted_ms(now=3.0) == 603_000
+
+
+def test_a_line_read_after_blank_captures_still_corrects_the_clock() -> None:
+    # Blank reads look the same as silence; an unseen pause in it left the
+    # clock ahead, and the first line after it must bring the clock back.
+    timeline = anchored_at(600_000)
+    captured(timeline, *[step / 4 for step in range(13)])
+    timeline.saw_new_cue(now=3.0)
+    assert timeline.accepts(602_000, 11, score=95.0, now=3.0, line_end_ms=604_000)
+    assert timeline.predicted_ms(now=3.0) == 602_000
+
+
+def test_a_stalled_read_cannot_hold_a_clock_that_is_behind_the_line() -> None:
+    timeline = anchored_at(600_000)
+    captured(timeline, 0.0, 0.25, 0.5, 0.75, 1.0, 3.0)
+    timeline.saw_new_cue(now=3.0)
+    assert timeline.accepts(604_000, 11, score=95.0, now=3.0, line_end_ms=606_000)
+    assert timeline.predicted_ms(now=3.0) == 604_000
+
+
+def test_a_kept_clock_still_renews_its_subtitle_identity() -> None:
+    timeline = anchored_at(600_000)
+    for second in (1.0, 60.0, 120.0, 180.0, 199.0):
+        timeline.observe_playback(PlaybackState.ADVANCING, now=second)
+    captured(timeline, 199.0, 199.25, 199.5, 199.75, 200.0, 202.0)
+    timeline.saw_new_cue(now=202.0)
+    assert timeline.accepts(801_000, 300, score=95.0, now=202.0, line_end_ms=804_000)
+    for second in (260.0, 300.0, 320.0):
+        timeline.observe_playback(PlaybackState.ADVANCING, now=second)
+    # Five minutes past the anchored line, but two after the line that agreed.
+    assert timeline.position_ms(now=320.0) == 920_000

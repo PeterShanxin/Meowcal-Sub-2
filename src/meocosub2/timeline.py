@@ -14,6 +14,8 @@ position says which of them is the one on screen.
 from __future__ import annotations
 
 import logging
+from collections import deque
+from statistics import median
 from time import monotonic
 
 from meocosub2.playback_state import PlaybackState, TimelineStatus
@@ -56,6 +58,9 @@ CAPTURE_DELIVERY_GRACE_S = 1.0
 # The longest a single subtitle is assumed to genuinely stay on screen. Past
 # this the viewer has paused, and the clock should not run on without them.
 CUE_HOLD_S = 6.0
+# A capture this many usual intervals after the previous one was held up by
+# slow recognition, so the cue it reads may have appeared long before it.
+LATE_CAPTURE_INTERVALS = 1.5
 
 
 class PlaybackTimeline:
@@ -67,6 +72,11 @@ class PlaybackTimeline:
 
     def __init__(self, *, require_confirmation: bool = False) -> None:
         self._require_confirmation = require_confirmation
+        # Capture spacing describes the capture, not the anchor, so it is kept
+        # across invalidation.
+        self._last_capture_at: float | None = None
+        self._capture_gaps: deque[float] = deque(maxlen=9)
+        self._cue_capture_gap_s: float | None = None
         self.reset()
 
     @property
@@ -152,6 +162,9 @@ class PlaybackTimeline:
 
     def begin_capture(self, now: float) -> None:
         """Bound an in-flight frame without reviving expired playback evidence."""
+        if self._last_capture_at is not None:
+            self._capture_gaps.append(now - self._last_capture_at)
+        self._last_capture_at = now
         self._expire_stale_anchor(now)
         if self.anchored:
             self._capture_pending_until = now + CAPTURE_DELIVERY_GRACE_S
@@ -209,6 +222,8 @@ class PlaybackTimeline:
     def saw_new_cue(self, now: float | None = None) -> None:
         """A different subtitle is on screen, so the clock is running normally."""
         now = monotonic() if now is None else now
+        stalled = self._capture_gaps and self._last_capture_at == now
+        self._cue_capture_gap_s = self._capture_gaps[-1] if stalled else None
         self._release_visible_cue(now)
         self._cue_since = now
         self._pause_before_cue = self._paused_s
@@ -225,6 +240,7 @@ class PlaybackTimeline:
 
     def clear_cue(self) -> None:
         """A blank region ends the cue hold without discarding playback timing."""
+        self._anchor_cue_unbroken = False
         self._release_visible_cue(monotonic())
         self._cue_since = None
         self._cue_started_ms = None
@@ -280,6 +296,7 @@ class PlaybackTimeline:
         now: float | None = None,
         seen_at: float | None = None,
         confident: bool = False,
+        line_end_ms: int | None = None,
     ) -> bool:
         """Whether a matched line is where the video actually is.
 
@@ -345,6 +362,9 @@ class PlaybackTimeline:
         if abs(line_start_ms - predicted) <= AGREEING_OFFSET_MS or (
             in_window and strong and not self._require_confirmation
         ):
+            if self._explains(line_start_ms, line_end_ms, line_index, predicted, at):
+                self._corroborate(line_index, at, predicted, strong=strong)
+                return True
             self._anchor(
                 line_start_ms, line_index, at, drift=line_start_ms - predicted, strong=strong
             )
@@ -378,6 +398,49 @@ class PlaybackTimeline:
             self._remember_pending(offset_ms, line_index, at)
         return False
 
+    def _explains(
+        self, start_ms: int, end_ms: int | None, line_index: int, predicted: int, at: float
+    ) -> bool:
+        """Whether the clock already sits where this sighting allows the video to be.
+
+        A line on screen puts the video somewhere in its run, not at its start:
+        the start only holds when the read caught the line as it appeared. Two
+        reads catch it late, and anchoring them at the start pulled the clock
+        back by up to the line's length: a new read of the line the clock is
+        playing while it never left the screen (a second row arriving, a cleaner
+        read), and the first read after recognition held up the captures.
+        Blank reads do not count as late, because silence reads blank too.
+        """
+        if predicted < start_ms:
+            return False
+        if (
+            line_index == self._anchor_index
+            and self._anchor_cue_unbroken
+            and end_ms is not None
+            and predicted <= end_ms
+        ):
+            return True
+        gap = self._cue_capture_gap_s
+        return (
+            at == self._cue_since
+            and gap is not None
+            and len(self._capture_gaps) > 2
+            and gap > LATE_CAPTURE_INTERVALS * median(self._capture_gaps)
+            and predicted <= start_ms + int(gap * 1000)
+        )
+
+    def _corroborate(self, line_index: int, at: float, predicted: int, *, strong: bool) -> None:
+        """Accept a match as evidence for the clock without moving it."""
+        if strong:
+            self._strong_match = predicted - int(at * 1000), line_index, at
+        self._supported_at = max(self._supported_at, at)
+        self._identity_ms = predicted
+        self._uncertain_since = None
+        self._pending_freeze_until = None
+        self._misses = 0
+        self._pending_offset_ms = None
+        self._recovering = False
+
     def _remember_pending(self, offset_ms: int, line_index: int, at: float) -> None:
         self._pending_offset_ms = offset_ms
         self._pending_index = line_index
@@ -400,6 +463,9 @@ class PlaybackTimeline:
             self._strong_match = line_start_ms - int(at * 1000), line_index, at
         self._visible_cue_end_ms = None
         self._anchor_ms = line_start_ms
+        self._anchor_index = line_index
+        self._anchor_cue_unbroken = True
+        self._identity_ms = line_start_ms
         self._anchor_at = at
         self._supported_at = at
         self._uncertain_since = None
@@ -466,7 +532,7 @@ class PlaybackTimeline:
         identity_overdue = (
             self._has_activity_evidence
             and running is not None
-            and running - self._anchor_ms > ACTIVITY_IDENTITY_MAX_S * 1000
+            and running - self._identity_ms > ACTIVITY_IDENTITY_MAX_S * 1000
         )
         if (
             ambiguous
@@ -494,6 +560,9 @@ class PlaybackTimeline:
 
     def reset(self) -> None:
         self._anchor_ms: int | None = None
+        self._anchor_index: int | None = None
+        self._anchor_cue_unbroken = False
+        self._identity_ms = 0
         self._anchor_at = 0.0
         self._supported_at = 0.0
         self._has_activity_evidence = False

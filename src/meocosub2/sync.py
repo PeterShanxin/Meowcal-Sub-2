@@ -383,6 +383,7 @@ class CandidateSession:
                 result.score,
                 confident=result.confidence == BOTH,
                 seen_at=read_at if result.start_ms != self._timeline.anchor_ms else None,
+                line_end_ms=self._end_ms(matcher, result),
             ):
                 self._misses = 0
                 return self._locked, result
@@ -421,9 +422,15 @@ class CandidateSession:
             best.line_index,
             best.score,
             seen_at=read_at if best.start_ms != self._timeline.anchor_ms else None,
+            line_end_ms=self._end_ms(self._matchers[best_id], best),
         ):
             return None, None
         return best_id, best
+
+    @staticmethod
+    def _end_ms(matcher: SubtitleMatcher, result: MatchResult) -> int:
+        covered = matcher.subtitles[result.line_index : result.line_index + result.span]
+        return max(line.end_ms for line in covered)
 
     def _lock(self, result_id: str) -> None:
         logger.debug("Locked subtitle candidate %s", result_id)
