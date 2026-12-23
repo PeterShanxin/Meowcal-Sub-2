@@ -117,6 +117,30 @@ def test_the_language_label_settles_a_file_too_short_to_judge() -> None:
     assert decoded.text == text
 
 
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_utf16_without_a_mark_is_recognized_in_long_cues(encoding: str) -> None:
+    text = srt(["".join(lines_of("ja"))[:100]] * 50)
+    decoded = decode_subtitle(text.encode(encoding))
+    assert decoded is not None
+    assert decoded.text == text
+
+
+def test_the_older_japanese_escape_is_recognized() -> None:
+    text = srt(lines_of("ja"))
+    decoded = decode_subtitle(text.encode("iso2022_jp").replace(b"\x1b$B", b"\x1b$@"))
+    assert decoded is not None
+    assert decoded.text == text
+
+
+@pytest.mark.parametrize("encoding", ["iso8859_7", "cp1253"])
+@pytest.mark.parametrize("copies", [1, 100])
+def test_one_letter_in_a_film_can_decide_between_two_encodings(encoding: str, copies: int) -> None:
+    text = srt([*lines_of("el") * copies, "Άσε με ήσυχο."])
+    decoded = decode_subtitle(text.encode(encoding))
+    assert decoded is not None
+    assert decoded.text == text
+
+
 @pytest.mark.parametrize("encoding", UNICODE)
 def test_unicode_files_are_recognized(tmp_path: Path, encoding: str) -> None:
     path = tmp_path / "unicode.srt"

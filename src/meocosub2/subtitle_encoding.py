@@ -28,7 +28,7 @@ _BYTE = math.log(128)
 _UNSEEN = -7.0
 # Control characters, private-use characters and bytes that have no character.
 _MEANINGLESS = -20.0
-_BROKEN_WORD = -7.0
+_BROKEN_WORD = -8.0
 _COMMON_WORD = 1.5
 # The most that common words may add, on the lines with other characters and on the
 # plain ones. A bilingual file is full of English and still depends on the letters.
@@ -247,7 +247,15 @@ def _sample(lines: list[bytes]) -> bytes:
     """Lines from the whole file, capped so that a long film stays fast."""
     # An odd step does not keep landing on the same row of two-row cues.
     step = sum(map(len, lines)) // _SAMPLE_BYTES | 1
-    return b"\n".join(lines[::step])[: 4 * _SAMPLE_BYTES]
+    chosen = lines[::step]
+    # Two encodings can differ in one rare byte, so every byte value is included.
+    seen = set(b"".join(chosen))
+    rare = []
+    for line in lines:
+        if not seen.issuperset(line):
+            rare.append(line)
+            seen.update(line)
+    return b"\n".join(rare + chosen)[: 4 * _SAMPLE_BYTES]
 
 
 def _marked(text: str) -> int:
@@ -265,10 +273,11 @@ def _declared(raw: bytes) -> DecodedText | None:
     encoding = "utf-8"
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         encoding = "utf-16"
-    elif (even + odd) * 5 > len(raw) and max(even, odd) > 4 * min(even, odd):
-        # The ASCII of the timing lines leaves every other byte zero.
+    elif (even + odd) * 20 > len(raw) and max(even, odd) > 4 * min(even, odd):
+        # The ASCII of the timing lines leaves every other byte zero, also when
+        # long Chinese or Japanese lines hold most of the bytes.
         encoding = "utf-16-le" if odd > even else "utf-16-be"
-    elif b"\x1b$B" in raw:
+    elif b"\x1b$B" in raw or b"\x1b$@" in raw:
         encoding = "iso2022_jp"
     try:
         return DecodedText(raw.decode(encoding), encoding)
