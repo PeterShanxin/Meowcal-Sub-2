@@ -31,6 +31,13 @@ EXAM_DISPLAY_LEAD_MS = 0
 # Matches PLAYBACK_EVIDENCE.md: two seconds of reliable stillness confirm a pause.
 FREEZE_CONFIRM_S = 2.0
 MACHINE_MARK = "〔机〕"
+
+
+def machine_key(text: str) -> str:
+    """Machine text without spaces, which display formatting may remove."""
+    return text.replace(" ", "").replace("\u3000", "")
+
+
 CLOCK_SAMPLE_S = 0.1
 
 
@@ -155,7 +162,7 @@ class StandInTranslator:
         self._record = record
 
     async def translate(self, text: str) -> str:
-        origins = self._record.translated_from.setdefault(text, set())
+        origins = self._record.translated_from.setdefault(machine_key(text), set())
         origins.update(self._provenance(text))
         await asyncio.sleep(0.8)
         return MACHINE_MARK + text

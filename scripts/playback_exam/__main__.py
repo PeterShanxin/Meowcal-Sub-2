@@ -38,6 +38,9 @@ def trace(kind: str, seed: int, semantic: bool, shortest_s: float = 0.25) -> Non
             if current is not None and current[0] is not None:
                 stretches.append((*current, wall))
             current = (key, wall)
+    if current is not None and current[0] is not None:
+        # A plate still wrong when the session ends is a stretch too.
+        stretches.append((*current, wall))
     for (verdict, shown, expected), began, ended in stretches:
         if ended - began < shortest_s:
             continue

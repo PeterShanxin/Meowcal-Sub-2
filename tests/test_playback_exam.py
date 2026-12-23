@@ -98,6 +98,9 @@ def test_a_stale_translation_of_a_similar_line_is_wrong():
     stale = runner.MACHINE_MARK + "他烧掉了钢琴。"
     assert score.classify(stale, viewing, at(1_500), translated_from=origins) == score.MACHINE
     assert score.classify(stale, viewing, at(3_500), translated_from=origins) == score.WRONG
+    # Display formatting drops the spaces a source line can carry.
+    spaced = {runner.machine_key("他烧掉 了钢琴。"): {("main", frozenset({0}))}}
+    assert score.classify(stale, viewing, at(3_500), translated_from=spaced) == score.WRONG
 
 
 def test_another_episode_has_no_right_line():

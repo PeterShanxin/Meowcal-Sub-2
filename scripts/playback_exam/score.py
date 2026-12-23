@@ -12,7 +12,7 @@ from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass, field
 
-from scripts.playback_exam.runner import CLOCK_SAMPLE_S, MACHINE_MARK, Record
+from scripts.playback_exam.runner import CLOCK_SAMPLE_S, MACHINE_MARK, Record, machine_key
 from scripts.playback_exam.viewing import Viewing
 
 SAMPLE_MS = 10
@@ -91,7 +91,7 @@ def classify(
     expected = viewing.expected_at(frame)
     if shown.startswith(MACHINE_MARK):
         said = shown.removeprefix(MACHINE_MARK)
-        origins = (translated_from or {}).get(said)
+        origins = (translated_from or {}).get(machine_key(said))
         if origins:
             # The stand-in knows which dialogue its input came from, so a stale
             # line that merely resembles the current one is still wrong.
