@@ -13,7 +13,7 @@ S = json.loads((HERE / "scripts.json").read_text(encoding="utf-8"))
 lines = S["old_" + lang]["lines"] + S["new_" + lang]["lines"]
 (work / "lines.json").write_text(json.dumps(lines, ensure_ascii=False), encoding="utf-8")
 config = AppConfig(source_language=lang, target_language="en" if lang == "zh" else "zh")
-config.ocr_source = "zh-Hans" if lang == "zh" else "en"; config.ocr_engine = "ppOcrV6"; config.capture_region = (50, 280, 900, 110)
+config.ocr_engine = "ppOcrV6"; config.capture_region = (50, 280, 900, 110)
 async def run(cond):
     (work / "finished").unlink(missing_ok=True)
     naming = []; reads = []; shown = []; opened = []
