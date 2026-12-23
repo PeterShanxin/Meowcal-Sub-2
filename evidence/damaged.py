@@ -67,3 +67,4 @@ async def main():
     for r in rows:
         if not r['answer'] or len(r['raws'])>1: print('ROW',json.dumps(r,ensure_ascii=False))
 asyncio.run(main())
+# fixed
