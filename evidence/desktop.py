@@ -155,12 +155,20 @@ def run(pw):
     main = windows(child.pid)["Meowcal Sub 2"]
     before_rect = wintypes.RECT(); user.GetWindowRect(main, ctypes.byref(before_rect))
     user.SetCursorPos(80, 200)
-    app.controller._state.status = "running"
+    from dataclasses import replace
+    state = app.controller._state
+    state.prepared_session = replace(state.prepared_session, title="Harbor", feature_id="ep")
+    state.search_matches = [{"matchId": "ep", "title": "Night Ferry", "parentTitle": "Harbor", "season": 1, "episode": 2}]
+    state.subtitle_match = "matching"; state.status = "running"
     video = (REGION[0] - 200, H - 420, REGION[0] + REGION[2] + 200, H)
     intro = Recorder(video)
     push(); time.sleep(0.6); say("我在旧车站等了你一整夜。")
     names = windows(child.pid); print("dpr", studio.evaluate("devicePixelRatio"))
-    plate_h = names["Meowcal Subtitles"]
+    plate_h = names["Meowcal Subtitles"]; dpr = studio.evaluate("devicePixelRatio")
+    def opened():
+        r = seen_rect(main); return r if r and r[2] - r[0] > 480 * dpr else None
+    def pill_text(): return studio.evaluate("document.querySelector('.live-controls-pill').textContent")
+    def follow(state): do(app.controller._report_match(state))
 
     def plate():
         r = wintypes.RECT(); user.GetWindowRect(plate_h, ctypes.byref(r))
@@ -176,18 +184,29 @@ def run(pw):
         move((W - 38, 38)); time.sleep(0.9); shot("corner-open", (W - 460, 0, W, 90)); shot("open-full")
         move((80, 200)); time.sleep(0.6)
     else:
-        t = until(lambda: seen_rect(main), 2); check("controls show when a session starts", t is not None, t)
-        time.sleep(1); shot("start", video); r, p = seen_rect(main), plate(); print("controls", r, "plate", p, "region", REGION)
-        check("controls sit just below the plate, centred on it", r and 0 < r[1] - p[3] <= 14 and abs(r[0] + r[2] - p[0] - p[2]) <= 3, (r, p))
-        check("controls stay off the capture region", r and r[1] >= REGION[1] + REGION[3])
-        t = until(lambda: seen_rect(main) is None, 5); check("they close by themselves after the start", t is not None, t)
-        intro.on = False
+        t = until(lambda: seen_rect(main), 3); check("a status shows when a session starts", t is not None, t)
+        time.sleep(0.9); shot("status-matching", video); r, p = seen_rect(main), plate(); print("status", r, "plate", p, "region", REGION)
+        check("it is a pill just below the plate, centred on it", r and r[2] - r[0] < 200 * dpr and 0 < r[1] - p[3] <= 14 and abs(r[0] + r[2] - p[0] - p[2]) <= 4, (r, p))
+        check("and says the match is under way", pill_text() == "正在对字幕", pill_text())
+        time.sleep(0.6); follow("matched"); time.sleep(0.7); shot("status-matched", video); r2 = seen_rect(main)
+        check("the match replaces it at its own width", r2 and r2[2] - r2[0] > r[2] - r[0], (r, r2)); check("and names the episode", pill_text() == "已对上HarborS01E02", pill_text())
+        t = until(lambda: seen_rect(main) is None, 5); check("it goes away by itself", t is not None and t < 3.2, t)
+        time.sleep(0.8); intro.save("start"); clip = Recorder(video)
+        follow("matching"); say("今晚的船票已经卖完了。", "translated"); time.sleep(0.8); check("losing the place briefly shows nothing", seen_rect(main) is None)
+        follow("matched"); say("我在旧车站等了你一整夜。"); time.sleep(0.8); check("nor does finding it again", seen_rect(main) is None)
+        clip.on = False; clip = Recorder(video); time.sleep(0.6)
+        follow("matching"); say("今晚的船票已经卖完了。", "translated"); time.sleep(0.9); follow("unmatched"); time.sleep(0.8); shot("status-unmatched", video)
+        check("not matching for long is said", seen_rect(main) and pill_text() == "没对上，先用 AI 翻译", pill_text())
+        until(lambda: seen_rect(main) is None, 5); time.sleep(0.5); say("我在旧车站等了你一整夜。"); follow("matched"); time.sleep(0.7)
+        check("and so is matching after that", seen_rect(main) is not None, seen_rect(main)); r = seen_rect(main); shot("status-again", video)
+        move(((r[0] + r[2]) // 2, (r[1] + r[3]) // 2), 0.4); t = until(opened, 1.5); check("the pointer opens the controls from the status", t is not None, t)
+        time.sleep(0.6); move((video[0] + 60, video[1] + 60), 0.4); until(lambda: seen_rect(main) is None, 5); time.sleep(0.6); clip.save("unmatched"); p = plate()
         time.sleep(0.3); shot("rest-full"); shot("rest", video)
         cx, cy = (p[0] + p[2]) // 2, (p[1] + p[3]) // 2
         fg = user.GetForegroundWindow()
         clip = Recorder(video)
         time.sleep(0.8); move((cx, cy), 0.6)
-        t = until(lambda: seen_rect(main), 1.5); check("moving onto the plate opens them", t is not None, t)
+        t = until(opened, 1.5); check("moving onto the plate opens them", t is not None, t)
         time.sleep(0.35); r = seen_rect(main)
         check("opening them does not take focus from the player", user.GetForegroundWindow() == fg)
         plus = studio.get_by_role("button", name="字幕提前显示").bounding_box(); dpr = studio.evaluate("devicePixelRatio")
@@ -197,8 +216,10 @@ def run(pw):
         move(at(plus), 0.4); time.sleep(0.2); click(); time.sleep(0.35); click(); time.sleep(0.4)
         check("clicking + twice moves the timing by 0.2 s", app.controller.config.sync_bias_ms == 200, app.controller.config.sync_bias_ms)
         shot("open", video); shot("open-full")
+        bar = studio.locator(".live-controls-status").inner_text().split(); check("the controls keep saying what matched", bar == ["已对上", "Harbor", "S01E02"], bar)
+        follow("translating"); time.sleep(0.3); shot("open-translating", video); follow("unmatched"); time.sleep(0.3); shot("open-unmatched", video); follow("matching"); time.sleep(0.3); shot("open-matching", video); follow("matched"); time.sleep(0.3)
         move((video[0] + 60, video[1] + 60), 0.5); until(lambda: seen_rect(main) is None, 3); time.sleep(0.9); clip.save("hover")
-        move((cx, cy), 0.3); until(lambda: seen_rect(main), 2); move(at(plus), 0.3); r = seen_rect(main)
+        move((cx, cy), 0.3); until(opened, 2); move(at(plus), 0.3); r = seen_rect(main)
         say("末班车早就开走了，\n可我还是没有走。"); time.sleep(0.7)
         shot("open-two-lines", video)
         check("a taller line leaves them where the pointer is", seen_rect(main)[:2] == r[:2], (seen_rect(main), r))
@@ -212,13 +233,13 @@ def run(pw):
         # crossing
         user.SetCursorPos(cx, p[1] - 60); time.sleep(0.8); opened = False
         for y in range(p[1] - 60, p[3] + 70, 18): user.SetCursorPos(cx, y); time.sleep(0.008)
-        opened = until(lambda: seen_rect(main), 0.8); check("crossing the plate quickly does not open them", opened is None, opened)
+        opened = until(opened, 0.8); check("crossing the plate quickly does not open them", opened is None, opened)
         user.SetCursorPos(80, 200)
         # model line
         say("今晚的船票已经卖完了。", "translated"); time.sleep(0.6); shot("provisional", video)
         # tray and a second start share one path
         say(""); time.sleep(0.4)
-        subprocess.Popen([str(exe)]); t = until(lambda: seen_rect(main), 6)
+        subprocess.Popen([str(exe)]); t = until(opened, 6)
         check("bringing the app forward with no line showing opens them", t is not None, t); time.sleep(5)
         check("and holds them open", seen_rect(main) is not None); shot("held", video)
         check("the app has the keyboard", user.GetForegroundWindow() == main)
@@ -234,13 +255,13 @@ def run(pw):
         user.SetCursorPos(200, 260); click(); until(lambda: seen_rect(main) is None, 2); user.SetCursorPos(80, 200)
         # minimized
         user.ShowWindow(main, 6); time.sleep(0.5); say("我在旧车站等了你一整夜。"); time.sleep(0.4)
-        move((cx, cy), 0.3); t = until(lambda: seen_rect(main), 2); check("they open from the plate even if the app was minimized", t is not None, t)
+        move((cx, cy), 0.3); t = until(opened, 2); check("they open from the plate even if the app was minimized", t is not None, t)
         move((80, 200)); until(lambda: seen_rect(main) is None, 3)
         # a warning
         app.controller._state.warning_message = "PP-OCRv6 could not start. Using Windows OCR."; push()
-        t = until(lambda: seen_rect(main), 2); check("a new warning opens them", t is not None, t); time.sleep(0.5); shot("warning", video)
+        t = until(opened, 2); check("a new warning opens them", t is not None, t); time.sleep(0.5); shot("warning", video)
         t = until(lambda: seen_rect(main) is None, 10); check("and they close again", t is not None, t)
-        move((cx, cy), 0.3); until(lambda: seen_rect(main), 2); time.sleep(0.5); shot("after-warning", video)
+        move((cx, cy), 0.3); until(opened, 2); time.sleep(0.5); shot("after-warning", video)
         check("the next look starts with the controls", studio.get_by_role("button", name="停止同步").count() == 1)
         # reselect, near the right edge and at the bottom of the screen
         move(at(studio.get_by_role("button", name="选区").bounding_box()), 0.3); time.sleep(0.2); click()
@@ -271,10 +292,12 @@ def run(pw):
                 r2 = wintypes.RECT(); user.GetWindowRect(main, ctypes.byref(r2))
                 same = all(abs(getattr(r2, k) - getattr(before_rect, k)) <= 2 for k, _ in r2._fields_)
                 check("stopping gives the studio window back", seen_rect(main) and same, (seen_rect(main), [getattr(before_rect, k) for k, _ in r2._fields_])); shot("stopped")
-            app.controller._state.status = "running"; push(); time.sleep(0.8); say("我在旧车站等了你一整夜。"); time.sleep(0.9)
+            app.controller._state.subtitle_match = "matching"; app.controller._state.status = "running"; push(); time.sleep(0.8); say("我在旧车站等了你一整夜。"); time.sleep(0.9)
             r, p = seen_rect(main), plate(); print(name, "region", region, "plate", p, "controls", r); shot(name, video)
             check(name + ": off the region", r and (r[3] <= region[1] or r[1] >= region[1] + region[3]), r)
         # the button itself ends the session
+        p = plate(); move(((p[0] + p[2]) // 2, (p[1] + p[3]) // 2), 0.3); check("they open there too", until(opened, 2) is not None); time.sleep(0.4); r = seen_rect(main); shot("edge-open", video)
+        check("off the region or beside it", r and (r[3] <= region[1] or r[1] >= region[1] + region[3]) and r[0] >= 0 and r[2] <= W and r[3] <= H, r)
         move(at(studio.get_by_role("button", name="停止同步").bounding_box()), 0.3); time.sleep(0.2); click(); time.sleep(1.2)
         check("Stop sync ends the session", app.controller._state.status == "idle", app.controller._state.status)
         check("the plate is gone after stopping", not user.IsWindowVisible(plate_h))

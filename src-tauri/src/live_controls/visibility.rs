@@ -1,8 +1,9 @@
-//! When the live controls are on screen.
+//! When the live controls, or only a status, are on screen.
 
 use std::time::{Duration, Instant};
 
-use super::Request;
+use super::bounds::middle;
+use super::{Request, STATUS_PEEK};
 use crate::overlay_window::Rect;
 
 /// A pointer crossing the plate on its way elsewhere does not open the controls.
@@ -17,6 +18,28 @@ pub struct Seen {
     pub pointer: Option<(i32, i32)>,
     pub focused: bool,
     pub request: Option<Request>,
+    /// Physical pixels per CSS pixel on the monitor of the plate.
+    pub scale: f64,
+}
+
+/// What is on screen beside the plate.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum View {
+    Closed,
+    /// Only the status, this wide in CSS pixels.
+    Status(f64),
+    Controls,
+}
+
+impl View {
+    /// What the page calls it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Closed => "closed",
+            Self::Status(_) => "status",
+            Self::Controls => "controls",
+        }
+    }
 }
 
 #[derive(Default)]
@@ -27,6 +50,8 @@ pub struct Visibility {
     arrived_at: Option<Instant>,
     left_at: Option<Instant>,
     peek_until: Option<Instant>,
+    /// The width of the status on screen, and when it goes.
+    status: Option<(f64, Instant)>,
     held: bool,
     /// Unknown until the first poll, so the focus a session starts with is not
     /// taken for the viewer bringing the app forward.
@@ -34,13 +59,22 @@ pub struct Visibility {
 }
 
 impl Visibility {
-    pub fn is_open(&self) -> bool {
-        self.open
-    }
+    /// What should be on screen now, given that the controls go at `controls`.
+    pub fn update(&mut self, now: Instant, seen: Seen, plate: Rect, controls: Rect) -> View {
+        match seen.request {
+            Some(Request::Peek(length)) => self.peek_until = Some(now + length),
+            Some(Request::Status(width)) => self.status = Some((width, now + STATUS_PEEK)),
+            Some(Request::Hold) => self.held = true,
+            None => {}
+        }
+        let peeking = self.peek_until.is_some_and(|until| now < until);
+        let status = self
+            .status
+            .filter(|(_, until)| now < *until)
+            .map(|(width, _)| width);
 
-    /// Whether the controls at `controls` should be open beside `plate` now.
-    pub fn update(&mut self, now: Instant, seen: Seen, plate: Rect, controls: Rect) -> bool {
-        let over = self.pointer_asks(now, seen.pointer, plate, controls);
+        let pill = status.map(|width| middle(controls, width * seen.scale));
+        let over = self.pointer_asks(now, seen.pointer, plate, pill, controls);
         let left = self.arrived_at.is_some() && !over;
         if over {
             self.arrived_at.get_or_insert(now);
@@ -48,14 +82,9 @@ impl Visibility {
             self.left_at = Some(now);
         }
 
-        match seen.request {
-            Some(Request::Peek(length)) => self.peek_until = Some(now + length),
-            Some(Request::Hold) => self.held = true,
-            None => {}
-        }
-        let peeking = self.peek_until.is_some_and(|until| now < until);
         let was_focused = self.focused.replace(seen.focused);
-        if was_focused == Some(false) && seen.focused && !peeking && !over {
+        let came_forward = was_focused == Some(false) && seen.focused;
+        if came_forward && !peeking && status.is_none() && !over {
             self.held = true;
         }
         if left || (was_focused == Some(true) && !seen.focused) {
@@ -67,7 +96,11 @@ impl Visibility {
             || peeking
             || (over && (self.open || since(self.arrived_at) >= Some(ARRIVE)))
             || (self.open && since(self.left_at).is_some_and(|gone| gone < LINGER));
-        self.open
+        match status {
+            _ if self.open => View::Controls,
+            Some(width) => View::Status(width),
+            None => View::Closed,
+        }
     }
 
     fn pointer_asks(
@@ -75,6 +108,7 @@ impl Visibility {
         now: Instant,
         pointer: Option<(i32, i32)>,
         plate: Rect,
+        status: Option<Rect>,
         controls: Rect,
     ) -> bool {
         let previous = std::mem::replace(&mut self.pointer, pointer);
@@ -92,7 +126,7 @@ impl Visibility {
         } else {
             plate
         };
-        area.holds(point)
+        (area.holds(point) || status.is_some_and(|status| status.holds(point)))
             && self
                 .moved_at
                 .is_some_and(|moved| now.duration_since(moved) < IDLE)
@@ -140,11 +174,16 @@ mod tests {
         }
 
         fn ask(&mut self, millis: u64, request: Option<Request>) -> bool {
+            self.view(millis, request) == View::Controls
+        }
+
+        fn view(&mut self, millis: u64, request: Option<Request>) -> View {
             self.now += Duration::from_millis(millis);
             let seen = Seen {
                 pointer: Some(self.pointer),
                 focused: self.focused,
                 request,
+                scale: 1.0,
             };
             self.visibility.update(self.now, seen, PLATE, CONTROLS)
         }
@@ -251,6 +290,36 @@ mod tests {
         assert!(session.after(90));
         session.move_to(AWAY);
         assert!(!session.after(600));
+    }
+
+    #[test]
+    fn a_status_shows_alone_and_goes_by_itself() {
+        let mut session = Session::new();
+        let status = View::Status(200.0);
+        assert_eq!(session.view(90, Some(Request::Status(200.0))), status);
+        assert_eq!(session.view(2900, None), status);
+        assert_eq!(session.view(200, None), View::Closed);
+    }
+
+    #[test]
+    fn the_pointer_opens_the_controls_from_a_status() {
+        let mut session = Session::new();
+        session.view(90, Some(Request::Status(200.0)));
+        // Beside the status, where nothing is on screen.
+        session.pointer = (CONTROLS.x + 10, 900);
+        assert_eq!(session.view(400, None), View::Status(200.0));
+        session.pointer = ON_CONTROLS;
+        session.view(90, None);
+        assert_eq!(session.view(160, None), View::Controls);
+    }
+
+    #[test]
+    fn a_status_does_not_replace_open_controls() {
+        let mut session = Session::new();
+        session.open_from_the_plate();
+        assert!(session.ask(90, Some(Request::Status(200.0))));
+        session.move_to(AWAY);
+        assert_eq!(session.view(600, None), View::Status(200.0));
     }
 
     #[test]

@@ -52,6 +52,10 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `sync.py` | 984 | 991 | Report whether the subtitle file fits the video after each capture. The decision is in `match_status.py`. |
+| `overlay/controller.py` | 2115 | 2123 | Publish that report with the session state. |
+| `overlay/ui/src/app.tsx` | 1728 | 1730 | Hand it to the live controls. |
+| `sync.py` | 979 | 984 | Give live screen translation one memory of the text standing in the capture area, and restart it when the area changes. |
 | `sync.py` | 965 | 979 | Measure recognition and translation on each cue and sample only changed, nonempty overlay broadcasts. |
 | `overlay/ui/src/components/variants/settings.tsx` | 1355 | 1358 | Place the session report in Debug, separate from per-capture tracing. |
 | `overlay/controller.py` | 2111 | 2115 | Record the reader selected at session start and finish the report on Stop, cancellation or failure. |
@@ -216,7 +220,7 @@ Settings from 1,356 to 1,355 and the studio app from 1,745 to 1,728. Using the
 catalog when searching reduced the controller from 2,114 to 2,110 lines.
 
 Moving the live controls to their own shell module reduced `main.rs` from 1,183
-to 1,056 lines and `overlay_window.rs` from 443 to 334.
+to 1,053 lines and `overlay_window.rs` from 443 to 334.
 
 ## Lint budgets
 
@@ -224,13 +228,13 @@ to 1,056 lines and `overlay_window.rs` from 443 to 334.
 | --- | ---: | --- |
 | Ruff | 0 | clean |
 | Clippy (`-D warnings`) | 0 | clean |
-| Biome | 13 | debt, described below |
+| Biome | 12 | debt, described below |
 
 Ruff and Clippy are at zero and enforced at zero, so neither needs a budget so
 much as a floor under it. Budgets ratchet the same way ceilings do: beating one
 means lowering it in the same change.
 
-Biome's 13 are pre-existing findings in the studio UI, deliberately not fixed
+Biome's 12 are pre-existing findings in the studio UI, deliberately not fixed
 inside a formatting change:
 
 | Rule | Count | Why it is held rather than fixed |
@@ -238,7 +242,7 @@ inside a formatting change:
 | `a11y/noStaticElementInteractions` | 1 | the Settings backdrop handles pointer dismissal |
 | `correctness/useExhaustiveDependencies` | 4 | React hook dependency arrays; changing one blind risks a render loop |
 | `suspicious/useIterableCallbackReturn` | 3 | `forEach` callbacks returning values |
-| `complexity/noImportantStyles` | 3 | deliberate CSS overrides |
+| `complexity/noImportantStyles` | 2 | deliberate CSS overrides |
 | `suspicious/noArrayIndexKey` | 1 | needs a stable identity to key on |
 | `a11y/noAutofocus` | 1 | the palette focusing its own search field is the intent |
 

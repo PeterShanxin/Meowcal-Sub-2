@@ -1082,6 +1082,58 @@ def test_live_controls_show_the_session_warning_and_keep_it_after_stop(tmp_path)
         expect(page.locator(".source-health-text")).to_have_text(warning)
 
 
+@pytest.mark.parametrize("language", ["en", "zh-CN"])
+def test_match_status_fits_the_pill_and_the_live_controls(tmp_path, language):
+    server = _prepared_server(tmp_path)
+    server.controller.config.ui_language = language
+    state = server.controller._state
+    state.status = "running"
+    state.subtitle_match = "matched"
+    state.prepared_session.feature_id = "episode"
+    state.search_matches = [
+        {
+            "matchId": "episode",
+            "title": "The One With a Name",
+            "parentTitle": "A Series With a Title Longer Than the Live Controls Have Room For",
+            "season": 1,
+            "episode": 2,
+        }
+    ]
+    with _studio(server, 500, 44) as page:
+        page.add_init_script(
+            """window.asked = [];
+            window.__TAURI__ = {
+              core: { invoke: async (command, args) => {
+                if (command === "peek_live_controls") window.asked.push(args.statusWidthCss);
+                return null;
+              } },
+              event: { listen: async (name, handler) => {
+                if (name === "live-controls-view") window.view = handler;
+                return () => {};
+              } },
+            };"""
+        )
+        page.reload()
+        pill = page.locator(".live-controls-pill")
+        page.wait_for_function("window.asked.length === 1 && window.view")
+        page.evaluate("window.view({ payload: 'status' })")
+        expect(pill).to_be_visible()
+        expect(page.locator(".live-controls-stop")).to_be_hidden()
+        assert page.evaluate("window.asked[0]") == pytest.approx(
+            pill.bounding_box()["width"], abs=1
+        )
+
+        page.evaluate("window.view({ payload: 'controls' })")
+        expect(pill).to_be_hidden()
+        episode = page.locator(".live-controls-status .live-controls-episode")
+        expect(episode).to_have_text("S01E02")
+        status = page.locator(".live-controls-status").bounding_box()
+        seen = episode.bounding_box()
+        assert seen["x"] + seen["width"] <= status["x"] + status["width"]
+        stop = page.locator(".live-controls-stop").bounding_box()
+        assert stop["x"] + stop["width"] <= 500 - 8
+
+
 def test_plate_restores_the_current_line_and_silence_after_reconnecting(search_server):
     snapshots = iter(["First cue", "", "Next cue"])
     sockets = []

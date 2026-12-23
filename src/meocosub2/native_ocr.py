@@ -157,6 +157,22 @@ async def recognize_ppocr_lines(
     image: Image.Image, timeout_s: float, *, max_threads: int = 2, recognizer: str | None = None
 ) -> list[OcrLine]:
     response = await _recognize_response(image, None, timeout_s, "ppOcrV6", max_threads, recognizer)
+    lines = _lines_with_boxes(response)
+    if any(line.width == 0 or line.height == 0 for line in lines):
+        raise RuntimeError("Core returned invalid OCR line geometry")
+    return lines
+
+
+async def recognize_windows_lines(
+    image: Image.Image, language: str, timeout_s: float = 1.0
+) -> list[OcrLine]:
+    """Read with Windows OCR. A line that Windows could not place has an empty box."""
+    return _lines_with_boxes(
+        await _recognize_response(image, language, timeout_s, "windows", 2, None)
+    )
+
+
+def _lines_with_boxes(response: dict[str, object]) -> list[OcrLine]:
     lines, boxes = response.get("lines"), response.get("boxes")
     if not isinstance(lines, list) or not isinstance(boxes, list) or len(lines) != len(boxes):
         raise RuntimeError("Core returned invalid OCR lines")
@@ -169,8 +185,8 @@ async def recognize_ppocr_lines(
             any(
                 type(value) not in (int, float) or not math.isfinite(value) for value in coordinates
             )
-            or coordinates[2] <= 0
-            or coordinates[3] <= 0
+            or coordinates[2] < 0
+            or coordinates[3] < 0
         ):
             raise RuntimeError("Core returned invalid OCR line geometry")
         result.append(OcrLine(text, *coordinates))

@@ -2,7 +2,7 @@
 
 use crate::overlay_window::{PlacedPlate, Rect};
 
-const WIDTH_CSS: f64 = 384.0;
+const WIDTH_CSS: f64 = 500.0;
 const HEIGHT_CSS: f64 = 44.0;
 /// Space between the plate and the controls, in CSS pixels.
 const GAP_CSS: f64 = 8.0;
@@ -53,6 +53,16 @@ pub fn beside(placed: &PlacedPlate) -> Rect {
             || at(centered, outward.clamp(top, bottom)),
             |x| at(x, beside_y),
         )
+}
+
+/// The middle of `controls` at this width, which is the part a status takes up.
+pub fn middle(controls: Rect, width: f64) -> Rect {
+    let width = (width.round() as i32).clamp(0, controls.width);
+    Rect {
+        x: controls.x + (controls.width - width) / 2,
+        width,
+        ..controls
+    }
 }
 
 #[cfg(test)]
@@ -137,7 +147,7 @@ mod tests {
         placed.anchor.monitor_position = (-1920, 0);
         placed.scale = 1.5;
         let at = beside(&placed);
-        assert_eq!((at.width, at.height), (576, 66));
+        assert_eq!((at.width, at.height), (750, 66));
         assert!(at.x >= -1920 && at.x + at.width <= 0);
     }
 }

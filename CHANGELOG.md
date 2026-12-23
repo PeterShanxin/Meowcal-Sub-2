@@ -6,6 +6,7 @@ The next app release candidate bundles Meowcal Core 0.3.7. This entry describes
 the candidate. The currently published Sub 2 release is v0.4.3.
 
 - While a session runs, only the subtitle strip stays on screen. The dot in the corner is gone: move the pointer over the strip to open the timing, region, settings and stop controls beside it. The tray's **Open App** and Alt+Tab open them too.
+- A short status beside the strip says when the subtitle file matches the video, with the title and episode, and when it does not and the app translates the screen with AI instead. It goes away by itself, and the live controls keep showing it.
 - The strip no longer carries a **SUB** or **AI** mark. Lines from the local model stay in italics and slightly dimmer.
 - Stopping a session gives the studio window back at the size it had, instead of slightly larger each time.
 - Highlighted rows in the result lists and Settings are marked as a whole instead of by a stripe on their left edge, and the status line at the top has no dots.
@@ -17,6 +18,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - The source menu now includes the languages Core can read: Czech, Dutch, Filipino, Indonesian, Italian, Malay, Polish and Portuguese with the built-in reader, and Kazakh, Mongolian, Russian, Tamil, Thai and Ukrainian with a recognizer pack. **Automatic** uses an installed pack and never downloads one; without it, the session uses Windows OCR where that can read the language and otherwise asks you to install the pack in Meowcal Sub. English, Chinese, Japanese, Spanish, French and German keep their current default reader. Korean reads with Windows OCR.
 - Opening credits inside a bilingual subtitle file, such as the subtitle group's name, notices and website, no longer appear on the strip as dialogue.
 - Without a subtitle file, a caption that appears in two steps is translated as one line. The strip no longer shows the first half on its own and then the full line.
+- Without a subtitle file, a channel logo or watermark next to the captions is no longer translated again in every pause. It can still appear during the first few lines.
 - Without a subtitle file, translation between Chinese and English keeps the names of people and places the same from line to line. A name settles after it has appeared once or twice, so its first lines can still differ. These sessions also no longer leave out an occasional line or show part of the instructions sent to the translation model.
 - Choose from 38 local translation targets in the studio or Capture settings. Search by language name or code. Changing the source selects its subtitle reader. Translation quality varies by pair.
 - **Settings → Check & Repair** checks translation, acceleration, subtitle recognition and subtitle matching. It shows live progress, restores available local copies first, and offers downloads for remaining issues. On supported devices you can also install acceleration here after skipping the first offer.
@@ -37,6 +39,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 下一次妙影 2 发行的候选版本将附带 Meowcal Core 0.3.7。以下是候选版本的变化。当前已发布的妙影 2 版本为 v0.4.3。
 
 - 会话进行时，屏幕上只留字幕条，角落里的小圆点没有了。把鼠标移到字幕条上，旁边会出现时间调整、选区、设置和停止；托盘菜单的**打开应用**或 Alt+Tab 也能打开。
+- 字幕对上视频时，字幕条旁边会短暂显示片名和集数；没对上、改用 AI 翻译屏幕文字时也会说明。提示自己消失，之后在控制栏里随时能看到。
 - 字幕条上不再有“字幕”或“AI”角标。本地模型翻译的行仍然是斜体，颜色稍暗。
 - 停止同步后，工作室窗口会恢复原来的大小，不再每次变大一点。
 - 结果列表和设置中，选中的行改为整行标示，不再只在左侧加竖条；顶部状态文字旁的小圆点也去掉了。
@@ -48,6 +51,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - 原文菜单新增 Core 能识别的语言：捷克语、荷兰语、菲律宾语、印度尼西亚语、意大利语、马来语、波兰语和葡萄牙语使用内置识别器，哈萨克语、蒙古语、俄语、泰米尔语、泰语和乌克兰语使用识别包。**自动**会使用已安装的识别包，从不自行下载；缺少识别包时，如果 Windows OCR 能识别该语言就改用它，否则提示在妙影（Meowcal Sub）中安装识别包。英语、中文、日语、西班牙语、法语和德语的默认识别器不变。韩语使用 Windows OCR。
 - 双语字幕文件里字幕组的署名、声明和网址，不再当成台词显示在字幕条上。
 - 没有字幕文件时，分两步出现的字幕会当成一句来翻译，不再先单独显示半句、再出整句。
+- 没有字幕文件时，字幕旁边的台标或水印不会再在每次停顿时反复翻译，只在开头几句可能出现。
 - 没有字幕文件时，中英互译会让人名、地名前后译得一致。名字出现一两次后译名才定下来，所以头一两句仍可能不同。同时修复偶尔漏掉一句，或把发给翻译模型的说明文字显示出来的问题。
 - 工作室和画面捕获设置可选择 38 种本地翻译目标语言和变体，支持按名称或代码搜索。更改原文语言会选用对应的字幕识别器。翻译质量随语言组合而异。
 - **设置 → 检查与修复**可检查翻译、翻译加速、字幕识别和字幕匹配。界面显示实时进度，优先使用本机副本修复，仍缺文件时再询问是否下载。支持加速的设备此前若跳过安装，也能在这里补装。

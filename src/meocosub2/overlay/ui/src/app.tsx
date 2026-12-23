@@ -33,6 +33,7 @@ import {
   prepareSelection,
   seasonHydrateKey,
   selectionChangesPreparedWork,
+  subtitleMatch,
 } from "./state/mappers";
 import type { BackendConfig, PaletteTabId, Phase, TitleMediaFilter, WorkItem } from "./lib/types";
 
@@ -1574,6 +1575,7 @@ export function App(): JSX.Element {
 
         {phase === "live" && (
           <LiveControls
+            match={subtitleMatch(snapshot)}
             warning={snapshot?.warning_message.trim() || accelerationNotice}
             biasMs={config?.sync.biasMs ?? 0}
             onAdjustBias={onAdjustBias}

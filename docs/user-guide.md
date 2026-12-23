@@ -188,8 +188,8 @@ ahead. Stopping and restarting the same prepared session keeps its answers.
    opens on the screen. Drag a box around the player's subtitle area and choose
    **Confirm**. Choose **Switch display** if the player is on another screen, or
    **Cancel** to return without starting.
-6. The studio becomes the subtitle strip, with the live controls beside it for
-   the first few seconds. Use your player to
+6. The studio becomes the subtitle strip. For a moment, **Matching subtitles**
+   shows beside it. Use your player to
    play, pause, or seek. The app uses visible captions to check the position when
    following a file. With no files, the next readable cue triggers translation.
 7. When finished, move the pointer over the strip and choose **Stop sync**. The prepared session stays
@@ -243,7 +243,8 @@ These choices appear after you select a movie or an episode.
 | Path 4 · Live screen translation | No | No | Choose **Use on-screen OCR**, then **OCR fallback only**. | The local engine translates readable text in the selected region. On main, confirmed captions appear in order, with time to read late translations. A large backlog skips old captions to catch up. After a seek, the strip needs text from the new scene. Between Chinese and English, a name that the app recognizes keeps one translation until you stop. The first lines with a name can differ, and a name that appears only once is translated on its own. |
 
 Both modes without a source file need the local translation engine. Signs and
-title cards inside the region can also be translated. If no subtitle source is
+title cards inside the region can also be translated. With no files at all, a watermark that
+stays beside the captions is translated for the first few lines and then left out. If no subtitle source is
 configured or a search returns no title, choose **Translate on-screen subtitles**
 in the search panel, then **Start OCR and sync**.
 
@@ -343,6 +344,18 @@ the player, and Tab and Enter work in them.
 
 Lines from the subtitle file are upright. A line that the local model translated
 is in italics and slightly dimmer.
+
+When you use a subtitle file, a short status beside the strip tells you how the
+match is going, then goes away. The live controls show the same status whenever
+they are open:
+
+- **Matching subtitles**: the app is looking for its place in the file.
+- **Matched**, with the title and episode: at least two different lines on screen
+  agree with the file.
+- **Not matched, using AI**: several lines in a row were not in the file, so the
+  app translates what is on screen. It keeps looking and tells you when it matches.
+
+A session without a subtitle file shows **AI translation**.
 
 The live controls are:
 

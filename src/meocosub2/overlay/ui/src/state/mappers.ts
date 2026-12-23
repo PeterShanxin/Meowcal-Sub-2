@@ -11,6 +11,7 @@ import type {
   Phase,
   SourceInspection,
   SourceItem,
+  SubtitleMatchState,
   TargetItem,
   WorkItem,
   WorkSeasonItem,
@@ -22,6 +23,38 @@ export function derivePhase(snapshot: BackendSnapshot | null, manualView: Phase 
   if (snapshot.status === "running") return "live";
   if (snapshot.prepared_session) return "prep";
   return "home";
+}
+
+function episodeCode(season: number, episode: number): string {
+  return `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}`;
+}
+
+export interface SubtitleMatch {
+  state: SubtitleMatchState;
+  label: string;
+  /** What was matched, empty until something is. */
+  title: string;
+  episode: string;
+}
+
+/** Where the running session stands with its subtitle file, in the viewer's words. */
+export function subtitleMatch(snapshot: BackendSnapshot | null): SubtitleMatch {
+  const state = snapshot?.subtitle_match ?? "matching";
+  const labels: Record<SubtitleMatchState, string> = {
+    matching: t("Matching subtitles"),
+    matched: t("Matched"),
+    unmatched: t("Not matched, using AI"),
+    translating: t("AI translation"),
+  };
+  const match = { state, label: labels[state], title: "", episode: "" };
+  const prepared = snapshot?.prepared_session;
+  if (state !== "matched" || !prepared) return match;
+  const feature = snapshot.search_matches.find((item) => item.matchId === prepared.feature_id);
+  return {
+    ...match,
+    title: feature?.parentTitle || feature?.title || prepared.title,
+    episode: feature?.season && feature.episode ? episodeCode(feature.season, feature.episode) : "",
+  };
 }
 
 function plural(count: number): string {
@@ -93,7 +126,7 @@ export function mapWorksToItems(works: BackendWork[]): WorkItem[] {
         const e = ep.episode;
         const code =
           s && e
-            ? `S${String(s).padStart(2, "0")}E${String(e).padStart(2, "0")}`
+            ? episodeCode(s, e)
             : s
               ? t("Season {number} · all episodes", { number: s })
               : ep.title || t("Entry");
