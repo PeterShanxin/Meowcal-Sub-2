@@ -354,8 +354,8 @@ they are open:
 - **Matching subtitles**: the app is looking for its place in the file.
 - **Matched**, with the title and episode: at least two different lines on screen
   agree with the file.
-- **AI translating, still matching**: several lines in a row were not in the file,
-  so the app translates what is on screen. It keeps looking and tells you when it matches.
+- **No match yet, AI translating**: several lines in a row were not in the file, so
+  the app translates what is on screen. It keeps looking and tells you when it matches.
 
 A session without a subtitle file shows **AI translating**.
 

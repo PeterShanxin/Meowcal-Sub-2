@@ -403,6 +403,6 @@
   "Retry acceleration download ({size})": "重新下载加速组件（{size}）",
   "Matching subtitles": "正在匹配字幕",
   "Matched": "已匹配",
-  "AI translating, still matching": "AI 翻译中，继续匹配字幕",
+  "No match yet, AI translating": "暂未匹配，AI 翻译中",
   "AI translating": "AI 翻译中"
 }
