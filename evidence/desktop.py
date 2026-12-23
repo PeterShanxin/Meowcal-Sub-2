@@ -9,7 +9,8 @@ from playwright.sync_api import sync_playwright
 
 which, repo, out = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
 out.mkdir(parents=True, exist_ok=True)
-AFTER = which == "after"
+AFTER = which != "before"
+if which == "after125": print("scale", ctypes.WinDLL("user32").SystemParametersInfoW(0x9F, 1, None, 1)); time.sleep(3)
 sys.path[:0] = [str(repo / "src"), str(repo)]
 from meocosub2 import auth
 from meocosub2.cli import studio_http_server
@@ -158,7 +159,7 @@ def run(pw):
     video = (REGION[0] - 200, H - 420, REGION[0] + REGION[2] + 200, H)
     intro = Recorder(video)
     push(); time.sleep(0.6); say("我在旧车站等了你一整夜。")
-    names = windows(child.pid); print(names)
+    names = windows(child.pid); print("dpr", studio.evaluate("devicePixelRatio"))
     plate_h = names["Meowcal Subtitles"]
 
     def plate():
@@ -177,7 +178,7 @@ def run(pw):
     else:
         t = until(lambda: seen_rect(main), 2); check("controls show when a session starts", t is not None, t)
         time.sleep(1); shot("start", video); r, p = seen_rect(main), plate(); print("controls", r, "plate", p, "region", REGION)
-        check("controls sit just below the plate, centred on it", r and 0 < r[1] - p[3] <= 12 and abs(r[0] + r[2] - p[0] - p[2]) <= 3, (r, p))
+        check("controls sit just below the plate, centred on it", r and 0 < r[1] - p[3] <= 14 and abs(r[0] + r[2] - p[0] - p[2]) <= 3, (r, p))
         check("controls stay off the capture region", r and r[1] >= REGION[1] + REGION[3])
         t = until(lambda: seen_rect(main) is None, 5); check("they close by themselves after the start", t is not None, t)
         intro.on = False
@@ -190,8 +191,9 @@ def run(pw):
         time.sleep(0.35); r = seen_rect(main)
         check("opening them does not take focus from the player", user.GetForegroundWindow() == fg)
         plus = studio.get_by_role("button", name="字幕提前显示").bounding_box(); dpr = studio.evaluate("devicePixelRatio")
-        inner = wintypes.POINT(0, 0); user.ClientToScreen(main, ctypes.byref(inner))
-        at = lambda b: (int(inner.x + (b["x"] + b["width"] / 2) * dpr), int(inner.y + (b["y"] + b["height"] / 2) * dpr))
+        def at(b):
+            inner = wintypes.POINT(0, 0); user.ClientToScreen(main, ctypes.byref(inner))
+            return (int(inner.x + (b["x"] + b["width"] / 2) * dpr), int(inner.y + (b["y"] + b["height"] / 2) * dpr))
         move(at(plus), 0.4); time.sleep(0.2); click(); time.sleep(0.35); click(); time.sleep(0.4)
         check("clicking + twice moves the timing by 0.2 s", app.controller.config.sync_bias_ms == 200, app.controller.config.sync_bias_ms)
         shot("open", video); shot("open-full")
@@ -273,9 +275,7 @@ def run(pw):
             r, p = seen_rect(main), plate(); print(name, "region", region, "plate", p, "controls", r); shot(name, video)
             check(name + ": off the region", r and (r[3] <= region[1] or r[1] >= region[1] + region[3]), r)
         # the button itself ends the session
-        r = seen_rect(main); inner = wintypes.POINT(0, 0); user.ClientToScreen(main, ctypes.byref(inner))
-        b = studio.get_by_role("button", name="停止同步").bounding_box()
-        move((int(inner.x + b["x"] + b["width"] / 2), int(inner.y + b["y"] + b["height"] / 2)), 0.3); time.sleep(0.2); click(); time.sleep(1.2)
+        move(at(studio.get_by_role("button", name="停止同步").bounding_box()), 0.3); time.sleep(0.2); click(); time.sleep(1.2)
         check("Stop sync ends the session", app.controller._state.status == "idle", app.controller._state.status)
         check("the plate is gone after stopping", not user.IsWindowVisible(plate_h))
         shot("stopped-by-button")

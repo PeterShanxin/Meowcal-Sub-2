@@ -118,7 +118,7 @@ async fn watch(
             let was_open = visibility.is_open();
             let open = visibility.update(Instant::now(), seen, placed.visible_rect(), at);
             if open {
-                keep_in_place(&app, &controls, ticket, at, placed.visible_rect());
+                keep_in_place(&app, &controls, ticket, at, placed.visible_rect(), was_open);
                 shown = Some(at);
             }
             if open != was_open {
@@ -153,7 +153,14 @@ fn ease_out(t: f64) -> f64 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(5)
 }
 
-fn keep_in_place(app: &AppHandle, controls: &LiveControls, ticket: u64, at: Rect, plate: Rect) {
+fn keep_in_place(
+    app: &AppHandle,
+    controls: &LiveControls,
+    ticket: u64,
+    at: Rect,
+    plate: Rect,
+    uncovered: bool,
+) {
     on_window(app, controls, ticket, "place", move |window| {
         restore_without_focus(window)?;
         let size = PhysicalSize {
@@ -175,6 +182,11 @@ fn keep_in_place(app: &AppHandle, controls: &LiveControls, ticket: u64, at: Rect
                 .set_min_size(Some(size))
                 .and_then(|()| window.set_size(size))
                 .map_err(|e| e.to_string())?;
+            // The clip keeps the old size, for example after a move to a monitor
+            // with another scale. On the way to opening, `animate` sets it.
+            if uncovered {
+                clip(window, at.width)?;
+            }
         }
         if at.overlaps(plate) || is_covered(window, at)? {
             raise_topmost(window)?;
