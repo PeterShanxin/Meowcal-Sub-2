@@ -30,6 +30,8 @@ Publish only after checking both architectures and the exact signed installers.
 Upload the installers, portable ZIPs, signatures, architecture checksum lists,
 combined `SHA256SUMS.txt` and `latest.json`. Check that the manifest points to
 the uploaded installers and uses their signatures. Preserve the updater key.
+Publishing starts the [download mirror](developer-guide.md#download-mirror) copy;
+check that its run succeeded.
 
 Update release applicability in both user guides and README files. After
 publication, update the [product page](developer-guide.md#build-a-windows-distribution).
