@@ -213,6 +213,12 @@ try {
             cargo clippy --manifest-path src-tauri\Cargo.toml --all-targets -- -D warnings
         }
         if ($Failures.Count -eq 0) { $LintCounts['clippy'] = 0 }
+        # tauri-build rewrites these during the lint above. A stale copy leaves the
+        # checkout dirty, and a signed release build refuses a dirty checkout.
+        Invoke-Check 'generated Tauri schemas are current' {
+            git diff --stat --exit-code -- src-tauri/gen/schemas
+            if ($LASTEXITCODE -ne 0) { throw 'stale: commit the regenerated src-tauri/gen/schemas files' }
+        }
         Invoke-Check 'cargo clippy (Microsoft Store)' {
             cargo clippy --manifest-path src-tauri\Cargo.toml --features microsoft-store --all-targets -- -D warnings
         }
