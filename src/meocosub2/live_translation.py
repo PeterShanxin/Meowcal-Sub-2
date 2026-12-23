@@ -148,6 +148,16 @@ async def restore_session_translation(runtime: PreparedRuntime, ocr_warning: str
     return " ".join(filter(None, (ocr_warning, warning)))
 
 
-async def open_live_translator(config: AppConfig) -> tuple[TranslationClient, LiveTranslator]:
+async def open_live_translator(
+    config: AppConfig, runtime: PreparedRuntime | None = None
+) -> tuple[TranslationClient, LiveTranslator]:
+    """Open the translator, with a name table for a session that has no source file.
+
+    A source file already shows the model its neighbouring answers.
+    """
     client = await open_translation_client(config)
-    return client, LiveTranslator(client, config.source_language, config.target_language)
+    source, target = config.source_language, config.target_language
+    names = None
+    if runtime is not None and not runtime.source_candidates:
+        names = NameTable.for_languages(source, target)
+    return client, LiveTranslator(client, source, target, names)
