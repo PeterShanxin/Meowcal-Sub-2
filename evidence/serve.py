@@ -62,6 +62,7 @@ class H(BaseHTTPRequestHandler):
         except (ConnectionError, OSError): pass
 
 def start():
+    ThreadingHTTPServer.handle_error = lambda *a: None
     s = ThreadingHTTPServer(("0.0.0.0", 8099), H); s.daemon_threads = True
     threading.Thread(target=s.serve_forever, daemon=True).start()
 
