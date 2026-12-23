@@ -1,0 +1,38 @@
+name: No-file session on a Windows screen
+on:
+  push:
+    branches: [tmp/name-table-eval]
+    paths: [evaluation/screen.py]
+permissions:
+  contents: write
+jobs:
+  screen:
+    strategy:
+      fail-fast: false
+      matrix: { lang: [en, zh] }
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.14" }
+      - name: Install the built package
+        run: python -m pip install -q .
+      - name: Fetch the pinned Core
+        run: .\scripts\fetch-meowcal-core.ps1 -Architecture x64
+        shell: pwsh
+      - name: Run the session
+        run: python evaluation/screen.py ${{ matrix.lang }}
+      - name: Anything left running
+        if: always()
+        shell: pwsh
+        run: Get-Process llama-server, meowcal-core -ErrorAction SilentlyContinue | Format-Table; exit 0
+      - name: Keep the results on this branch
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
+          mkdir -p results2; cp screen/*.png results2/ || true
+          git add results2; git commit -qm "temp: screen ${{ matrix.lang }}"
+          for i in 1 2 3 4 5 6 7 8; do git pull -q --rebase origin tmp/name-table-eval && git push -q origin HEAD:tmp/name-table-eval && break; sleep $((RANDOM % 8 + 2)); done
