@@ -11,7 +11,7 @@ import pytest
 from meocosub2 import engine
 from meocosub2.config import AppConfig
 from meocosub2.core_client import CoreClientError
-from meocosub2.engine import install, repair
+from meocosub2.engine import download, install, repair
 from meocosub2.engine.manifest import Artifact, Executable, load_manifest
 from meocosub2.engine.paths import own_paths
 from meocosub2.errors import OcrUnavailableError, TranslationError
@@ -48,7 +48,7 @@ def bge(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(repair, "load_manifest", lambda: manifest)
     monkeypatch.setattr(
-        install.httpx, "stream", Mock(side_effect=AssertionError("unexpected download"))
+        download.httpx, "stream", Mock(side_effect=AssertionError("unexpected download"))
     )
     monkeypatch.setattr(repair.bge_runtime, "shutdown", Mock())
     return own_paths(manifest, runtime), buffer.getvalue()
@@ -119,21 +119,21 @@ def test_matching_model_needs_download_then_verifies_before_replacing(bge, monke
     from contextlib import contextmanager
 
     transfers = []
-    payloads = iter((b"wrong", b"model"))
+    payloads = iter((b"wrong", b"wrong", b"model"))
 
     @contextmanager
     def stream(method, url, **_):
         transfers.append(url)
         yield httpx.Response(200, content=next(payloads), request=httpx.Request(method, url))
 
-    monkeypatch.setattr(install.httpx, "stream", stream)
+    monkeypatch.setattr(download.httpx, "stream", stream)
     with pytest.raises(install.EngineInstallError, match="integrity"):
         repair._check_bge(True, lambda _: None)
     assert paths.embedding_model.read_bytes() == b"prior"
     assert not paths.embedding_model.with_suffix(".gguf.part").exists()
     assert repair._check_bge(True, lambda _: None)["state"] == "restored"
     assert paths.embedding_model.read_bytes() == b"model"
-    assert transfers == ["https://example.invalid/model.gguf"] * 2
+    assert transfers == ["https://example.invalid/model.gguf"] * 3
 
 
 def test_route_preserves_independent_results_and_honors_translation_intent(tmp_path, monkeypatch):
