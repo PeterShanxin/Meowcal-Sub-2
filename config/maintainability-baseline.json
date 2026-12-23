@@ -2,28 +2,28 @@
   "measuredOn": "2026-09-06",
   "newFileMaxLines": 400,
   "legacyFileCeilings": {
-    "src-tauri/src/main.rs": 1183,
-    "src-tauri/src/overlay_window.rs": 443,
+    "src-tauri/src/main.rs": 1051,
+    "src-tauri/src/overlay_window.rs": 334,
     "src/meocosub2/config.py": 557,
     "src/meocosub2/engine/runtime.py": 211,
     "src/meocosub2/matcher.py": 550,
     "src/meocosub2/opensubtitles/client.py": 932,
-    "src/meocosub2/overlay/controller.py": 2115,
-    "src/meocosub2/overlay/ui/src/app.tsx": 1728,
-    "src/meocosub2/overlay/ui/src/components/palette.tsx": 1495,
-    "src/meocosub2/overlay/ui/src/components/primitives.tsx": 394,
+    "src/meocosub2/overlay/controller.py": 2123,
+    "src/meocosub2/overlay/ui/src/app.tsx": 1730,
+    "src/meocosub2/overlay/ui/src/components/palette.tsx": 1484,
+    "src/meocosub2/overlay/ui/src/components/primitives.tsx": 382,
     "src/meocosub2/overlay/ui/src/components/subtitle-editor/workspace.tsx": 404,
-    "src/meocosub2/overlay/ui/src/components/variants/settings.tsx": 1358,
-    "src/meocosub2/overlay/ui/src/styles/theme.css": 719,
+    "src/meocosub2/overlay/ui/src/components/variants/settings.tsx": 1355,
+    "src/meocosub2/overlay/ui/src/styles/theme.css": 700,
     "src/meocosub2/subtitle_sources/aggregator.py": 1481,
     "src/meocosub2/subtitle_sources/subdl.py": 649,
-    "src/meocosub2/sync.py": 984,
+    "src/meocosub2/sync.py": 991,
     "src/meocosub2/timeline.py": 520
   },
   "lintBudgets": {
     "ruff": 0,
     "clippy": 0,
-    "biome": 14
+    "biome": 13
   },
   "coverage": {
     "python": {

@@ -33,6 +33,7 @@ from meocosub2.live_translation import (
     prepare_session_translation,
     restore_session_translation,
 )
+from meocosub2.match_status import MatchState
 from meocosub2.models import (
     AppProgress,
     AppStateSnapshot,
@@ -1508,6 +1509,8 @@ class GuiController:
             async with self._lock:
                 check_selection()
                 self._state.status = "running"
+                followed = runtime.source_candidates or runtime.target_lines
+                self._state.subtitle_match = "matching" if followed else "translating"
                 self._state.error_message = ""
                 self._state.warning_message = warning
                 self._state.progress = AppProgress(
@@ -1648,6 +1651,10 @@ class GuiController:
             self._state.last_subtitle, self._state.last_subtitle_source = subtitle_text, source
         await self._emit_app_event("subtitle", {"text": subtitle_text, "source": source})
 
+    async def _report_match(self, state: MatchState) -> None:
+        self._state.subtitle_match = state
+        await self._emit_app_state()
+
     async def shutdown(self) -> None:
         self._prepare_owner = None
         self._source_downloads.clear()
@@ -1783,6 +1790,7 @@ class GuiController:
                 self.broadcast_overlay_subtitle,
                 debug_broadcast=debug_cb,
                 region_source=lambda: tuple(self.config.capture_region),
+                match_report=self._report_match,
             )
         except asyncio.CancelledError:
             raise

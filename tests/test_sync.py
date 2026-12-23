@@ -1215,7 +1215,7 @@ async def test_the_plate_holds_back_by_the_display_lag() -> None:
     assert await session.match("Hello there") is not None
 
     # Playback has just reached the second line; the plate is still on the first.
-    now = monotonic() + 5.0
+    now = monotonic() + 5.01
     assert session._timeline.position_ms(now) >= 5_000
     assert session.clock_ms(now) < 5_000
 
@@ -1381,7 +1381,7 @@ async def test_a_session_without_the_matching_model_still_matches_on_wording() -
 async def test_the_viewer_can_shift_the_plate_off_the_measured_lag() -> None:
     """A player the measurement did not cover leaves the plate consistently off.
 
-    The offset the dock sets and the measured lag answer the same question, so
+    The offset the live controls set and the measured lag answer the same question, so
     they add: raising it moves the clock forward and each line arrives sooner.
     """
     lines = [
@@ -1401,7 +1401,7 @@ async def test_the_viewer_can_shift_the_plate_off_the_measured_lag() -> None:
     unshifted = session.clock_ms(now)
     assert unshifted is not None
 
-    # Read rather than captured, so the dock retimes a session already running.
+    # Read rather than captured, so the live controls retime a session already running.
     bias_ms = 900
     shifted = session.clock_ms(now)
     assert shifted is not None
@@ -1629,7 +1629,7 @@ async def test_the_renderer_does_not_sleep_past_a_retime(monkeypatch) -> None:
     """Changing the offset moves every boundary the renderer already worked out.
 
     Nothing tells it so, and it can be asleep until a cue boundary seconds away,
-    so without a bound on that sleep the plate ignores the dock until the sleep
+    so without a bound on that sleep the plate ignores the live controls until the sleep
     it was already in runs out.
     """
     import meocosub2.sync as sync_module

@@ -214,7 +214,6 @@ export function TopBar({
         : phase === "settings"
           ? t("Settings")
           : t("Idle");
-  const dotColor = phase === "live" ? "var(--accent-hex)" : "var(--ok-hex)";
   return (
     <div
       style={{
@@ -230,19 +229,7 @@ export function TopBar({
     >
       <div style={{ flex: 1 }} />
       <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-        <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: 4,
-              background: dotColor,
-              boxShadow: phase === "live" ? "0 0 8px var(--accent-hex)" : "none",
-              animation: phase === "live" ? "pulse 1.4s ease-in-out infinite" : "none",
-            }}
-          />
-          {label}
-        </span>
+        <span>{label}</span>
         <span className="top-bar-detail" style={{ color: "#3a3a46" }}>
           ·
         </span>
@@ -255,10 +242,11 @@ export function TopBar({
         <span className="top-bar-detail">
           {sourcesCount === 1 ? t("1 source") : t("{count} sources", { count: sourcesCount })}
         </span>
-        <span style={{ color: "#3a3a46" }}>·</span>
-        <span title={wsConnected ? t("Connected") : t("Reconnecting…")}>
-          {wsConnected ? "●" : "○"}
-        </span>
+        {!wsConnected && (
+          <span role="status" style={{ color: "var(--accent-text)" }}>
+            {t("Reconnecting…")}
+          </span>
+        )}
         {onClearSession && (
           <button
             type="button"

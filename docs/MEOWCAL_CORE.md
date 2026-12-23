@@ -121,7 +121,7 @@ the next start.
   a message that names the missing language pack.
 
 The warnings above become the session warning when the session starts. The live
-dock shows it during the session, and it remains after the session stops until
+controls show it during the session, and it remains after the session stops until
 a later search, preparation, subtitle save, start, or error replaces it. `ocr.engine.ready` records
 the requested and resolved engine.
 
@@ -262,8 +262,8 @@ answering a subtitle.
 The download and recalibration actions run on the owned translation process after
 prefill stops. The studio starts the prepared session after the opted-in operation
 settles. If optional download fails while Start is pending, Sub 2 restores
-the verified base engine before OCR starts. The live dock shows its warning
-indicator, and the studio shows the full warning after Stop. The download
+the verified base engine before OCR starts. The live controls show the
+warning, and the studio shows the full warning after Stop. The download
 request allows up to 3,800
 seconds for transfer and calibration. Recalibration without a download
 keeps its 330-second client deadline. An intervening Stop cancels the pending

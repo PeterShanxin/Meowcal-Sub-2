@@ -1098,16 +1098,15 @@ function SeasonRow({
       aria-expanded={open}
       aria-busy={busy}
       data-cursor-row={rowIndex}
+      data-focused={focused}
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}
       style={{
         display: "flex",
         alignItems: "center",
         gap: 12,
-        padding: "8px 20px 8px 48px",
+        padding: "8px 14px 8px 44px",
         cursor: "pointer",
-        background: focused ? "var(--accent-tint)" : "transparent",
-        borderLeft: `2px solid ${focused ? "var(--accent-hex)" : "transparent"}`,
         userSelect: "none",
         WebkitUserSelect: "none",
       }}
@@ -1160,21 +1159,16 @@ function EpisodeRow({
       aria-pressed={picked}
       aria-busy={busy}
       data-cursor-row={rowIndex ?? undefined}
+      data-focused={focused}
       onClick={clickable ? onClick : undefined}
       onMouseDown={(e) => e.preventDefault()}
       style={{
         display: "flex",
         alignItems: "center",
         gap: 12,
-        padding: "7px 20px 7px 72px",
+        padding: "7px 14px 7px 68px",
         cursor: clickable ? "pointer" : "default",
         opacity: skeleton && !clickable ? 0.58 : 1,
-        background: focused
-          ? "var(--accent-tint)"
-          : !skeleton && picked
-            ? "rgba(255,185,90,0.05)"
-            : "transparent",
-        borderLeft: `2px solid ${focused || (!skeleton && picked) ? "var(--accent-hex)" : "transparent"}`,
         userSelect: "none",
         WebkitUserSelect: "none",
       }}
@@ -1445,19 +1439,14 @@ const Row = forwardRef<HTMLButtonElement, RowProps>(function Row(
       aria-pressed={selected}
       aria-expanded={expanded}
       data-cursor-row={rowIndex ?? undefined}
-      data-row-active={className === "work-row" && (focused || selected) ? "true" : undefined}
+      data-focused={focused}
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}
       style={{
         display: "flex",
         alignItems: "center",
         gap: 12,
-        padding: className === "work-row" ? undefined : "10px 20px",
-        background: focused ? "var(--accent-tint)" : selected ? "rgba(255,185,90,0.05)" : undefined,
-        borderLeft:
-          className === "work-row"
-            ? "2px solid transparent"
-            : `2px solid ${focused || selected ? "var(--accent-hex)" : "transparent"}`,
+        padding: className === "work-row" ? undefined : "10px 14px 10px 16px",
         cursor: "pointer",
         userSelect: "none",
         WebkitUserSelect: "none",

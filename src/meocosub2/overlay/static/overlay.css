@@ -20,7 +20,6 @@ body {
 }
 
 .plate {
-  position: relative;
   max-width: 100%;
   /* Deliberately not height-capped to the window. The page measures the plate
      and asks the shell for a window that size, so a cap here would be measured
@@ -28,8 +27,7 @@ body {
      second line would be cut off for the rest of the session. Overflowing for
      the one frame before the shell resizes is the cheaper side of that trade. */
   box-sizing: border-box;
-  padding: calc(var(--plate-padding, 14px) + 6px) calc(var(--plate-padding, 14px) * 1.6)
-    var(--plate-padding, 14px);
+  padding: calc(var(--plate-padding, 14px) + 3px) calc(var(--plate-padding, 14px) * 1.6);
   border-radius: var(--plate-radius, 18px);
   background: var(--plate-bg, rgba(0, 0, 0, 0.75));
   overflow: hidden;
@@ -57,54 +55,9 @@ body {
   white-space: pre-line;
 }
 
-/* A line the local model translated because no subtitle line matched yet. */
+/* A line the local model translated because no subtitle line matched yet. It is
+   less trustworthy than the file's own line, so it does not look the same. */
 .line.is-provisional {
   color: var(--plate-color-provisional, rgba(255, 255, 255, 0.82));
   font-style: italic;
-}
-
-/* Where the line came from. Two models answer this plate and they are not
-   equally trustworthy - one wrote the episode's subtitles, the other is
-   translating damaged OCR a second behind the picture - so the viewer is told
-   which one they are reading. */
-.mark {
-  position: absolute;
-  top: 6px;
-  right: 10px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-family: "Segoe UI", system-ui, sans-serif;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  line-height: 1;
-  color: rgba(255, 255, 255, 0.55);
-  transition: opacity var(--plate-fade, 160ms) ease;
-}
-
-.mark-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #4ade80;
-}
-
-.mark.is-provisional .mark-dot {
-  background: #fbbf24;
-  animation: mark-pulse 1.6s ease-in-out infinite;
-}
-
-.plate.is-empty .mark {
-  opacity: 0;
-}
-
-@keyframes mark-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
 }

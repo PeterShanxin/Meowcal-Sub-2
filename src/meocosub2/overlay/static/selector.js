@@ -11,6 +11,8 @@ const backdrop = document.getElementById("selector-backdrop");
 const nextDisplayButton = document.getElementById("selector-next-display");
 
 const MIN_SIDE = 8;
+const TOOLBAR_GAP = 10;
+const EDGE_MARGIN = 12;
 
 const state = {
   dragging: false,
@@ -32,6 +34,19 @@ function currentRegion() {
   return { left, top, width: right - left, height: bottom - top };
 }
 
+// Above the box, or below it when the top of the screen is too close. A box that
+// fills the screen's height leaves neither, so the buttons go over its top.
+function placeToolbar(region) {
+  const { width, height } = toolbar.getBoundingClientRect();
+  const lastLeft = root.clientWidth - width - EDGE_MARGIN;
+  const lastTop = root.clientHeight - height - EDGE_MARGIN;
+  const above = region.top - height - TOOLBAR_GAP;
+  const below = region.top + region.height + TOOLBAR_GAP;
+  const top = above >= EDGE_MARGIN ? above : below <= lastTop ? below : EDGE_MARGIN;
+  toolbar.style.left = `${Math.max(EDGE_MARGIN, Math.min(region.left, lastLeft))}px`;
+  toolbar.style.top = `${top}px`;
+}
+
 function renderSelection() {
   const region = currentRegion();
   state.hasSelection = region.width >= MIN_SIDE && region.height >= MIN_SIDE;
@@ -47,10 +62,9 @@ function renderSelection() {
   box.style.width = `${region.width}px`;
   box.style.height = `${region.height}px`;
 
-  toolbar.classList.remove("hidden");
-  toolbar.style.left = `${region.left}px`;
-  toolbar.style.top = `${Math.max(12, region.top - 54)}px`;
   dimensions.textContent = `${region.width} × ${region.height}`;
+  toolbar.classList.remove("hidden");
+  placeToolbar(region);
   instructions.textContent = t("selector.reselect");
 }
 

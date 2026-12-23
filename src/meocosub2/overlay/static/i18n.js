@@ -38,8 +38,6 @@
       en: "Could not switch display: {error}",
       "zh-CN": "无法切换显示器：{error}",
     },
-    "overlay.translated": { en: "AI", "zh-CN": "AI" },
-    "overlay.subtitle": { en: "SUB", "zh-CN": "字幕" },
   };
 
   // "system" follows the display language, as in the studio.

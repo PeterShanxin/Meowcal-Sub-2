@@ -47,7 +47,6 @@
   "Idle": "空闲",
   "1 source": "1 个来源",
   "{count} sources": "{count} 个来源",
-  "Connected": "已连接",
   "Reconnecting…": "正在重新连接…",
   "Clear session": "清除会话",
   "Clear session (⇧⌫)": "清除会话（⇧⌫）",
@@ -401,5 +400,9 @@
   "Verifying subtitle matching · {checked}/{total} files": "正在校验字幕匹配文件 · {checked}/{total}",
   "Elapsed {time}": "已用时 {time}",
   "Starting the selected translation engine…": "正在启动选定的翻译引擎…",
-  "Retry acceleration download ({size})": "重新下载加速组件（{size}）"
+  "Retry acceleration download ({size})": "重新下载加速组件（{size}）",
+  "Matching subtitles": "正在匹配字幕",
+  "Matched": "已匹配",
+  "No match yet, AI translating": "暂未匹配，AI 翻译中",
+  "AI translating": "AI 翻译中"
 }

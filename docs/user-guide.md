@@ -190,15 +190,16 @@ ahead. Stopping and restarting the same prepared session keeps its answers.
    opens on the screen. Drag a box around the player's subtitle area and choose
    **Confirm**. Choose **Switch display** if the player is on another screen, or
    **Cancel** to return without starting.
-6. The studio becomes the subtitle strip with a live dock. Use your player to
+6. The studio becomes the subtitle strip. For a moment, **Matching subtitles**
+   shows beside it. Use your player to
    play, pause, or seek. The app uses visible captions to check the position when
    following a file. With no files, the next readable cue triggers translation.
-7. Choose **Stop sync** in the dock when finished. The prepared session stays
+7. When finished, move the pointer over the strip and choose **Stop sync**. The prepared session stays
    available to start again.
 
 Each start asks for the capture region. Include the complete visible subtitle
-lines and exclude player controls and other text. Keep the Meowcal strip and the
-dock outside the region so OCR does not read the app's own translation.
+lines and exclude player controls and other text. Keep the Meowcal strip and its
+controls outside the region so OCR does not read the app's own translation.
 
 Closing the studio window stops the session and exits the app. The tray's
 **Exit** action does the same.
@@ -337,7 +338,28 @@ else or import it into another session.
 
 ## Adjust while watching
 
-The live dock has these controls:
+While a session runs, only the subtitle strip stays on screen. Move the pointer
+over the strip to open the live controls beside it. They close when the pointer
+moves away. When no line is showing, choose **Open App** in the tray menu, or switch
+to Meowcal Sub 2 with Alt+Tab. The controls then stay open until you go back to
+the player, and Tab and Enter work in them.
+
+Lines from the subtitle file are upright. A line that the local model translated
+is in italics and slightly dimmer.
+
+When you use a subtitle file, a short status beside the strip tells you how the
+match is going, then goes away. The live controls show the same status whenever
+they are open:
+
+- **Matching subtitles**: the app is looking for its place in the file.
+- **Matched**, with the title and episode: at least two different lines on screen
+  agree with the file.
+- **No match yet, AI translating**: several lines in a row were not in the file, so
+  the app translates what is on screen. It keeps looking and tells you when it matches.
+
+A session without a subtitle file shows **AI translating**.
+
+The live controls are:
 
 - **Region** reselects the capture box without ending the session. Use it after
   you move the player or change monitors.
@@ -349,10 +371,10 @@ The live dock has these controls:
 
 After you stop sync, the translation model stays ready for a quick restart. Five minutes without translation activity releases its inference resources. Active background translation can finish first. The next session loads the model from your saved downloads and Automatic calibration.
 
-When the session has a warning, for example an OCR engine fallback, the dock's
-resting dot changes to **!**, and the open dock has a **!** button. The button
-replaces the controls with the warning text; select it again to return to the
-controls. After **Stop sync**, the warning stays on the prepared-session screen
+When the session has a warning, for example an OCR engine fallback, the live
+controls open by themselves for a few seconds and show it. After that, they have
+a **!** button. The button replaces the controls with the warning text; select it
+again to return to the controls. After **Stop sync**, the warning stays on the prepared-session screen
 until a later search, preparation, subtitle save, start, or error replaces it.
 
 When following a file, the app uses picture changes and audio activity it can
