@@ -18,6 +18,8 @@ from rapidfuzz.distance import LCSseq
 from meocosub2 import native_ocr, runtime_diagnostics
 from meocosub2.language_catalog import Language, Reader, language_catalog
 from meocosub2.languages import normalize_ocr_language, windows_pack_candidates
+from meocosub2.native_ocr import OcrLine
+from meocosub2.standing_text import StandingText, caption_lines
 from meocosub2.textnorm import clean_cjk_text, is_cjk_char
 
 logger = logging.getLogger(__name__)
@@ -308,6 +310,7 @@ async def ocr_image(
     *,
     engine: str = "windows",
     on_error: Callable[[str], None] | None = None,
+    standing: StandingText | None = None,  # leaves out text that stays while captions change
 ) -> str:
     """Read a caption, optionally reporting failure types without subtitle text."""
     resolution = await prepare_ocr(language, engine)
@@ -329,10 +332,9 @@ async def ocr_image(
             if on_error:
                 on_error(f"ppocr:{type(exc).__name__}")
             return ""
-        tallest = max((line.height for line in lines), default=0)
-        return clean_cjk_text(
-            "\n".join(line.text for line in lines if line.height >= 0.6 * tallest)
-        )
+        if standing is not None:
+            lines = standing.remaining(lines, monotonic(), drop_small=True)
+        return clean_cjk_text("\n".join(line.text for line in caption_lines(lines)))
     if not resolution.available:
         return ""
     raw_first = _should_try_raw_first(resolution.resolved_language)
@@ -343,13 +345,17 @@ async def ocr_image(
     best_text = ""
     best_score = _ocr_score("")
     best_pass = "none"
+    best_lines: list[OcrLine] = []
+    read = _run_ocr if standing is None else native_ocr.recognize_windows_lines
     whole_scene_reads: list[str] = []
     t0 = monotonic()
     for pass_name, candidate in zip(pass_names, passes, strict=True):
         try:
-            text = await asyncio.wait_for(
-                _run_ocr(candidate, resolution.resolved_language), timeout=_OCR_PASS_TIMEOUT_SECONDS
+            result = await asyncio.wait_for(
+                read(candidate, resolution.resolved_language), timeout=_OCR_PASS_TIMEOUT_SECONDS
             )
+            lines = [] if isinstance(result, str) else result
+            text = result if isinstance(result, str) else " ".join(line.text for line in lines)
         except TimeoutError as exc:
             runtime_diagnostics.failed("OCR_FAILED")
             logger.debug("OCR pass=%s timed out", pass_name)
@@ -377,6 +383,10 @@ async def ocr_image(
             best_score = score
             best_text = text
             best_pass = pass_name
+            best_lines = lines
+    if standing is not None:
+        best_lines = standing.remaining(best_lines, monotonic(), drop_small=False)
+        best_text = " ".join(line.text for line in best_lines)
     best_text = clean_cjk_text(best_text)
     elapsed_ms = int((monotonic() - t0) * 1000)
     logger.debug(
