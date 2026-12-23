@@ -21,6 +21,7 @@ if code == "new":
     C.read_media = spy
 exe = L.find(name); serve.start(); base, again = L.launcher(name, exe)
 base = [a.replace("1300,900", "900,650") for a in base]
+if len(sys.argv) > 3 and sys.argv[3] == "private": base = base + [dict(chrome="--incognito", edge="--inprivate", firefox="-private-window")[name]]
 subprocess.Popen(base + [L.url("a", "Harbour Lights - Episode 3")])
 t = serve.wait_truth("a", lambda t: t["ready"] >= 3, 40); time.sleep(2); t = serve.truth["a"]
 print(code, name, t, flush=True)
@@ -48,9 +49,9 @@ class Run:
         runs = "".join(s[0] for s in states)
         print(f"  {label:34} end {'LOST' if errors[-1] is None else format(errors[-1], '+.1f'):>6}  worst {max(map(abs, seen), default=0):.1f}  lost {errors.count(None)}/{len(errors)}  {runs}" + (f"  {last[0][1] if last[0] else last[0]}" if code == "new" else ""), flush=True)
     def anchor(self): self.clock.accepts(int(truth() * 1000), 0, 100, now=time.monotonic())
-s = mss.mss()
+s = mss.MSS()
 def grab(r):
-    with mss.mss() as m: i = m.grab(dict(left=r[0], top=r[1], width=r[2], height=r[3])); return Image.frombytes("RGB", i.size, i.rgb)
+    with mss.MSS() as m: i = m.grab(dict(left=r[0], top=r[1], width=r[2], height=r[3])); return Image.frombytes("RGB", i.size, i.rgb)
 async def begin(label, at, **k):
     serve.do("a", f"v.pause();v.muted={'true' if k.get('muted') else 'false'};v.currentTime={at};await v.play()")
     await asyncio.sleep(1.5); r = Run(); r.anchor(); print(label, flush=True); return r

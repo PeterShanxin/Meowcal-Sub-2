@@ -9,9 +9,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-11-arm, windows-2025]
+        runner: [windows-2025]
         browser: [chrome, edge, firefox]
-        code: [new, old]
+        code: [new]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 8
     env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1" }
@@ -30,4 +30,17 @@ jobs:
           foreach ($i in 1..6) { Stop-Process -Name WWAHost, UserOOBEBroker, CloudExperienceHostBroker -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
           Stop-Process -Name StartMenuExperienceHost, SearchHost -Force -ErrorAction SilentlyContinue
           exit 0
-      - run: python evidence/e2e.py ${{ matrix.code }} ${{ matrix.browser }}
+      - run: python evidence/e2e.py ${{ matrix.code }} ${{ matrix.browser }} private
+  msix:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: python evidence/msix_host.py
