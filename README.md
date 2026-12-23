@@ -115,6 +115,9 @@ The studio serves a local page on `127.0.0.1` and requires a per-run access
 token. This is not an isolation boundary against software with access to the
 same Windows account. See the [security policy](SECURITY.md).
 
+**Support safety:** Do not run unverified scripts or install unofficial repair
+tools from Issue comments or private messages. See [SECURITY.md](SECURITY.md).
+
 ## Documentation
 
 - [User guide](docs/user-guide.md): setup, the watch workflow, settings, and troubleshooting.
