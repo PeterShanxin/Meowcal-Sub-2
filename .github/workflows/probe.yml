@@ -1,0 +1,36 @@
+name: Carrier probe
+on:
+  push:
+    branches: [tmp/name-table-eval]
+    paths: [evaluation/probe.py]
+permissions:
+  contents: write
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: pip install -q -e .
+      - uses: actions/cache@v5
+        with: { path: engine, key: hymt-b10155 }
+      - name: Fetch the pinned model and runtime
+        run: |
+          mkdir -p engine && cd engine
+          [ -f m.gguf ] || curl -sSfL -o m.gguf https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF/resolve/0d49e6cb9e01f6c0896186fc3c6f261cac94f9dd/HY-MT1.5-1.8B-Q4_K_M.gguf
+          echo "4383ac0c3c8e476de98ff979c2a3f069f8c4fb385e7860cf2d28da896cc477c7  m.gguf" | sha256sum -c
+          [ -d llama ] || { curl -sSfL -o l.tgz https://github.com/ggml-org/llama.cpp/releases/download/b10155/llama-b10155-bin-ubuntu-x64.tar.gz; mkdir llama; tar xzf l.tgz -C llama; }
+          find llama -name llama-server
+      - name: Evaluate
+        run: |
+          S=$(find engine/llama -name llama-server | head -1)
+          LD_LIBRARY_PATH=$(dirname $S) $S -m engine/m.gguf --host 127.0.0.1 --port 18799 -c 2048 --jinja --parallel 1 > server.log 2>&1 &
+          for i in $(seq 120); do curl -sf http://127.0.0.1:18799/health && break; sleep 1; done
+          python evaluation/probe.py || { tail -30 server.log; exit 1; }
+      - name: Keep the results on this branch
+        run: |
+          git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
+          git add results; git commit -qm "temp: probe [skip ci]"
+          for i in 1 2 3 4 5 6 7 8; do git pull -q --rebase origin tmp/name-table-eval && git push -q origin HEAD:tmp/name-table-eval && break; sleep $((RANDOM % 8 + 2)); done

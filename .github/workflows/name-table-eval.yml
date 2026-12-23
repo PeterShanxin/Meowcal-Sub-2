@@ -2,6 +2,7 @@ name: Name table evaluation
 on:
   push:
     branches: [tmp/name-table-eval]
+    paths: [evaluation/eval.py]
 permissions:
   contents: write
 jobs:
