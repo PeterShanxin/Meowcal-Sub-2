@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   record:
+    strategy: { fail-fast: false, matrix: { zh: [false, true] } }
     runs-on: windows-2025
     timeout-minutes: 40
     env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1" }
@@ -17,6 +18,7 @@ jobs:
         with: { python-version: "3.13" }
       - run: python -m pip install -q -e .
       - name: Chinese reader
+        if: matrix.zh
         shell: pwsh
         timeout-minutes: 15
         continue-on-error: true
@@ -29,5 +31,5 @@ jobs:
           python evidence/record.py "$env:RUNNER_TEMP\reads.json"
       - uses: actions/upload-artifact@v7
         with:
-          name: reads
+          name: reads-${{ matrix.zh }}
           path: ${{ runner.temp }}/reads.json

@@ -56,4 +56,7 @@ async def main():
                     out[f'{l}_{c}_{m}_{b}']=frames
     json.dump(out,open(sys.argv[1],'w',encoding='utf-8'),ensure_ascii=False)
     print(n,round(time.time()-t0,1)); native_ocr.shutdown()
+    import base64,lzma
+    packed=base64.b64encode(lzma.compress(json.dumps(out,ensure_ascii=False).encode())).decode()
+    for i in range(0,len(packed),4000): print('DATA',packed[i:i+4000])
 asyncio.run(main())

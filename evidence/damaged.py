@@ -48,7 +48,6 @@ async def main():
     while engine.status().phase=='installing': await asyncio.sleep(2)
     print(engine.status(), round(time.time()-t),flush=True)
     t=time.time(); await engine.ensure_ready(); print('ready',round(time.time()-t,1))
-    from meocosub2.config import AppConfig
     rows=[]
     for share in (0.0,0.25,0.45,0.65,0.85):
         client=translator.TranslationClient(60.0); raws=[]
@@ -65,4 +64,6 @@ async def main():
         print(share,'blank',sum(not r['answer'] for r in part),'raw empty',sum(not r['raws'][0].strip() for r in part if r['raws']),'of',len(part),flush=True)
     json.dump(rows,open(sys.argv[1],'w',encoding='utf-8'),ensure_ascii=False,indent=1)
     engine.shutdown()
+    for r in rows:
+        if not r['answer'] or len(r['raws'])>1: print('ROW',json.dumps(r,ensure_ascii=False))
 asyncio.run(main())
