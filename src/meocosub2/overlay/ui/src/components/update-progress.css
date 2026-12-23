@@ -1,0 +1,25 @@
+.update-progress {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.update-progress progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.update-progress progress::-webkit-progress-bar {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.update-progress progress::-webkit-progress-value {
+  background: var(--accent-hex);
+  border-radius: 3px;
+}

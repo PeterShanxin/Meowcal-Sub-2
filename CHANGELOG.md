@@ -8,6 +8,11 @@
 - Local translation measures the PC and chooses between CPU, GPU and a supported NPU. **Start OCR and sync** offers a missing acceleration component once.
 - The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a backup source. Settings shows the size and the time left.
 - Without a subtitle file, a caption that appears in two steps is treated as one line, and its full translation replaces the first half at once.
+- Without a subtitle file, translation between Chinese and English keeps the names of people and places the same from line to line. A name settles after it has appeared once or twice, so its first lines can still differ.
+- Without a subtitle file, a channel logo or watermark next to the captions is no longer translated again in every pause. It can still appear during the first few lines.
+- When the screen reader gets several characters of a line wrong, live translation no longer stays blank for that line and the ones after it, and it no longer shows part of the instructions sent to the translation model.
+- Opening credits inside a bilingual subtitle file, such as the subtitle group's name, notices and website, no longer appear on the strip as dialogue.
+- App updates and the subtitle matching model continue after a dropped connection instead of starting over, and can use a backup source when GitHub or Hugging Face is unreachable. A progress bar shows how much of an update has arrived. This applies to updates installed from 0.5.0 onwards.
 - A power cut or a full disk while settings are being saved no longer loses your subtitle provider keys.
 - The translation model is released after five idle minutes, and translation on the CPU uses less processor time between subtitles.
 - **Settings → Debug → Copy report** copies a report of the last session without any subtitle text.
@@ -23,6 +28,11 @@ See the [release notes](docs/releases/v0.5.0.md).
 - 本地翻译会实测这台电脑，在 CPU、GPU 和受支持的 NPU 之间选择。缺少加速组件时，**开始识别并同步**会提示一次。
 - 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能改用备用下载源。设置里会显示大小和剩余时间。
 - 没有字幕文件时，分两步出现的字幕会当成一句来翻译，整句译好后立刻换掉前半句。
+- 没有字幕文件时，中英互译会让人名、地名前后译得一致。名字出现一两次后译名才定下来，所以头一两句仍可能不同。
+- 没有字幕文件时，字幕旁边的台标或水印不会再在每次停顿时反复翻译，只在开头几句可能出现。
+- 屏幕文字认错几个字时，实时翻译不会再让这一句和后面几句一直空着，也不会再把发给翻译模型的说明文字显示出来。
+- 双语字幕文件里字幕组的署名、声明和网址，不再当成台词显示在字幕条上。
+- 应用更新和字幕匹配模型下载中断后会接着下，不用从头再来；连不上 GitHub 或 Hugging Face 时，可以改用备用下载源。更新时用进度条显示下载了多少。从 0.5.0 往后的更新开始生效。
 - 保存设置时断电或磁盘写满，不会再丢失字幕来源的密钥。
 - 空闲五分钟后会释放翻译模型；用 CPU 翻译时，两句字幕之间占用的处理器更少。
 - **设置 → 调试 → 复制报告**可以复制最近一次会话的报告，其中不含任何字幕文字。

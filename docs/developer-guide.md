@@ -144,6 +144,36 @@ the final signed installers. The JSON contains both architecture URLs and signat
 An unsigned branch build has no in-app updater. Portable packages always
 require manual replacement.
 
+The shell downloads an update itself (`src-tauri/src/updater/download.rs`) and
+hands the plugin a package that already matches the signature in the manifest.
+There is no limit on the whole transfer. A connection has 10 seconds to open and
+30 seconds without data before it is dropped, and the next request continues
+from the last byte. Four requests in a row that add less than 64 KiB end one
+source. The partial package stays in memory, so **Install update** continues it
+until the app closes.
+
+### Download mirror
+
+`https://dl.shanxin.dev/meowcal-sub-2/` is the second source for files that
+GitHub or Hugging Face cannot deliver. It holds identical copies:
+
+| Path | Used by |
+| --- | --- |
+| `latest.json` | Update check, after GitHub's copy |
+| `v<version>/<installer>` | Update download, after the GitHub release |
+| `engine/<file>` | BGE runtime and model, after the URL in `engine/manifest.json` |
+
+Installers must match the release signature, and BGE files the size and SHA-256
+in the shipped manifest, whichever source delivers them. A file missing from the
+mirror leaves the original source to retry, and its error is the one shown.
+
+`mirror-release.yml` fills the mirror when a release is published, or for one
+version by manual run. `scripts/stage_release_mirror.py` checks the installers
+against `SHA256SUMS.txt` and `latest.json` first. The workflow copies nothing
+until the repository has the variables `RELEASE_MIRROR_R2_ACCOUNT_ID` and
+`RELEASE_MIRROR_R2_BUCKET` and the secrets `RELEASE_MIRROR_R2_ACCESS_KEY_ID` and
+`RELEASE_MIRROR_R2_SECRET_ACCESS_KEY`.
+
 ### Signed installer acceptance
 
 The disposable runner's three Sub 2 data directories must be absent before
@@ -214,6 +244,7 @@ The [November 2026 maintainability review](reviews/2026-11-20-maintainability.zh
 | Capture loop and session strategies | `src/meocosub2/sync.py` |
 | Path 2 screen translations and target-file position | [target_follower.py](../src/meocosub2/target_follower.py) |
 | Path 3 current and background translations, completion and handoff | [source_track.py](../src/meocosub2/source_track.py), [live_translation.py](../src/meocosub2/live_translation.py) |
+| Names kept the same in Paths 2 and 4 | `src/meocosub2/names/`, [live_translation.py](../src/meocosub2/live_translation.py) |
 | Playback clock | `src/meocosub2/timeline.py` |
 | Target cue presentation | `src/meocosub2/presentation.py` |
 | Gap filling and idle prefill | `src/meocosub2/gapfill.py`, `src/meocosub2/prefill.py` |
@@ -467,6 +498,26 @@ file wording. Paths 2 and 4 use the same local translation model.
 [Playback paths](subtitle-fallback-design.md) · [Matching replay](target-track-replay.md).
 
 Live OCR translation can read scene text that a source file would have rejected.
+With no target file either, `standing_text.py` leaves out text that stays in the capture
+area while the captions change, such as a watermark. Text counts as standing when it has been
+read for 8 seconds in one place, two different lines have come and gone in one spot beside it,
+and it has already been passed on once. Other words read in its place end that. It starts to
+be left out when the text beside it changes, so a cue on screen keeps its wording. Selecting
+another area starts the memory again.
+
+Without a source file, a session between Chinese and English keeps a name table
+in memory. Rules over common-word lists find people, places, organizations and
+named things in the lines read. No model checks them, so names that appear once
+or that look like everyday words are missed. The rules and lists match Meowcal
+Sub's. Each new name is translated once inside a short sentence ("My name is
+X."), in the pause after a line is answered. If the next line arrives during
+that request, it waits for the request to finish. A line that holds a settled
+name carries that name's translation in HY-MT's terminology template. These
+sessions send no recent lines: with them, HY-MT returned an earlier line or part
+of the instruction for some lines, which left the strip blank. Other language
+pairs send the last three translated lines. The table ends with the session and
+is not logged. `src/meocosub2/names/data/` holds the word lists and their
+licenses.
 
 ### Subtitle checks and editing
 
@@ -475,6 +526,11 @@ OCR fallback targets. Empty cues and pure ASS drawing paths retained by conversi
 are skipped. Exact same-text/same-interval duplicates are removed, and cues are
 stably ordered by start time before matching, bilingual splitting, coverage
 measurement or prefill. Other overlaps and repeated dialogue are retained.
+In a bilingual file, `credits.py` finds release credits among the cues written in one
+script. A cue is excluded only when it sits on top of the dialogue or outside it, and its
+wording carries two signs of a credit, or shares them with a neighbouring cue. Other cues
+in the source script stay matchable and are filled, because an untranslated line can be
+spoken dialogue.
 Invalid intervals, NUL text and tracks without playable cues stop preparation
 with a file-specific error; their timing is not guessed. These changes affect
 playback data only. The prepared card reports the per-file results, and original

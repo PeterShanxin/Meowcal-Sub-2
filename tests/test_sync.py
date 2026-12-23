@@ -59,7 +59,7 @@ async def drive_with_source(session, config, reads: list[str], debug=None) -> li
     remaining = list(reads)
     pure_ocr = isinstance(session, DirectTranslationSession) and session.target is None
 
-    async def ocr(_image, _language, *, engine="auto") -> str:
+    async def ocr(_image, _language, *, engine="auto", standing=None) -> str:
         if not remaining:
             if pure_ocr:
                 await asyncio.sleep(1.0)
@@ -758,7 +758,7 @@ async def test_direct_translation_returns_to_a_recent_cue_after_a_seek() -> None
     first, following = "Let us walk home together.", "The cat is waiting by the window."
     translations = {first: "让我们一起回家吧。", following: "猫正在窗边等待。"}
     client = MagicMock()
-    client.translate = AsyncMock(side_effect=lambda text, *_: translations[text])
+    client.translate = AsyncMock(side_effect=lambda text, *_, **__: translations[text])
     session = DirectTranslationSession(
         [], config(), translator_factory(LiveTranslator(client, "en", "zh"))
     )
@@ -794,7 +794,7 @@ async def test_the_loop_follows_a_region_reselected_mid_session() -> None:
 
     reads = ["Hello there", "Goodbye now"]
 
-    async def ocr(_image, _language, *, engine="auto") -> str:
+    async def ocr(_image, _language, *, engine="auto", standing=None) -> str:
         if not reads:
             raise asyncio.CancelledError()
         selected[0] = (10, 20, 30, 40)
@@ -953,7 +953,7 @@ async def test_the_clock_plays_the_next_line_without_waiting_for_a_read() -> Non
 
     reads = ["Hello there"]
 
-    async def ocr(_image, _language, *, engine="auto") -> str:
+    async def ocr(_image, _language, *, engine="auto", standing=None) -> str:
         if reads:
             return reads.pop(0)
         # The reader stalls, as it does whenever OCR cannot make out the strip.
@@ -1024,7 +1024,7 @@ async def test_the_clock_resolves_an_unpaired_cue_without_an_ocr_read(monkeypatc
 
     first = True
 
-    async def ocr(_image, _language, *, engine="auto") -> str:
+    async def ocr(_image, _language, *, engine="auto", standing=None) -> str:
         nonlocal first
         if first:
             first = False
@@ -1113,7 +1113,7 @@ async def test_a_confirmed_pair_clears_after_its_last_cue_expires(monkeypatch) -
 
     first = True
 
-    async def ocr(_image, _language, *, engine="auto") -> str:
+    async def ocr(_image, _language, *, engine="auto", standing=None) -> str:
         nonlocal first
         if first:
             first = False
@@ -1264,7 +1264,7 @@ async def test_cues_changing_faster_than_a_poll_are_all_drawn(monkeypatch, sched
 
     reads = ["Hello there"]
 
-    async def ocr(_image, _language, *, engine="auto") -> str:
+    async def ocr(_image, _language, *, engine="auto", standing=None) -> str:
         if reads:
             return reads.pop(0)
         # OCR stalls, which is the case this whole mechanism exists for.
