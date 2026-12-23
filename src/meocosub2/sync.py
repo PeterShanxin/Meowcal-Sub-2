@@ -29,6 +29,7 @@ from meocosub2.presentation import PresentationTrack
 from meocosub2.resolution import MATCHED, TRANSLATED, Resolution, display_position_ms, target_frame
 from meocosub2.semantic import SemanticError, SemanticIndex
 from meocosub2.source_track import SourceTrackTranslation
+from meocosub2.standing_text import StandingText
 from meocosub2.subtitle_gate import LineChange, SubtitleGate
 from meocosub2.target_follower import TargetTrackFollower
 from meocosub2.timeline import SEEK_SCORE, PlaybackState, PlaybackTimeline
@@ -571,13 +572,17 @@ async def run_session_loop(
     read_region = region_source or (lambda: tuple(config.capture_region))
     interval_s = config.capture_interval_ms / 1000
     if isinstance(session, DirectTranslationSession) and session.target is None:
+        standing = StandingText()
 
         async def read_text(region: tuple[int, ...]) -> str:
             try:
                 image = await asyncio.to_thread(capture_region, region)
             except Exception as error:
                 raise PlaybackCaptureError("OCR fallback capture unavailable") from error
-            return await ocr_image(image, config.ocr_source, engine=config.ocr_engine)
+            standing.follow(region)
+            return await ocr_image(
+                image, config.ocr_source, engine=config.ocr_engine, standing=standing
+            )
 
         async def publish_fallback(text: str) -> None:
             await broadcast(text, TRANSLATED if text else MATCHED)

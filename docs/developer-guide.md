@@ -471,6 +471,12 @@ file wording. Paths 2 and 4 use the same local translation model.
 [Playback paths](subtitle-fallback-design.md) · [Matching replay](target-track-replay.md).
 
 Live OCR translation can read scene text that a source file would have rejected.
+With no target file either, `standing_text.py` leaves out text that stays in the capture
+area while the captions change, such as a watermark. Text counts as standing when it has been
+read for 8 seconds in one place, two different lines have come and gone in one spot beside it,
+and it has already been passed on once. Other words read in its place end that. It starts to
+be left out when the text beside it changes, so a cue on screen keeps its wording. Selecting
+another area starts the memory again.
 
 Without a source file, a session between Chinese and English keeps a name table
 in memory. Rules over common-word lists find people, places, organizations and
