@@ -180,12 +180,13 @@ with sync_playwright() as pw:
     (work / "play").touch()
     began, taken = time.time(), set()
     while not (work / "finished").exists() and time.time() - began < 100:
+        subprocess.Popen(COVERS, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         at = time.time() - began
         for mark in (4.5, 10.5, 14.3, 17.5, 22.5):
             if at > mark and mark not in taken:
                 taken.add(mark)
                 shot(f"5-live-{mark}")
-        time.sleep(0.1)
+        time.sleep(0.4)
     seen = [(round(t - began, 2), text) for t, text in overlay.evaluate("window.seen")]
     captions = [json.loads(x) for x in (work / "player.jsonl").read_text(encoding="utf-8").splitlines()]
     print("caption timeline:")
