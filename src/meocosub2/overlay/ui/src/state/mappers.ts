@@ -43,8 +43,8 @@ export function subtitleMatch(snapshot: BackendSnapshot | null): SubtitleMatch {
   const labels: Record<SubtitleMatchState, string> = {
     matching: t("Matching subtitles"),
     matched: t("Matched"),
-    unmatched: t("Not matched, using AI"),
-    translating: t("AI translation"),
+    unmatched: t("AI translating, still matching"),
+    translating: t("AI translating"),
   };
   const match = { state, label: labels[state], title: "", episode: "" };
   const prepared = snapshot?.prepared_session;

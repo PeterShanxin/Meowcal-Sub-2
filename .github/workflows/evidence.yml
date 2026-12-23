@@ -5,6 +5,7 @@ concurrency: { group: evidence-158, cancel-in-progress: true }
 env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", BEFORE: c0ed4d9bd49ac97edc537f9897ccba2772d114aa }
 jobs:
   desktop:
+    if: false
     strategy: { fail-fast: false, matrix: { which: [after, after125] } }
     runs-on: windows-2025
     timeout-minutes: 30
@@ -56,12 +57,13 @@ jobs:
       - name: Pictures
         shell: bash
         run: |
-          (cd repo && python evidence/browser.py after . "$RUNNER_TEMP/out/browser-after")
+          (cd repo && python evidence/measure.py)
           (cd repo && python -m pytest -q tests/test_studio_browser.py -k "match or live or warning" -p no:cacheprovider)
           cd repo; git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
           mkdir -p shots; cp -r "$RUNNER_TEMP"/out/* shots/; git add shots; git commit -qm "temp: pictures"
           for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/158-evidence && git push -q origin HEAD:tmp/158-evidence && break; sleep 4; done
   real:
+    if: false
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
