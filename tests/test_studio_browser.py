@@ -1135,6 +1135,25 @@ def test_match_status_fits_the_pill_and_the_live_controls(tmp_path, language):
         assert stop["x"] + stop["width"] <= 500 - 8
 
 
+@pytest.mark.parametrize("language", ["en", "zh-CN"])
+def test_every_match_status_fits_beside_the_live_controls(tmp_path, language):
+    server = _prepared_server(tmp_path)
+    server.controller.config.ui_language = language
+    state = server.controller._state
+    state.status = "running"
+    state.warning_message = "PP-OCRv6 could not start. Using Windows OCR."
+    with _studio(server, 500, 44) as page:
+        for match in ("matching", "matched", "unmatched", "translating"):
+            state.subtitle_match = match
+            page.goto(urljoin(page.url, f"/?token={TEST_TOKEN}&desktopLaunch=1"))
+            page.locator(".live-controls-warn").click()
+            status = page.locator(".live-controls-status")
+            expect(status).to_be_visible()
+            room = status.evaluate("(el) => [el.scrollWidth, el.clientWidth]")
+            assert room[0] <= room[1], (match, room)
+            assert status.bounding_box()["height"] <= 44, match
+
+
 def test_plate_restores_the_current_line_and_silence_after_reconnecting(search_server):
     snapshots = iter(["First cue", "", "Next cue"])
     sockets = []

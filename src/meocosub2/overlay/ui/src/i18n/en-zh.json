@@ -401,8 +401,8 @@
   "Elapsed {time}": "已用时 {time}",
   "Starting the selected translation engine…": "正在启动选定的翻译引擎…",
   "Retry acceleration download ({size})": "重新下载加速组件（{size}）",
-  "Matching subtitles": "正在对字幕",
-  "Matched": "已对上",
-  "Not matched, using AI": "没对上，先用 AI 翻译",
-  "AI translation": "AI 翻译"
+  "Matching subtitles": "正在匹配字幕",
+  "Matched": "已匹配",
+  "No match yet, AI translating": "暂未匹配，AI 翻译中",
+  "AI translating": "AI 翻译中"
 }
