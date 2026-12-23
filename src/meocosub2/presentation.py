@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import statistics
 from bisect import bisect_left, bisect_right
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import accumulate
@@ -39,6 +40,23 @@ _ANCHOR_WORDS = re.compile(r"[^\W_]+", re.UNICODE)
 # The measured shared human cues had a 190 ms P90 residual. Keep automatic
 # calibration inside that agreement band rather than trusting isolated phrases.
 _MAX_ANCHOR_P90_RESIDUAL_MS = 200
+# Without shared text, the files' cue edges can still show the offset: two files
+# timed against the same dialogue start and end lines at the same moments.
+# Edges count as the same within the band the text calibration accepts.
+_RHYTHM_TOLERANCE_MS = _MAX_ANCHOR_P90_RESIDUAL_MS
+_RHYTHM_SEARCH_MS = 15_000
+_RHYTHM_BIN_MS = 100
+_RHYTHM_MIN_CUES = 20
+# Half the target's edges must line up, at an offset no other offset rivals.
+_RHYTHM_MIN_SHARE = 0.5
+_RHYTHM_MIN_LEAD = 2.0
+_RHYTHM_DISTINCT_MS = 1_000
+_RHYTHM_PROBES_MS = (-3_000, -1_500, 1_500, 3_000)
+_RHYTHM_SAME_CLOCK = 0.95
+# Cost stays bounded on long films: an even sample of target cues, each edge
+# voting with its nearest source edges inside the search span.
+_RHYTHM_SAMPLED_CUES = 200
+_RHYTHM_NEIGHBOURS = 64
 
 
 class _CueIntervals:
@@ -66,6 +84,9 @@ class PresentationTrack:
         anchors = _ordered_unique_anchors(source_lines, target_lines)
         self.anchor_count = len(anchors)
         calibrated_offset = _corroborated_offset_ms(anchors)
+        # Shared text that disagrees with itself is evidence against one offset.
+        if calibrated_offset is None and source_lines and self.anchor_count < 2:
+            calibrated_offset = _rhythm_offset_ms(source_lines, target_lines)
         self.offset_corroborated = calibrated_offset is not None
         self.offset_ms = calibrated_offset if calibrated_offset is not None else 0
 
@@ -161,6 +182,78 @@ def _corroborated_offset_ms(anchors: list[_Anchor]) -> int | None:
     if p90_residual_twice_ms > _MAX_ANCHOR_P90_RESIDUAL_MS * 2:
         return None
     return int(round(offset_twice_ms / 2))
+
+
+def _rhythm_offset_ms(
+    source_lines: list[SubtitleLine], target_lines: list[SubtitleLine]
+) -> int | None:
+    """The constant offset at which most target cue edges meet a source cue edge.
+
+    Each pair of nearby edges votes for the offset between them. The busiest
+    offsets are refined to the median gap of the edges they line up, and the
+    best one is kept only if it lines up half the sampled edges and at least
+    twice as many as any clearly different offset. A rate difference or an
+    unrelated timing spreads the votes, and then the files stay on one clock.
+    """
+    if min(len(source_lines), len(target_lines)) < _RHYTHM_MIN_CUES:
+        return None
+    source = sorted({int(ms) for line in source_lines for ms in (line.start_ms, line.end_ms)})
+    sampled = target_lines[:: max(1, len(target_lines) // _RHYTHM_SAMPLED_CUES)]
+    target = [int(ms) for line in sampled for ms in (line.start_ms, line.end_ms)]
+    votes: Counter[int] = Counter()
+    for edge in target:
+        middle = bisect_left(source, edge)
+        low = max(bisect_left(source, edge - _RHYTHM_SEARCH_MS), middle - _RHYTHM_NEIGHBOURS // 2)
+        high = min(bisect_right(source, edge + _RHYTHM_SEARCH_MS), middle + _RHYTHM_NEIGHBOURS // 2)
+        for other in source[low:high]:
+            votes[(edge - other) // _RHYTHM_BIN_MS] += 1
+    busiest = sorted(votes, key=lambda bin_: -(votes[bin_ - 1] + votes[bin_] + votes[bin_ + 1]))[:3]
+    found = sorted(
+        (
+            _edge_support(source, target, bin_ * _RHYTHM_BIN_MS + _RHYTHM_BIN_MS // 2)
+            for bin_ in busiest
+        ),
+        reverse=True,
+    )
+    if not found:
+        return None
+    support, offset = found[0]
+    # Dense or regular timing lines up nearly as well anywhere. Probing clearly
+    # different offsets, not only the busiest ones, keeps that from passing.
+    probes = [_lined_up(source, target, offset + step) for step in _RHYTHM_PROBES_MS]
+    rivals = [count for count, other in found[1:] if abs(other - offset) > _RHYTHM_DISTINCT_MS]
+    rival = max(probes + rivals)
+    if support < _RHYTHM_MIN_SHARE * len(target) or support < _RHYTHM_MIN_LEAD * rival:
+        return None
+    # Files on one clock land a few ms off zero; that is noise, not an offset.
+    return 0 if _lined_up(source, target, 0) >= _RHYTHM_SAME_CLOCK * support else offset
+
+
+def _edge_support(source: list[int], target: list[int], offset: int) -> tuple[int, int]:
+    """How many target edges meet a source edge near `offset`, and the refined offset."""
+    gaps = []
+    for edge in target:
+        shifted = edge - offset
+        index = bisect_left(source, shifted)
+        nearest = min(
+            (source[i] for i in (index - 1, index) if 0 <= i < len(source)),
+            key=lambda other: abs(other - shifted),
+        )
+        if abs(nearest - shifted) <= _RHYTHM_TOLERANCE_MS:
+            gaps.append(edge - nearest)
+    if not gaps:
+        return 0, offset
+    refined = int(statistics.median(gaps))
+    return _lined_up(source, target, refined), refined
+
+
+def _lined_up(source: list[int], target: list[int], offset: int) -> int:
+    return sum(1 for edge in target if _nearest_gap(source, edge - offset) <= _RHYTHM_TOLERANCE_MS)
+
+
+def _nearest_gap(source: list[int], ms: int) -> int:
+    index = bisect_left(source, ms)
+    return min(abs(source[i] - ms) for i in (index - 1, index) if 0 <= i < len(source))
 
 
 def _longest_ordered_chain(anchors: list[_Anchor]) -> list[_Anchor]:

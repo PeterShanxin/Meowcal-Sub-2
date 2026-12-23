@@ -229,8 +229,9 @@ Checking a source and preparing it share the same download for that search.
   website addresses.
 - **Better targets.** After preparation, the card can suggest another target file
   that answers more lines. Choose **Use it** to prepare with that file.
-- **Target timing is unverified.** This note means that no shared human
-  subtitle text confirmed that the source and target files use the same clock.
+- **Target timing is unverified.** This note means that neither shared human
+  subtitle text nor matching cue timing confirmed how the source and target
+  file clocks line up.
   Watch the first minutes and correct the target file in the editor if needed.
 
 ### Choose by available files
