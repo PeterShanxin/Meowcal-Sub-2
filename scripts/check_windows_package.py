@@ -6,6 +6,15 @@ import argparse
 import struct
 from pathlib import Path
 
+# The word lists behind the name table, and the license texts they ship under.
+NAME_DATA = (
+    "zh-common.txt",
+    "zh-place.txt",
+    "en-common.txt",
+    "LICENSE-jieba",
+    "COPYRIGHT-scowl",
+)
+
 
 def pe_machine(path: Path) -> int:
     with path.open("rb") as handle:
@@ -31,6 +40,7 @@ def check_package(package: Path, architecture: str) -> None:
         "backend/backend-requirements.txt",
         "backend/python314._pth",
         "backend/Lib/site-packages/meocosub2/overlay/static/index.html",
+        *(f"backend/Lib/site-packages/meocosub2/names/data/{name}" for name in NAME_DATA),
         "core/meowcal-core.json",
         "core/LICENSE",
         "third-party-licenses/index.json",
