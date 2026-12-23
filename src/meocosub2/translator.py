@@ -366,12 +366,11 @@ class TranslationClient:
             echoes_context(translated, context)
             or not is_usable_translation(text, translated, target_language)
         ):
-            # When a read is too damaged to translate, this model hands back one
-            # context line or all of them, and dropping the restated lines then
-            # leaves nothing. Asked again with nothing to copy, it either
-            # translates the read or fails in a way the checks below catch - and
-            # either beats a plate that stays blank for the rest of the session,
-            # because the context only advances when a line gets through.
+            # Given a read too damaged to translate, this model hands back one
+            # context line or all of them, and dropping those leaves nothing.
+            # Asked again with nothing to copy, it either translates the read or
+            # fails in a way the checks below catch. Either beats a blank plate,
+            # as the context only advances when a line gets through.
             logger.debug("No usable answer for %r, retrying without context", text[:40])
             raw_completion = await self._complete(
                 build_prompt(text, source_language, target_language, None)
