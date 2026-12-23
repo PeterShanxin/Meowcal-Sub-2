@@ -29,7 +29,11 @@ _NO_ENGINE_WARNING = (
 
 
 class LiveTranslator:
-    """Caches translations and carries recent lines as context, like v1's session cache."""
+    """Caches translations, and keeps names or recent lines for the lines that follow.
+
+    A session has one or the other. With recent lines in the prompt, HY-MT sometimes answers
+    with an earlier line or with the instruction itself, and the viewer sees nothing.
+    """
 
     def __init__(
         self,
@@ -78,7 +82,7 @@ class LiveTranslator:
                 text,
                 self._source_language,
                 self._target_language,
-                list(self._context),
+                list(self._context) if self._names is None else None,
                 names=names,
             )
         finally:

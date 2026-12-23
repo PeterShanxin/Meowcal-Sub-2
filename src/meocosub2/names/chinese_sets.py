@@ -42,8 +42,7 @@ ROLES = words(
 
 PLACE_SUFFIXES = words("城 镇 村 市 县 山 港 岛 湖 河 谷 关 峰 基地 庄 寨 府")
 PLACE_CUES = words("去 到 在 从 离开 来自 往 回")
-ORGANIZATION_SUFFIXES = words("号 派 门 帮 宗 公司 集团 剑 刀")
-WEAPONS = ("剑", "刀")
+THING_SUFFIXES = words("号 派 门 帮 宗 公司 集团 剑 刀")
 REGIONS = words("诸国 王国 帝国 公国 地区 地方 森林 大陆 都市 城堡 山脉 平原 沙漠 迷宫 神殿 街")
 REALMS = ("诸国", "王国", "帝国", "公国")
 BEFORE_PLACE = words("都市 城市 王国 帝国 村子 地区 村 镇 城 都")

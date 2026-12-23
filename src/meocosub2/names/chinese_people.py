@@ -18,14 +18,13 @@ from meocosub2.names.chinese_sets import (
     LOANWORDS,
     NICKNAME_PREFIXES,
     NOT_NICKNAMES,
-    ORGANIZATION_SUFFIXES,
     PLACE_SUFFIXES,
     ROLES,
     SURNAME_TITLES,
     SURNAMES,
+    THING_SUFFIXES,
     TITLES,
     TRANSLITERATION,
-    WEAPONS,
 )
 from meocosub2.names.detector import Kind
 from meocosub2.names.lexicon import (
@@ -75,8 +74,8 @@ def _plausible(text: str) -> bool:
 def _kind_by_suffix(text: str) -> Kind:
     if text.endswith(PLACE_SUFFIXES) or is_known_place(text):
         return Kind.PLACE
-    if text.endswith(ORGANIZATION_SUFFIXES):
-        return Kind.ORGANIZATION
+    if text.endswith(THING_SUFFIXES):
+        return Kind.THING
     return Kind.PERSON
 
 
@@ -138,7 +137,7 @@ def surnames(clause: str) -> Iterator[Evidence]:
 
 def named_things(clause: str) -> Iterator[Evidence]:
     """X号, X公司, X剑."""
-    for suffix in ORGANIZATION_SUFFIXES:
+    for suffix in THING_SUFFIXES:
         for match in re.finditer(suffix, clause):
             end = match.end()
             if is_common(clause[end - 1 : end + 1]) and end < len(clause):
@@ -153,7 +152,7 @@ def named_things(clause: str) -> Iterator[Evidence]:
                     and not is_common(text)
                     and not has_function_word(head)
                 ):
-                    yield text, 1.0, Kind.THING if suffix in WEAPONS else Kind.ORGANIZATION
+                    yield text, 1.0, Kind.THING
                     break
 
 

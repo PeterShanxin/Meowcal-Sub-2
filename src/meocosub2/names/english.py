@@ -89,7 +89,7 @@ class EnglishDetector(Detector):
             titled = True
         if len(parts) > 1 and not _NEVER.intersection(parts):
             weight = 1.5 if opens and not titled else 2.0
-            self._score(" ".join(parts), weight, Kind.ORGANIZATION)
+            self._score(" ".join(parts), weight, Kind.THING)
             return end
 
         following = end if word in _TITLES else position + 1

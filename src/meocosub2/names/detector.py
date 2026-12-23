@@ -12,9 +12,10 @@ MAX_CANDIDATES = 20_000
 
 
 class Kind(Enum):
+    """What a name stands for, as far as the sentence that renders it cares."""
+
     PERSON = "person"
     PLACE = "place"
-    ORGANIZATION = "organization"
     THING = "thing"
 
 

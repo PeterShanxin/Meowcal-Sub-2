@@ -18,6 +18,7 @@ class Client:
 
     def __init__(self) -> None:
         self.requests: list[tuple[str, list[tuple[str, str]]]] = []
+        self.recent_lines: list[list[str]] = []
         self.release = asyncio.Event()
         self.release.set()
         self.rendering = "我叫霍洛威。"
@@ -25,6 +26,7 @@ class Client:
 
     async def translate(self, text, source, target, context_lines=None, pairs=None, names=None):
         self.requests.append((text, list(names or [])))
+        self.recent_lines.append(list(context_lines or []))
         await self.release.wait()
         if text == CARRIER:
             if not self.rendering:
@@ -67,6 +69,17 @@ async def test_a_new_name_is_settled_in_the_pause_and_used_from_the_next_line(cl
         ("I saw Holloway leave.", [("Holloway", "霍洛威")]),
         ("It is raining.", []),
     ]
+
+
+async def test_a_session_that_keeps_names_sends_no_recent_lines(client) -> None:
+    keeping_names = translator(client)
+    await keeping_names.translate("It is raining.")
+    await keeping_names.translate("Take the umbrella.")
+    assert client.recent_lines == [[], []]
+    without = LiveTranslator(client, "ja", "zh")
+    first = await without.translate("雨だ。")
+    await without.translate("傘を持って。")
+    assert client.recent_lines[2:] == [[], [first]]
 
 
 async def test_a_line_already_waiting_goes_before_a_new_name(client) -> None:

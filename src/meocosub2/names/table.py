@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from meocosub2.languages import is_chinese_family, subtitle_code
 from meocosub2.names.carriers import carrier, read_rendering
 from meocosub2.names.chinese import ChineseDetector
-from meocosub2.names.detector import Detector, Kind
+from meocosub2.names.detector import Detector
 from meocosub2.names.english import EnglishDetector
 
 MAX_NAMES = 400
@@ -18,7 +18,6 @@ MAX_NAMES_PER_LINE = 8
 @dataclass(frozen=True)
 class NameRequest:
     name: str
-    kind: Kind
     # Translating this shows what the model calls the name.
     sentence: str
 
@@ -58,14 +57,13 @@ class NameTable:
             return None
         for name, kind in self._detector.accepted.items():
             if name not in self._renderings:
-                sentence = carrier(name, kind, chinese=self._chinese_source)
-                return NameRequest(name, kind, sentence)
+                return NameRequest(name, carrier(name, kind, chinese=self._chinese_source))
         return None
 
     def settle(self, request: NameRequest, translated: str) -> None:
         """Keep what the translated sentence calls the name, or give the name up."""
         self._renderings[request.name] = read_rendering(
-            translated, request.kind, chinese=not self._chinese_source
+            request.name, translated, chinese=not self._chinese_source
         )
 
     def names_in(self, line: str) -> list[tuple[str, str]]:

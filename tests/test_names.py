@@ -30,7 +30,7 @@ def english(*lines: str) -> dict[str, Kind]:
         (["芙莉莲大人在哪里"], "芙莉莲", Kind.PERSON),
         (["我在横滨市住了三年"], "横滨市", Kind.PLACE),
         (["我们抵达了艾尔德兰"], "艾尔德兰", Kind.PLACE),
-        (["熊猫号收到求救信号", "熊猫号是我们的船"], "熊猫号", Kind.ORGANIZATION),
+        (["熊猫号收到求救信号", "熊猫号是我们的船"], "熊猫号", Kind.THING),
         (["龙吟剑在谁手里", "龙吟剑是师父留下的"], "龙吟剑", Kind.THING),
     ],
 )
@@ -77,7 +77,7 @@ def test_traditional_names_keep_the_characters_on_screen() -> None:
         (["Holloway, are you there?"], "Holloway", Kind.PERSON),
         (["Did you see Detective Lane?"], "Lane", Kind.PERSON),
         (["We drove to Saltmere.", "Nobody leaves Saltmere."], "Saltmere", Kind.PLACE),
-        (["They work for Port Ellis."], "Port Ellis", Kind.ORGANIZATION),
+        (["They work for Port Ellis."], "Port Ellis", Kind.THING),
         (["Mark, did you finish?", "I will mark it later."], "Mark", Kind.PERSON),
     ],
 )
@@ -101,33 +101,37 @@ def test_captions_in_capitals_name_nobody() -> None:
 
 
 def test_a_carrier_shows_the_model_a_name() -> None:
-    assert carrier("小满", Kind.PERSON, chinese=True) == "我叫小满。"
-    assert carrier("Saltmere", Kind.PLACE, chinese=False) == "I'm from Saltmere."
+    assert carrier("宋公公", Kind.PERSON, chinese=True) == "这位是宋公公。"
+    assert carrier("Holloway", Kind.PERSON, chinese=False) == "My name is Holloway."
+    assert carrier("Port Ellis", Kind.THING, chinese=False) == "This is Port Ellis."
 
 
 @pytest.mark.parametrize(
-    ("translated", "kind", "to_chinese", "rendering"),
+    ("name", "translated", "to_chinese", "rendering"),
     [
-        ("My name is Lin Xiaoyu.", Kind.PERSON, False, "Lin Xiaoyu"),
-        ("I'm Frieren!", Kind.PERSON, False, "Frieren"),
-        ("I come from Yokohama.", Kind.PLACE, False, "Yokohama"),
-        ("I work at the Tianheng Group.", Kind.ORGANIZATION, False, "Tianheng Group"),
-        ("This is the Longyin Sword.", Kind.THING, False, "Longyin Sword"),
-        ("我叫霍洛威。", Kind.PERSON, True, "霍洛威"),
-        ("我来自未来城。", Kind.PLACE, True, "未来城"),
-        ("我從芝加哥來。", Kind.PLACE, True, "芝加哥"),
-        ("我为光明线公司工作。", Kind.ORGANIZATION, True, "光明线公司"),
-        ("这就是「黑剑」。", Kind.THING, True, "黑剑"),
-        # Nothing usable: another sentence, or the name handed back unread.
-        ("Hello there.", Kind.PERSON, False, ""),
-        ("My name is 林晓雨.", Kind.PERSON, False, ""),
-        ("我叫Holloway。", Kind.PERSON, True, ""),
+        ("林晓雨", "This is Lin Xiaoyu.", False, "Lin Xiaoyu"),
+        ("黄石基地", "This is the Yellowstone Base.", False, "Yellowstone Base"),
+        ("熊猫号", "That’s the Panda ship.", False, "Panda ship"),
+        ("天衡集团", "That is, Tianheng Group.", False, "Tianheng Group"),
+        ("李医生", "This is Dr. Li.", False, "Dr. Li"),
+        ("Holloway", "我叫霍洛威。", True, "霍洛威"),
+        ("Holloway", "我的名字是霍洛威！", True, "霍洛威"),
+        ("Port Ellis", "这里是埃利斯港。", True, "埃利斯港"),
+        ("Black Lotus", "这就是「黑莲花」。", True, "黑莲花"),
+        ("Brightline", "我的名字是Brightline。", True, "Brightline"),
+        # Nothing usable: another sentence, an unread name, or more than the name.
+        ("林晓雨", "Hello there.", False, ""),
+        ("林晓雨", "This is 林晓雨.", False, ""),
+        ("阿蛮怕黑", "This is Amman, and I’m afraid of the dark.", False, ""),
+        ("钱掌柜", "This is the man in charge of managing the money.", False, ""),
+        ("Holloway", "我叫Hollow。", True, ""),
+        ("Holloway", "你好。", True, ""),
     ],
 )
 def test_the_rendering_is_read_out_of_the_carrier(
-    translated: str, kind: Kind, to_chinese: bool, rendering: str
+    name: str, translated: str, to_chinese: bool, rendering: str
 ) -> None:
-    assert read_rendering(translated, kind, chinese=to_chinese) == rendering
+    assert read_rendering(name, translated, chinese=to_chinese) == rendering
 
 
 def settle(table: NameTable, answers: dict[str, str]) -> None:
@@ -156,9 +160,9 @@ def test_a_name_is_offered_once_and_used_after_it_is_settled() -> None:
     table.read("林晓雨，你回来了")
     request = table.next_request()
     assert request is not None
-    assert request.sentence == "我叫林晓雨。"
+    assert request.sentence == "这位是林晓雨。"
     assert table.names_in("林晓雨去哪了") == []
-    table.settle(request, "My name is Lin Xiaoyu.")
+    table.settle(request, "This is Lin Xiaoyu.")
     assert table.next_request() is None
     assert table.names_in("林晓雨去哪了") == [("林晓雨", "Lin Xiaoyu")]
     assert table.names_in("我们走吧") == []
