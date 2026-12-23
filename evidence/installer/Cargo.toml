@@ -1,0 +1,5 @@
+[package]
+name = "installer"
+version = "9.9.9"
+edition = "2021"
+[workspace]

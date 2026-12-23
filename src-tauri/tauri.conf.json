@@ -74,7 +74,8 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": ""
+      "pubkey": "",
+      "dangerousInsecureTransportProtocol": true
     }
   },
   "bundle": {

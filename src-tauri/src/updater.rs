@@ -9,10 +9,10 @@ use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 use url::Url;
 
 const MANIFEST_URL: &str =
-    "https://github.com/PeterShanxin/Meowcal-Sub-2/releases/latest/download/latest.json";
+    "http://127.0.0.1:8099/origin/latest.json";
 /// Holds copies of what a GitHub release publishes, for networks that cannot
 /// reach GitHub. Its packages carry the release signature like any other.
-const MIRROR: &str = "https://dl.shanxin.dev/meowcal-sub-2";
+const MIRROR: &str = "http://127.0.0.1:8099/mirror";
 /// Applies to each manifest source in turn, never to a package download.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
