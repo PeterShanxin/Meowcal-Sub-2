@@ -33,3 +33,6 @@ htmlcov/
 .coverage.json
 .verify-report.json
 src/meocosub2/overlay/ui/coverage/
+
+# Copied from src-tauri by scripts/verify-linux.sh
+scripts/linux-shell-tests/Cargo.lock
