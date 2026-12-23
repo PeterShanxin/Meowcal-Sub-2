@@ -142,7 +142,7 @@ def score(viewing: Viewing, record: Record, semantic: bool) -> Score:
                 due[position] = wall
             if due[position] is None or recovered[position] is not None:
                 continue
-            if (shown or switch) and verdict in (RIGHT, MACHINE):
+            if (switch and verdict in (RIGHT, MACHINE)) or (shown and verdict == RIGHT):
                 recovered[position] = round(wall - due[position], 2)
     result.first_right_s = recovered[0]
     result.recoveries_s = recovered[1:]
