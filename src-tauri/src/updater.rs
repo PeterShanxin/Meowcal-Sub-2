@@ -1,14 +1,31 @@
+mod download;
+
+use download::{DownloadError, Source};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tauri::AppHandle;
-use tauri_plugin_updater::{Updater, UpdaterExt};
+use tauri::{AppHandle, Emitter};
+use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 use url::Url;
 
 const MANIFEST_URL: &str =
     "https://github.com/PeterShanxin/Meowcal-Sub-2/releases/latest/download/latest.json";
+/// Holds copies of what a GitHub release publishes, for networks that cannot
+/// reach GitHub. Its packages carry the release signature like any other.
+const MIRROR: &str = "https://dl.shanxin.dev/meowcal-sub-2";
+/// Applies to each manifest source in turn, never to a package download.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a package connection may stay silent before it is resumed.
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
+const DOWNLOAD_FAILED: &str =
+    "Could not download the update. Check your connection, then try again to continue.";
+const PACKAGE_REJECTED: &str =
+    "The downloaded update failed its integrity check. Try again to download it again.";
 const PUBLIC_KEY: Option<&str> = option_env!("MEOWCAL_UPDATER_PUBLIC_KEY");
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+/// What an unfinished download has received, so trying again continues it.
+static SOURCES: tokio::sync::Mutex<Vec<Source>> = tokio::sync::Mutex::const_new(Vec::new());
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,10 +38,7 @@ pub(crate) struct UpdateCheck {
     reason: Option<&'static str>,
 }
 
-fn updater(
-    app: &AppHandle,
-    timeout: Duration,
-) -> Result<(Option<Updater>, Option<&'static str>), String> {
+fn updater(app: &AppHandle) -> Result<(Option<Updater>, Option<&'static str>), String> {
     if cfg!(feature = "microsoft-store") {
         return Ok((
             None,
@@ -43,14 +57,18 @@ fn updater(
     let Some(public_key) = PUBLIC_KEY.filter(|key| !key.trim().is_empty()) else {
         return Ok((None, Some("Updates are not configured for this build.")));
     };
-    let endpoint = Url::parse(MANIFEST_URL).map_err(|error| error.to_string())?;
+    let endpoints = [MANIFEST_URL, &format!("{MIRROR}/latest.json")]
+        .into_iter()
+        .map(Url::parse)
+        .collect::<Result<_, _>>()
+        .map_err(|error| error.to_string())?;
     let app_for_exit = app.clone();
     let builder = app
         .updater_builder()
         .pubkey(public_key)
-        .endpoints(vec![endpoint])
+        .endpoints(endpoints)
         .map_err(|error| error.to_string())?
-        .timeout(timeout)
+        .timeout(CHECK_TIMEOUT)
         .on_before_exit(move || super::shutdown_owned_runtime(&app_for_exit));
     let updater = builder.build().map_err(|error| error.to_string())?;
     Ok((Some(updater), None))
@@ -163,7 +181,7 @@ async fn check_github_update(
     app: &AppHandle,
     current_version: String,
 ) -> Result<UpdateCheck, String> {
-    let (updater, reason) = updater(app, Duration::from_secs(20))?;
+    let (updater, reason) = updater(app)?;
     let Some(updater) = updater else {
         return Ok(UpdateCheck {
             enabled: false,
@@ -203,12 +221,12 @@ pub(crate) async fn install_app_update(
 }
 
 async fn install_checked_update(app: &AppHandle, expected_version: &str) -> Result<(), String> {
-    let (updater, _) = updater(app, Duration::from_secs(600))?;
+    let (updater, _) = updater(app)?;
     let updater = updater.ok_or("Updates are unavailable for this build.")?;
     let update = updater
         .check()
         .await
-        .map_err(|error| error.to_string())?
+        .map_err(|_| DOWNLOAD_FAILED)?
         .ok_or("No update is available.")?;
     if update.version != expected_version {
         return Err(format!(
@@ -216,10 +234,65 @@ async fn install_checked_update(app: &AppHandle, expected_version: &str) -> Resu
             update.version
         ));
     }
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|error| error.to_string())
+    let package = download_package(app, &update).await?;
+    update.install(package).map_err(|error| error.to_string())
+}
+
+/// The release package, then the mirror's copy of it. Both must match the
+/// signature in the manifest.
+fn package_urls(release: &Url, version: &str) -> Vec<Url> {
+    let mirror = release
+        .path_segments()
+        .and_then(Iterator::last)
+        .and_then(|name| Url::parse(&format!("{MIRROR}/v{version}/{name}")).ok());
+    std::iter::once(release.clone()).chain(mirror).collect()
+}
+
+async fn download_package(app: &AppHandle, update: &Update) -> Result<Vec<u8>, String> {
+    let client = reqwest::Client::builder()
+        .user_agent("Meowcal-Sub-2-updater")
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(READ_TIMEOUT)
+        .build()
+        .map_err(|error| error.to_string())?;
+    let urls = package_urls(&update.download_url, &update.version);
+    let mut sources = SOURCES.lock().await;
+    if !sources.iter().map(|source| &source.url).eq(&urls) {
+        *sources = urls.into_iter().map(Source::new).collect();
+    }
+    let mut shown = None;
+    let result = download::fetch_verified(
+        &client,
+        &mut sources,
+        |package| update.verify(package).is_ok(),
+        |received, total| {
+            let percent = total.map(|total| received * 100 / total.max(1));
+            if percent != shown {
+                shown = percent;
+                let _ = app.emit_to("main", "update-progress", percent);
+            }
+        },
+    )
+    .await;
+    if result.is_err() {
+        for source in sources.iter() {
+            super::log_shell_event(
+                "updater.download.failed",
+                serde_json::json!({
+                    "host": source.url.host_str(),
+                    "received": source.received(),
+                    "error": source.last_error,
+                }),
+            );
+        }
+    }
+    result.map_err(|error| {
+        match error {
+            DownloadError::Unavailable => DOWNLOAD_FAILED,
+            DownloadError::Rejected => PACKAGE_REJECTED,
+        }
+        .to_string()
+    })
 }
 
 #[tauri::command]
@@ -249,6 +322,19 @@ pub(crate) async fn open_update_page(portable_version: Option<String>) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_package_has_the_release_and_then_the_mirror_copy_as_sources() {
+        let release = "https://github.com/PeterShanxin/Meowcal-Sub-2/releases/download/v0.5.0/meowcal-sub-2-v0.5.0-windows-x64-setup.exe";
+        let urls = package_urls(&Url::parse(release).unwrap(), "0.5.0");
+        assert_eq!(
+            urls.iter().map(Url::as_str).collect::<Vec<_>>(),
+            [
+                release,
+                "https://dl.shanxin.dev/meowcal-sub-2/v0.5.0/meowcal-sub-2-v0.5.0-windows-x64-setup.exe",
+            ]
+        );
+    }
 
     #[test]
     fn automatic_checks_have_a_daily_cooldown_and_tolerate_a_clock_rollback() {

@@ -1,0 +1,106 @@
+name: Mirror release downloads
+
+# Copies a published release's installers, its latest.json and the pinned
+# subtitle matching files to the bucket behind dl.shanxin.dev. Without the four
+# R2 settings it reports that the mirror is not configured and copies nothing.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version to copy, without the v prefix
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-release
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Copy release to the mirror
+    if: >-
+      github.repository == 'PeterShanxin/Meowcal-Sub-2' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (!github.event.release.draft && !github.event.release.prerelease))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      R2_ACCOUNT_ID: ${{ vars.RELEASE_MIRROR_R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ vars.RELEASE_MIRROR_R2_BUCKET }}
+    steps:
+      - name: Check the mirror settings
+        id: settings
+        env:
+          KEY_ID: ${{ secrets.RELEASE_MIRROR_R2_ACCESS_KEY_ID }}
+          SECRET_KEY: ${{ secrets.RELEASE_MIRROR_R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -n "$R2_ACCOUNT_ID" ] && [ -n "$R2_BUCKET" ] && [ -n "$KEY_ID" ] && [ -n "$SECRET_KEY" ]; then
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::The download mirror is not configured; nothing was copied.'
+          fi
+      - uses: actions/checkout@v7
+        if: steps.settings.outputs.configured == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        if: steps.settings.outputs.configured == 'true'
+        with:
+          python-version: '3.11'
+      - name: Stage and verify the files
+        id: stage
+        if: steps.settings.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version || github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          version="${VERSION#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Not a release version: $version" >&2
+            exit 1
+          fi
+          python -m pip install --quiet .
+          gh release download "v$version" --repo "$GITHUB_REPOSITORY" --dir release \
+            --pattern '*-setup.exe' --pattern '*-setup.exe.sig' \
+            --pattern latest.json --pattern SHA256SUMS.txt
+          python scripts/stage_release_mirror.py --release release --version "$version" --output mirror
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" >> "$GITHUB_OUTPUT"
+      - name: Upload
+        if: steps.settings.outputs.configured == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.RELEASE_MIRROR_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_MIRROR_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          # R2 rejects the optional checksums that newer AWS CLI versions add.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          VERSION: ${{ steps.stage.outputs.version }}
+          LATEST: ${{ steps.stage.outputs.latest }}
+        run: |
+          set -euo pipefail
+          upload() {
+            aws s3 cp "mirror/$1" "s3://$R2_BUCKET/meowcal-sub-2/$1" --only-show-errors \
+              --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" "${@:2}"
+          }
+          upload "v$VERSION" --recursive --cache-control 'public, max-age=31536000, immutable'
+          upload engine --recursive --cache-control 'public, max-age=31536000, immutable'
+          if [ "$LATEST" != "v$VERSION" ]; then
+            echo "::notice::GitHub's latest release is $LATEST; the mirror's latest.json was left as it is."
+            exit 0
+          fi
+          # Last, so it never names an installer that is still uploading.
+          upload latest.json --content-type application/json --cache-control 'public, max-age=60'
+          curl --fail --silent --show-error --retry 5 --retry-all-errors \
+            https://dl.shanxin.dev/meowcal-sub-2/latest.json | cmp - mirror/latest.json
+          (cd mirror && find "v$VERSION" engine -type f) | while read -r path; do
+            curl --fail --silent --show-error --head --retry 5 --retry-all-errors --output /dev/null \
+              "https://dl.shanxin.dev/meowcal-sub-2/$path"
+          done

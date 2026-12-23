@@ -1109,3 +1109,52 @@ def test_plate_restores_the_current_line_and_silence_after_reconnecting(search_s
         sockets[-1].close()
         expect(line).to_have_text("Next cue")
         expect(line).to_have_class(re.compile("is-provisional"))
+
+
+def test_an_update_started_in_settings_keeps_its_progress_and_can_be_retried(search_server):
+    update = {
+        "enabled": True,
+        "currentVersion": "0.4.3",
+        "availableVersion": "0.5.0",
+        "storeUpdateAvailable": False,
+        "portableUpdateVersion": None,
+        "reason": None,
+    }
+    shell = """
+      window.__TAURI__ = {
+        core: { invoke: (command, args) => {
+          if (command === "check_app_update") return Promise.resolve(args.automatic ? null : UPDATE);
+          if (command !== "install_app_update") return Promise.resolve(null);
+          return new Promise((_, reject) => { window.failInstall = reject; });
+        } },
+        event: { listen: async (event, handler) => {
+          if (event === "update-progress") window.progress = (payload) => handler({ payload });
+          return () => {};
+        } },
+      };
+    """.replace("UPDATE", json.dumps(update))
+    with _studio(search_server, 1180, 760) as page:
+        page.add_init_script(shell)
+        page.goto(urljoin(page.url, f"/?token={TEST_TOKEN}"))
+        page.get_by_role("button", name="Open settings", exact=True).click()
+        settings = page.get_by_role("dialog", name="Settings", exact=True)
+        settings.get_by_role("button", name="Updates", exact=True).click()
+        settings.get_by_role("button", name="Check for updates", exact=True).click()
+        settings.get_by_role("button", name="Install update", exact=True).click()
+        page.wait_for_function("!!window.failInstall")
+        page.evaluate("window.progress(43)")
+        bar = settings.get_by_role("progressbar", name="Downloading", exact=True)
+        expect(bar).to_have_attribute("value", "43")
+        expect(settings.get_by_role("button", name="Install update", exact=True)).to_have_count(0)
+
+        settings.get_by_role("button", name="Close settings").first.click()
+        prompt = page.get_by_role("complementary", name="App update", exact=True)
+        expect(prompt.get_by_text("43%", exact=True)).to_be_visible()
+        page.evaluate("window.progress(100)")
+        expect(prompt.get_by_role("progressbar", name="Installing…", exact=True)).to_be_visible()
+
+        page.evaluate("window.failInstall('Could not download the update.')")
+        expect(prompt.get_by_text("Could not download the update.")).to_be_visible()
+        prompt.get_by_role("button", name="Install update", exact=True).click()
+        expect(prompt.get_by_role("progressbar")).to_be_visible()
+        expect(prompt.get_by_text("Could not download the update.")).to_have_count(0)

@@ -8,13 +8,10 @@ from collections.abc import Callable
 from pathlib import Path
 from time import monotonic
 
-import httpx
-
+from meocosub2.engine.download import DownloadError, IntegrityError, fetch_verified
 from meocosub2.engine.manifest import Artifact, Manifest, Runtime
 from meocosub2.engine.paths import InstallPaths, file_matches, runtime_matches
 
-DOWNLOAD_TIMEOUT_S = 60.0
-CHUNK_BYTES = 1 << 20
 ProgressCallback = Callable[[str, int], None]
 
 
@@ -35,52 +32,31 @@ def _download(
     percent_from: int,
     percent_to: int,
 ) -> None:
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    partial = destination.with_suffix(destination.suffix + ".part")
-    partial.unlink(missing_ok=True)
-    downloaded = 0
     started = monotonic()
+    resumed_at: int | None = None
+    percent = percent_from
+
+    def received(held: int) -> None:
+        nonlocal started, resumed_at, percent
+        if resumed_at is None or held < resumed_at:
+            started, resumed_at = monotonic(), held
+        share = held / artifact.size_bytes
+        elapsed = monotonic() - started
+        gained = held - resumed_at
+        remaining = int(elapsed * (artifact.size_bytes - held) / gained) if gained else 0
+        eta = f" (ETA: {remaining}s)" if elapsed >= 2 and 0 < remaining < 100000 else ""
+        percent = percent_from + int((percent_to - percent_from) * share)
+        _report(progress, f"{label.capitalize()}: {int(100 * share)}%{eta}", percent)
+
+    def stage(text: str) -> None:
+        _report(progress, f"{label.capitalize()} {text}", percent)
+
     try:
-        with httpx.stream(
-            "GET", artifact.url, timeout=DOWNLOAD_TIMEOUT_S, follow_redirects=True
-        ) as response:
-            response.raise_for_status()
-            with partial.open("wb") as handle:
-                for chunk in response.iter_bytes(CHUNK_BYTES):
-                    handle.write(chunk)
-                    downloaded += len(chunk)
-                    if downloaded > artifact.size_bytes:
-                        raise EngineInstallError(
-                            f"The downloaded {label} failed its integrity check."
-                        )
-                    if monotonic() - started > 1800:
-                        raise TimeoutError
-                    if artifact.size_bytes:
-                        share = downloaded / artifact.size_bytes
-                        elapsed = monotonic() - started
-                        remaining = int(elapsed * (1 - share) / share) if share > 0 else 0
-                        eta = (
-                            f" (ETA: {remaining}s)"
-                            if elapsed >= 2 and 0 < remaining < 100000
-                            else ""
-                        )
-                        _report(
-                            progress,
-                            f"{label.capitalize()}: {min(100, int(100 * share))}%{eta}",
-                            percent_from + int((percent_to - percent_from) * share),
-                        )
-        if not file_matches(partial, artifact.size_bytes, artifact.sha256):
-            raise EngineInstallError(f"The downloaded {label} failed its integrity check.")
-        partial.replace(destination)
-    except (httpx.HTTPError, TimeoutError) as error:
-        detail = (
-            f"HTTP {error.response.status_code}"
-            if isinstance(error, httpx.HTTPStatusError)
-            else type(error).__name__
-        )
-        raise EngineInstallError(f"Downloading the {label} failed: {detail}") from error
-    finally:
-        partial.unlink(missing_ok=True)
+        fetch_verified(artifact, destination, received, stage)
+    except IntegrityError as error:
+        raise EngineInstallError(f"The downloaded {label} failed its integrity check.") from error
+    except DownloadError as error:
+        raise EngineInstallError(f"Downloading the {label} failed: {error}") from error
 
 
 def restore_previous_runtime(paths: InstallPaths, runtime: Runtime) -> bool:

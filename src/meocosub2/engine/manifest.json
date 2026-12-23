@@ -9,6 +9,7 @@
     "artifact": {
       "fileName": "bge-small-zh-v1.5-q8_0.gguf",
       "url": "https://huggingface.co/CompendiumLabs/bge-small-zh-v1.5-gguf/resolve/main/bge-small-zh-v1.5-q8_0.gguf",
+      "mirrorUrl": "https://dl.shanxin.dev/meowcal-sub-2/engine/bge-small-zh-v1.5-q8_0.gguf",
       "sizeBytes": 26472640,
       "sha256": "5a88d266870fbd27c6f329df60de80e2d4cf3bbd5e6f080bd5c1b2e5abb12039"
     },
@@ -31,6 +32,7 @@
       "archive": {
         "fileName": "llama-b10155-bin-win-opencl-adreno-arm64.zip",
         "url": "https://github.com/ggml-org/llama.cpp/releases/download/b10155/llama-b10155-bin-win-opencl-adreno-arm64.zip",
+        "mirrorUrl": "https://dl.shanxin.dev/meowcal-sub-2/engine/llama-b10155-bin-win-opencl-adreno-arm64.zip",
         "sizeBytes": 12868798,
         "sha256": "1b0ead2eec5489574dd6889390ee24c6c0cd8bd20d68cd4f6a28930c7ada9b07"
       },
@@ -99,6 +101,7 @@
       "archive": {
         "fileName": "llama-b10155-bin-win-vulkan-x64.zip",
         "url": "https://github.com/ggml-org/llama.cpp/releases/download/b10155/llama-b10155-bin-win-vulkan-x64.zip",
+        "mirrorUrl": "https://dl.shanxin.dev/meowcal-sub-2/engine/llama-b10155-bin-win-vulkan-x64.zip",
         "sizeBytes": 33576473,
         "sha256": "d9d6c72ab8922123b7fb040b4178105e96f15e296cc4b6c3153b938a1c7ff0b4"
       },
