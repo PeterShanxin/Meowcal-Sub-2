@@ -72,12 +72,12 @@ button {
 /* The rings are shadows, so no state moves the text. */
 .settings-tab:hover,
 .palette-result:hover:where(:not([aria-disabled="true"])) {
-  background: rgba(242, 199, 143, 0.06);
+  background: rgba(242, 199, 143, 0.04);
 }
 
 .palette-result[aria-pressed="true"],
 .settings-tab[aria-current="true"] {
-  background: var(--accent-tint);
+  background: rgba(242, 199, 143, 0.08);
   box-shadow: inset 0 0 0 1px var(--accent-ring);
 }
 
