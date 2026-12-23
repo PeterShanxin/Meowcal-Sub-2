@@ -10,6 +10,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a backup source. Settings shows the downloaded size.
 - Local translation on the CPU uses less processor time between subtitles.
 - The source menu now includes the languages Core can read: Czech, Dutch, Filipino, Indonesian, Italian, Malay, Polish and Portuguese with the built-in reader, and Kazakh, Mongolian, Russian, Tamil, Thai and Ukrainian with a recognizer pack. **Automatic** uses an installed pack and never downloads one; without it, the session uses Windows OCR where that can read the language and otherwise asks you to install the pack in Meowcal Sub. English, Chinese, Japanese, Spanish, French and German keep their current default reader. Korean reads with Windows OCR.
+- Opening credits inside a bilingual subtitle file, such as the subtitle group's name, notices and website, no longer appear on the strip as dialogue.
 - Without a subtitle file, a caption that appears in two steps is translated as one line. The strip no longer shows the first half on its own and then the full line.
 - Without a subtitle file, translation between Chinese and English keeps the names of people and places the same from line to line. A name settles after it has appeared once or twice, so its first lines can still differ. These sessions also no longer leave out an occasional line or show part of the instructions sent to the translation model.
 - Choose from 38 local translation targets in the studio or Capture settings. Search by language name or code. Changing the source selects its subtitle reader. Translation quality varies by pair.
@@ -34,6 +35,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能改用备用下载源。设置里会显示已下载的大小。
 - 用 CPU 翻译时，两句字幕之间占用的处理器更少。
 - 原文菜单新增 Core 能识别的语言：捷克语、荷兰语、菲律宾语、印度尼西亚语、意大利语、马来语、波兰语和葡萄牙语使用内置识别器，哈萨克语、蒙古语、俄语、泰米尔语、泰语和乌克兰语使用识别包。**自动**会使用已安装的识别包，从不自行下载；缺少识别包时，如果 Windows OCR 能识别该语言就改用它，否则提示在妙影（Meowcal Sub）中安装识别包。英语、中文、日语、西班牙语、法语和德语的默认识别器不变。韩语使用 Windows OCR。
+- 双语字幕文件里字幕组的署名、声明和网址，不再当成台词显示在字幕条上。
 - 没有字幕文件时，分两步出现的字幕会当成一句来翻译，不再先单独显示半句、再出整句。
 - 没有字幕文件时，中英互译会让人名、地名前后译得一致。名字出现一两次后译名才定下来，所以头一两句仍可能不同。同时修复偶尔漏掉一句，或把发给翻译模型的说明文字显示出来的问题。
 - 工作室和画面捕获设置可选择 38 种本地翻译目标语言和变体，支持按名称或代码搜索。更改原文语言会选用对应的字幕识别器。翻译质量随语言组合而异。
