@@ -61,3 +61,11 @@ def test_a_paired_prompt_uses_the_english_template_when_neither_side_is_chinese(
     prompt = build_paired_prompt("Trois", "fr", "en", [("Un", "One")])
     assert "This subtitle file already renders these lines:" in prompt
     assert "Un => One" in prompt
+
+
+def test_build_prompt_puts_settled_names_in_the_terminology_template() -> None:
+    prompt = build_prompt("Holloway left.", "en", "zh", names=[("Holloway", "霍洛威")])
+    assert prompt == (
+        "参考下面的翻译：\nHolloway 翻译成 霍洛威\n\n"
+        "将以下文本翻译为中文，注意只需要输出翻译后的结果，不要额外解释：\nHolloway left."
+    )
