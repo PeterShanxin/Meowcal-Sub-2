@@ -216,7 +216,7 @@ Settings from 1,356 to 1,355 and the studio app from 1,745 to 1,728. Using the
 catalog when searching reduced the controller from 2,114 to 2,110 lines.
 
 Moving the live controls to their own shell module reduced `main.rs` from 1,183
-to 1,057 lines and `overlay_window.rs` from 443 to 315.
+to 1,056 lines and `overlay_window.rs` from 443 to 334.
 
 ## Lint budgets
 

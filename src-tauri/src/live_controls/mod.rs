@@ -156,12 +156,18 @@ fn ease_out(t: f64) -> f64 {
 fn keep_in_place(app: &AppHandle, controls: &LiveControls, ticket: u64, at: Rect, plate: Rect) {
     on_window(app, controls, ticket, "place", move |window| {
         restore_without_focus(window)?;
-        let position = PhysicalPosition { x: at.x, y: at.y };
         let size = PhysicalSize {
             width: at.width as u32,
             height: at.height as u32,
         };
-        if window.outer_position().map_err(|e| e.to_string())? != position {
+        // The invisible resize frame is outside the controls the viewer sees.
+        let outer = window.outer_position().map_err(|e| e.to_string())?;
+        let inner = window.inner_position().map_err(|e| e.to_string())?;
+        if (inner.x, inner.y) != (at.x, at.y) {
+            let position = PhysicalPosition {
+                x: at.x - (inner.x - outer.x),
+                y: at.y - (inner.y - outer.y),
+            };
             window.set_position(position).map_err(|e| e.to_string())?;
         }
         if window.inner_size().map_err(|e| e.to_string())? != size {
