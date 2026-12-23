@@ -40,6 +40,7 @@ class PlaybackObserver:
         self._moving_since: float | None = None
         self._history: deque[tuple[float, Image.Image]] = deque(maxlen=8)
         self._still_since: float | None = None
+        self._changing = False
         self._source_id: int | None = None
         self._confidence = PlayingConfidence()
         self.motion = False
@@ -133,11 +134,13 @@ class PlaybackObserver:
             still_since=self._still_since,
             motion_since=self._moving_since,
             playing=playing,
+            changing=self._changing,
         )
 
     def _motion(
         self, sample, prior, adjacent: bool, now: float, *, reported: bool
     ) -> PlaybackState:
+        self._changing = False
         midtones = sum(sample.histogram()[32:224])
         if (
             not adjacent
@@ -158,6 +161,7 @@ class PlaybackObserver:
             if self._still_since is None:
                 self._still_since = now
             return PlaybackState.UNCERTAIN
+        self._changing = True
         self._still_since = None
         # Periodic motion can return to its oldest thumbnail while still moving
         # between captures. Other retained samples avoid that coincident baseline.
@@ -202,6 +206,7 @@ class PlaybackObserver:
         self._moving_since = None
         self._history.clear()
         self._still_since = None
+        self._changing = False
         self._source_id = None
         self._confidence.reset()
         self.motion = False

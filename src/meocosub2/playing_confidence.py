@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from meocosub2.audio_observation import AudioObservation
-from meocosub2.sound_trust import MIN_TRUST, SoundTrust
+from meocosub2.sound_trust import MIN_TRUST, SMALL_CHANGE, SoundTrust
 from meocosub2.subtitle_gate import normalize
 from meocosub2.timeline import MAX_PLAYBACK_SAMPLE_GAP_S, UNCERTAIN_GRACE_S, PlaybackState
 
@@ -78,6 +78,7 @@ class PlayingConfidence:
         still_since: float | None = None,
         motion_since: float | None = None,
         playing: bool | None = None,
+        changing: bool = False,
     ) -> PlaybackState:
         if self._at is not None and (at <= self._at or at - self._at > MAX_PLAYBACK_SAMPLE_GAP_S):
             self.reset()
@@ -92,7 +93,9 @@ class PlayingConfidence:
         self._playing = playing
         if playing:
             self._played_at = at
-        self._sound_weight = self._weigh_sound(audible, motion, at)
+        self._sound_weight = self._weigh_sound(
+            audible, 1.0 if motion else SMALL_CHANGE if changing else 0.0, at
+        )
         fresh_text = at - self._text_at <= EVIDENCE_WINDOW_S
         changed = at - self._changed_at <= EVIDENCE_WINDOW_S
         self._features = [
@@ -122,14 +125,14 @@ class PlayingConfidence:
         )
         return self._judge(at)
 
-    def _weigh_sound(self, audible: bool, motion: bool, at: float) -> float:
+    def _weigh_sound(self, audible: bool, movement: float, at: float) -> float:
         # A playing report over a picture that froze and fell silent together may
         # hide a stall: a page that publishes its own position never shows one.
         frozen = self._still_since is not None and self._sound.heard and not audible
         reported = bool(self._playing) and not frozen
         owned = audible and self._audio is not None and self._audio.attributed
         changed = at - self._changed_at <= EVIDENCE_WINDOW_S
-        self._sound.observe(at, audible, motion, reported or changed, self._stopped_since)
+        self._sound.observe(at, audible, movement, reported or changed, self._stopped_since)
         self._sound_owned = self._playing is not False and (reported or owned)
         if self._playing is False:
             return 0.0
