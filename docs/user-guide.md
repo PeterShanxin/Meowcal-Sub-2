@@ -241,7 +241,8 @@ These choices appear after you select a movie or an episode.
 | Path 4 · Live screen translation | No | No | Choose **Use on-screen OCR**, then **OCR fallback only**. | The local engine translates readable text in the selected region. On main, confirmed captions appear in order, with time to read late translations. A large backlog skips old captions to catch up. After a seek, the strip needs text from the new scene. |
 
 Both modes without a source file need the local translation engine. Signs and
-title cards inside the region can also be translated. If no subtitle source is
+title cards inside the region can also be translated. With no files at all, a watermark that
+stays beside the captions is translated for the first few lines and then left out. If no subtitle source is
 configured or a search returns no title, choose **Translate on-screen subtitles**
 in the search panel, then **Start OCR and sync**.
 
