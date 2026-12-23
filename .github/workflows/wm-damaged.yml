@@ -1,0 +1,30 @@
+name: Damaged reads
+on:
+  push:
+    branches: [tmp/wm-winocr]
+    paths: [evidence/damaged.py, .github/workflows/wm-damaged.yml]
+permissions:
+  contents: read
+jobs:
+  translate:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1" }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: python -m pip install -q -e .
+      - name: Translate
+        shell: pwsh
+        run: |
+          $core = ./scripts/fetch-meowcal-core.ps1
+          $env:MEOWCAL_CORE_EXE = (Get-ChildItem src-tauri -Recurse -Filter meowcal-core.exe | Select-Object -First 1).FullName
+          python evidence/damaged.py "$env:RUNNER_TEMP\damaged.json"
+          Stop-Process -Name meowcal-core,llama-server -Force -ErrorAction SilentlyContinue
+          exit 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: damaged
+          path: ${{ runner.temp }}/damaged.json

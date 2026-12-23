@@ -2,6 +2,7 @@ name: Watermark OCR samples
 on:
   push:
     branches: [tmp/wm-winocr]
+    paths: [evidence/record.py, .github/workflows/wm-winocr.yml]
 permissions:
   contents: read
 jobs:
