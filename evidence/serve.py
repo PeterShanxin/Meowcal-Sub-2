@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlparse
 CLIP = (Path(__file__).parent / "clip.webm").read_bytes()
 commands, truth, release = {}, {}, threading.Event()
 PAGE = """<!doctype html><meta charset=utf-8><title>%(title)s</title>
-<style>body{margin:0;background:#fff}video{width:1280px;height:720px;display:block}</style>
+<style>body{margin:0;background:#fff}video{width:800px;height:450px;display:block}</style>
 %(body)s
 <script>
 const id=%(id)s, v=document.querySelector('video');
@@ -15,7 +15,7 @@ async function loop(){for(;;){try{const r=await fetch('/cmd?id='+id);const c=awa
  if(c){let e='';try{await eval('(async()=>{'+c+'})()')}catch(x){e=String(x)};if(e)await fetch('/err?id='+id,{method:'POST',body:e})}}
  catch(x){await new Promise(r=>setTimeout(r,300))}}}
 loop();
-if(v)setInterval(()=>fetch('/truth?id='+id,{method:'POST',body:JSON.stringify({t:v.currentTime,paused:v.paused,ready:v.readyState,muted:v.muted})}),200);
+if(v)setInterval(()=>fetch('/truth?id='+id,{method:'POST',body:JSON.stringify({t:v.currentTime,paused:v.paused,ready:v.readyState,muted:v.muted,x:window.mozInnerScreenX??screenX+(outerWidth-innerWidth)/2,y:window.mozInnerScreenY??screenY+outerHeight-innerHeight,dpr:devicePixelRatio})}),100);
 </script>"""
 
 class H(BaseHTTPRequestHandler):
@@ -29,7 +29,7 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         u = urlparse(self.path); q = parse_qs(u.query)
         body = self.rfile.read(int(self.headers["Content-Length"]))
-        if u.path == "/truth": truth[q["id"][0]] = json.loads(body)
+        if u.path == "/truth": truth[q["id"][0]] = json.loads(body) | {"at": time.monotonic()}
         else: print("PAGE ERROR", q["id"][0], body.decode(), flush=True)
         self.send(b"")
     def do_GET(self):

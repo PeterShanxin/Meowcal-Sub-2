@@ -11,12 +11,23 @@ jobs:
       matrix:
         runner: [windows-11-arm, windows-2025]
         browser: [chrome, edge, firefox]
+        code: [new, old]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 6
+    timeout-minutes: 8
     env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
-      - run: python -m pip install -q winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams winrt-Windows.Media
-      - run: python evidence/probe2.py ${{ matrix.browser }}
+      - run: python -m pip install -q pillow mss winrt-Windows.Media.Control winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Storage.Streams winrt-Windows.Media
+      - name: Take away the first-run page that covers the ARM desktop
+        if: matrix.runner == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
+          New-Item $policy -Force | Out-Null
+          Set-ItemProperty $policy -Name DisablePrivacyExperience -Value 1 -Type DWord
+          foreach ($i in 1..6) { Stop-Process -Name WWAHost, UserOOBEBroker, CloudExperienceHostBroker -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
+          Stop-Process -Name StartMenuExperienceHost, SearchHost -Force -ErrorAction SilentlyContinue
+          exit 0
+      - run: python evidence/e2e.py ${{ matrix.code }} ${{ matrix.browser }}
