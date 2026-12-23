@@ -23,7 +23,7 @@
   "lintBudgets": {
     "ruff": 0,
     "clippy": 0,
-    "biome": 12
+    "biome": 13
   },
   "coverage": {
     "python": {

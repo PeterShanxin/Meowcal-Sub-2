@@ -448,7 +448,7 @@ fn cancel_area_selector(app: AppHandle, shell: State<'_, ShellState>) -> Result<
 fn close_area_selector(app: &AppHandle, shell: &ShellState) -> Result<(), String> {
     release_selector_backdrop(shell);
     // Coming back to a session shows the controls, not holds them open.
-    shell.live_controls.request(Request::Peek(RESELECT_PEEK));
+    shell.live_controls.show(Request::Peek(RESELECT_PEEK));
     let hide_result = if let Some(selector) = app.get_webview_window("selector") {
         selector.hide().map_err(|error| error.to_string())
     } else {
@@ -623,7 +623,7 @@ fn peek_live_controls(shell: State<'_, ShellState>, status_width_css: Option<f64
 #[tauri::command]
 fn exit_live_mode(app: AppHandle, shell: State<'_, ShellState>) -> Result<(), String> {
     log_shell_event("window.live.exit_requested", serde_json::json!({}));
-    let _ = shell.live_controls.retire_watcher();
+    shell.live_controls.stop();
     let _ = overlay_window::hide(&app);
     if let Ok(mut plate) = shell.plate.lock() {
         *plate = None;
@@ -749,7 +749,7 @@ fn set_capture_region(
     // controls follow the plate; outside one the plate is hidden.
     if shell.plate.lock().is_ok_and(|plate| plate.is_some()) {
         let _ = show_subtitle_plate(&app, &shell, region);
-        shell.live_controls.request(Request::Peek(RESELECT_PEEK));
+        shell.live_controls.show(Request::Peek(RESELECT_PEEK));
     }
 
     release_selector_backdrop(&shell);
@@ -851,9 +851,7 @@ fn show_main(app: &AppHandle) {
 /// The viewer asked for the app, from the tray or by starting it again. During a
 /// session that means the live controls.
 fn bring_forward(app: &AppHandle) {
-    app.state::<ShellState>()
-        .live_controls
-        .request(Request::Hold);
+    app.state::<ShellState>().live_controls.show(Request::Hold);
     show_main(app);
 }
 

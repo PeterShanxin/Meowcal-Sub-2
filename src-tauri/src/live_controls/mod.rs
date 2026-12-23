@@ -6,6 +6,7 @@
 //! session reports a warning. When a session starts, or finds or loses its place
 //! in the subtitle file, a narrower pill says so in the same spot.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
@@ -52,17 +53,36 @@ pub struct LiveControls {
     /// which is how the watcher started by the previous one knows to stop.
     generation: Arc<Mutex<u64>>,
     request: Arc<Mutex<Option<Request>>>,
+    live: Arc<AtomicBool>,
 }
 
 impl LiveControls {
+    /// Ask while a session runs. Outside one there is nothing to show, and the
+    /// next session must not open with it.
+    pub fn show(&self, request: Request) {
+        if self.live.load(Ordering::SeqCst) {
+            self.request(request);
+        }
+    }
+
+    /// Ask for this session or the one about to start: the page can report a
+    /// status or a warning before the shell has turned the window into controls.
     pub fn request(&self, request: Request) {
         if let Ok(mut slot) = self.request.lock() {
             *slot = Some(request);
         }
     }
 
+    pub fn stop(&self) {
+        self.live.store(false, Ordering::SeqCst);
+        let _ = self.retire_watcher();
+        if let Ok(mut slot) = self.request.lock() {
+            *slot = None;
+        }
+    }
+
     /// Ends the current watcher and returns the ticket of the next one.
-    pub fn retire_watcher(&self) -> Result<u64, String> {
+    fn retire_watcher(&self) -> Result<u64, String> {
         let mut generation = self
             .generation
             .lock()
@@ -87,11 +107,7 @@ impl LiveControls {
     ) -> Result<(), String> {
         let ticket = self.retire_watcher()?;
         clip(window, Part::default())?;
-        // The page may already have asked to show the first status. Anything else
-        // was asked before there was a session.
-        if let Ok(mut slot) = self.request.lock() {
-            slot.take_if(|request| !matches!(request, Request::Status(_)));
-        }
+        self.live.store(true, Ordering::SeqCst);
         tauri::async_runtime::spawn(watch(app.clone(), self.clone(), ticket, plate));
         Ok(())
     }
