@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 from typing import NamedTuple
 
+from meocosub2.credits import credit_positions, is_address
 from meocosub2.models import SubtitleLine
 from meocosub2.textnorm import is_cjk_char
 
@@ -49,14 +50,14 @@ def _rows_by_script(text: str) -> tuple[list[str], list[str]] | None:
     """The cue's rows split into the CJK-written ones and the rest.
 
     None when the rows do not divide - a cue in one script, wrapped or not, and
-    a cue with nothing to divide.
+    a cue with nothing to divide. A web address translates nothing.
     """
     rows = [row for row in text.splitlines() if row.strip()]
     if len(rows) < 2:
         return None
     cjk = [row for row in rows if any(is_cjk_char(ch) for ch in row)]
     latin = [row for row in rows if not any(is_cjk_char(ch) for ch in row)]
-    if not cjk or not latin:
+    if not cjk or all(is_address(row) for row in latin):
         return None
     return cjk, latin
 
@@ -78,9 +79,10 @@ def split_bilingual(
     Nothing is written until the whole file has been read. A monolingual file
     carrying a translated credit or a sign would otherwise be left with a
     handful of cues holding answers, which preparation reads as a translation
-    the file provides. In a consistently bilingual file, target-script-only
-    cues are excluded before matching or gap filling. Source-script-only cues
-    remain: an untranslated line may still be spoken dialogue.
+    the file provides. Release credits are excluded before matching or gap
+    filling, and so are target-script-only cues in a consistently bilingual
+    file. Other source-script-only cues remain: an untranslated line may still
+    be spoken dialogue.
     """
     if not _scripts_identify_the_pair(source_language, target_language):
         return BilingualReport(len(lines), 0)
@@ -97,13 +99,16 @@ def split_bilingual(
 
     report = BilingualReport(len(lines), len(divisions))
     if report.is_bilingual:
+        split_positions = {position for position, _, _, _ in divisions}
+        excluded = credit_positions(lines, split_positions)
         if report.split_cues >= report.total_cues * TARGET_ONLY_EXCLUSION_SHARE:
-            split_positions = {position for position, _, _, _ in divisions}
-            lines[:] = [
-                line
+            excluded.update(
+                position
                 for position, line in enumerate(lines)
-                if position in split_positions or not _target_script_only(line.text, source_is_cjk)
-            ]
+                if position not in split_positions and _target_script_only(line.text, source_is_cjk)
+            )
+        if excluded:
+            lines[:] = [line for position, line in enumerate(lines) if position not in excluded]
             for position, line in enumerate(lines):
                 line.index = position
         for _, line, own, other in divisions:
@@ -111,7 +116,7 @@ def split_bilingual(
             line.translated = other
             line.translation_source = "human"
         logger.debug(
-            "Subtitle file carries its own translation on %d of %d cues; excluded %d target-script-only cues",
+            "Subtitle file carries its own translation on %d of %d cues; excluded %d cues",
             report.split_cues,
             report.total_cues,
             report.total_cues - len(lines),

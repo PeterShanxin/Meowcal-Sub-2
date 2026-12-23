@@ -224,7 +224,8 @@ Checking a source and preparing it share the same download for that search.
   lists; open its name to check.
 - **Bilingual sources.** When the chosen source carries a translation, the Target
   list puts **Translation inside the source file** first. It has exact timing and
-  needs no download.
+  needs no download. The app skips credit lines from the file's makers, such as staff names and
+  website addresses.
 - **Better targets.** After preparation, the card can suggest another target file
   that answers more lines. Choose **Use it** to prepare with that file.
 - **Target timing is unverified.** This note means that no shared human
@@ -243,7 +244,8 @@ These choices appear after you select a movie or an episode.
 | Path 4 · Live screen translation | No | No | Choose **Use on-screen OCR**, then **OCR fallback only**. | The local engine translates readable text in the selected region. On main, confirmed captions appear in order, with time to read late translations. A large backlog skips old captions to catch up. After a seek, the strip needs text from the new scene. Between Chinese and English, a name that the app recognizes keeps one translation until you stop. The first lines with a name can differ, and a name that appears only once is translated on its own. |
 
 Both modes without a source file need the local translation engine. Signs and
-title cards inside the region can also be translated. If no subtitle source is
+title cards inside the region can also be translated. With no files at all, a watermark that
+stays beside the captions is translated for the first few lines and then left out. If no subtitle source is
 configured or a search returns no title, choose **Translate on-screen subtitles**
 in the search panel, then **Start OCR and sync**.
 

@@ -362,14 +362,16 @@ class TranslationClient:
         raw_completion = await self._complete(prompt)
         translated = drop_restated_context(sanitize_output(raw_completion), context)
 
-        if context and echoes_context(translated, context):
-            # Handing back the context is what this model does when the read is
-            # too damaged to translate, and the answer it hands back is the line
-            # already on screen. Asked again with nothing to copy, it either
-            # translates the read or fails in a way the checks below catch - and
-            # either beats a plate that stays blank for the rest of the session,
-            # because the context only advances when a line gets through.
-            logger.debug("Echoed context for %r, retrying without it", text[:40])
+        if context and (
+            echoes_context(translated, context)
+            or not is_usable_translation(text, translated, target_language)
+        ):
+            # Given a read too damaged to translate, this model hands back one
+            # context line or all of them, and dropping those leaves nothing.
+            # Asked again with nothing to copy, it either translates the read or
+            # fails in a way the checks below catch. Either beats a blank plate,
+            # as the context only advances when a line gets through.
+            logger.debug("No usable answer for %r, retrying without context", text[:40])
             raw_completion = await self._complete(
                 build_prompt(text, source_language, target_language, None)
             )

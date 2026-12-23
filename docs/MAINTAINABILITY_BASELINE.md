@@ -52,6 +52,7 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `sync.py` | 979 | 984 | Give live screen translation one memory of the text standing in the capture area, and restart it when the area changes. |
 | `sync.py` | 965 | 979 | Measure recognition and translation on each cue and sample only changed, nonempty overlay broadcasts. |
 | `overlay/ui/src/components/variants/settings.tsx` | 1355 | 1358 | Place the session report in Debug, separate from per-capture tracing. |
 | `overlay/controller.py` | 2111 | 2115 | Record the reader selected at session start and finish the report on Stop, cancellation or failure. |
