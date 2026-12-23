@@ -28,7 +28,7 @@ pub fn beside(placed: &PlacedPlate) -> Rect {
     let top = monitor_y + margin;
     let bottom = (monitor_y + monitor_h - margin - height).max(top);
 
-    let plate = placed.visible_rect();
+    let plate = placed.reserved_rect();
     let centered = (plate.x + (plate.width - width) / 2).clamp(left, right);
     let [_, region_y, _, region_h] = placed.anchor.region;
     let outward = if plate.y >= region_y + region_h {
@@ -70,6 +70,7 @@ mod tests {
             scale: 1.0,
             width_css,
             height_css: 70.0,
+            tallest_css: 70.0,
         }
     }
 
@@ -89,6 +90,15 @@ mod tests {
         let (plate, at) = (placed.visible_rect(), beside(&placed));
         assert_eq!(at.y, plate.y + plate.height + 8);
         assert_eq!(at.x + at.width / 2, plate.x + plate.width / 2);
+    }
+
+    #[test]
+    fn stay_put_when_a_line_is_shorter_than_an_earlier_one() {
+        let mut placed = placed([500, 700, 920, 90], 600.0);
+        placed.fit(600.0, 106.0);
+        let beside_two_rows = beside(&placed);
+        placed.fit(600.0, 70.0);
+        assert_eq!(beside(&placed), beside_two_rows);
     }
 
     #[test]

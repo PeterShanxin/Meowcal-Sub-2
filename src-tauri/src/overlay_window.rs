@@ -72,6 +72,8 @@ pub struct PlacedPlate {
     pub scale: f64,
     pub width_css: f64,
     pub height_css: f64,
+    /// The most height any line has needed since the plate was placed.
+    pub tallest_css: f64,
 }
 
 impl PlacedPlate {
@@ -81,13 +83,30 @@ impl PlacedPlate {
             scale,
             width_css: MIN_WIDTH_CSS,
             height_css: DEFAULT_HEIGHT_CSS,
+            tallest_css: 0.0,
         }
+    }
+
+    pub fn fit(&mut self, width_css: f64, height_css: f64) {
+        self.width_css = width_css;
+        self.height_css = height_css;
+        self.tallest_css = self.tallest_css.max(height_css);
     }
 
     /// The part of the plate window the viewer sees. The window is as wide as
     /// the region and transparent on both sides of a short line.
     pub fn visible_rect(&self) -> Rect {
-        let (position, size) = plate_bounds(self.anchor, self.scale, self.height_css);
+        self.rect_for(self.height_css)
+    }
+
+    /// The room to leave for the plate, so what sits next to it stays put while
+    /// lines of one and two rows alternate.
+    pub fn reserved_rect(&self) -> Rect {
+        self.rect_for(self.height_css.max(self.tallest_css))
+    }
+
+    fn rect_for(&self, height_css: f64) -> Rect {
+        let (position, size) = plate_bounds(self.anchor, self.scale, height_css);
         let window_width = size.width as i32;
         let width = ((self.width_css * self.scale).round() as i32).clamp(1, window_width);
         Rect {

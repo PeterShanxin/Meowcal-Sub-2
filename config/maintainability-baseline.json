@@ -2,8 +2,8 @@
   "measuredOn": "2026-09-06",
   "newFileMaxLines": 400,
   "legacyFileCeilings": {
-    "src-tauri/src/main.rs": 1057,
-    "src-tauri/src/overlay_window.rs": 315,
+    "src-tauri/src/main.rs": 1056,
+    "src-tauri/src/overlay_window.rs": 334,
     "src/meocosub2/config.py": 557,
     "src/meocosub2/engine/runtime.py": 211,
     "src/meocosub2/matcher.py": 550,

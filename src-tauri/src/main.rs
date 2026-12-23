@@ -560,7 +560,7 @@ fn enter_live_mode(
         window.unmaximize().map_err(|e| e.to_string())?;
     }
     let current_pos = window.outer_position().map_err(|e| e.to_string())?;
-    let current_size = window.outer_size().map_err(|e| e.to_string())?;
+    let current_size = window.inner_size().map_err(|e| e.to_string())?;
     *shell
         .prev_main_bounds
         .lock()
@@ -607,8 +607,7 @@ fn fit_overlay(
     let Some(plate) = slot.as_mut() else {
         return Ok(());
     };
-    plate.width_css = width_css;
-    plate.height_css = height_css;
+    plate.fit(width_css, height_css);
     let plate = *plate;
     drop(slot);
     overlay_window::place(&app, &plate)

@@ -18,8 +18,10 @@ from tests.test_subtitle_editor import editor_server
 user, gdi = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
 user.GetForegroundWindow.restype = wintypes.HWND
 user.WindowFromPoint.restype = wintypes.HWND
+for f in ("GetWindowRect", "ClientToScreen", "IsWindowVisible", "IsIconic", "ShowWindow"): getattr(user, f).argtypes = None
 gdi.CreateRectRgn.restype = wintypes.HANDLE
 user.GetWindowRgn.argtypes = [wintypes.HWND, wintypes.HANDLE]
+gdi.DeleteObject.argtypes = [wintypes.HANDLE]
 gdi.GetRgnBox.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.RECT)]
 W, H = ImageGrab.grab().size
 print("screen", W, H, "windows", sys.getwindowsversion().build)
@@ -175,7 +177,7 @@ def run(pw):
     else:
         t = until(lambda: seen_rect(main), 2); check("controls show when a session starts", t is not None, t)
         time.sleep(1); shot("start", video); r, p = seen_rect(main), plate(); print("controls", r, "plate", p, "region", REGION)
-        check("controls sit just below the plate", r and 0 < r[1] - p[3] <= 12, (r, p))
+        check("controls sit just below the plate, centred on it", r and 0 < r[1] - p[3] <= 12 and abs(r[0] + r[2] - p[0] - p[2]) <= 3, (r, p))
         check("controls stay off the capture region", r and r[1] >= REGION[1] + REGION[3])
         t = until(lambda: seen_rect(main) is None, 5); check("they close by themselves after the start", t is not None, t)
         intro.on = False
@@ -191,17 +193,22 @@ def run(pw):
         inner = wintypes.POINT(0, 0); user.ClientToScreen(main, ctypes.byref(inner))
         at = lambda b: (int(inner.x + (b["x"] + b["width"] / 2) * dpr), int(inner.y + (b["y"] + b["height"] / 2) * dpr))
         move(at(plus), 0.4); time.sleep(0.2); click(); time.sleep(0.35); click(); time.sleep(0.4)
-        check("clicking + twice moves the timing by 0.2 s", config.sync_bias_ms == 200, config.sync_bias_ms)
+        check("clicking + twice moves the timing by 0.2 s", app.controller.config.sync_bias_ms == 200, app.controller.config.sync_bias_ms)
         shot("open", video); shot("open-full")
+        move((video[0] + 60, video[1] + 60), 0.5); until(lambda: seen_rect(main) is None, 3); time.sleep(0.9); clip.save("hover")
+        move((cx, cy), 0.3); until(lambda: seen_rect(main), 2); move(at(plus), 0.3); r = seen_rect(main)
         say("末班车早就开走了，\n可我还是没有走。"); time.sleep(0.7)
         shot("open-two-lines", video)
         check("a taller line leaves them where the pointer is", seen_rect(main)[:2] == r[:2], (seen_rect(main), r))
         say("她推开门，什么也没说。"); time.sleep(0.5)
+        user.SetCursorPos((p[0] + p[2]) // 2, (p[1] + p[3]) // 2 - 5); time.sleep(0.4); first = seen_rect(main)
+        say("末班车早就开走了，\n可我还是没有走。"); time.sleep(0.7); second, two = seen_rect(main), plate(); shot("two-lines-settled", video)
+        check("after a two-row line they leave room for it", second and second[1] >= two[3] and second == first, (first, second, two))
+        say("她推开门，什么也没说。"); time.sleep(0.5)
         move((video[0] + 60, video[1] + 60), 0.5); gone = time.time()
         t = until(lambda: seen_rect(main) is None, 3); check("moving away closes them", t is not None, t)
-        time.sleep(0.9); clip.save("hover")
         # crossing
-        move((cx, p[1] - 60), 0.2); opened = False
+        user.SetCursorPos(cx, p[1] - 60); time.sleep(0.8); opened = False
         for y in range(p[1] - 60, p[3] + 70, 18): user.SetCursorPos(cx, y); time.sleep(0.008)
         opened = until(lambda: seen_rect(main), 0.8); check("crossing the plate quickly does not open them", opened is None, opened)
         user.SetCursorPos(80, 200)
@@ -217,7 +224,7 @@ def run(pw):
             key(0x09); time.sleep(0.15)
             if studio.evaluate("document.activeElement.getAttribute('aria-label')") == "字幕延后显示": break
         key(0x0D); time.sleep(0.5); shot("keyboard", video)
-        check("Tab and Enter reach the timing control", config.sync_bias_ms == 100, config.sync_bias_ms)
+        check("Tab and Enter reach the timing control", app.controller.config.sync_bias_ms == 100, app.controller.config.sync_bias_ms)
         user.SetCursorPos(200, 260); click(); t = until(lambda: seen_rect(main) is None, 2); user.SetCursorPos(80, 200)
         check("going back to the player closes them", t is not None, t)
         key(0x12, 0x09); t = until(lambda: seen_rect(main), 3); print("foreground is app:", user.GetForegroundWindow() == main)
@@ -248,7 +255,7 @@ def run(pw):
         box = selector.locator("#selector-confirm").bounding_box(); s = selector.evaluate("devicePixelRatio")
         move((int((box["x"] + box["width"] / 2) * s), int((box["y"] + box["height"] / 2) * s)), 0.3); time.sleep(0.2); click(); time.sleep(1.5)
         say("我在旧车站等了你一整夜。"); time.sleep(0.8)
-        r, p, region = seen_rect(main), plate(), config.capture_region
+        r, p, region = seen_rect(main), plate(), list(app.controller.config.capture_region)
         print("region", region, "plate", p, "controls", r); shot("moved-full")
         check("a new region moves the plate and shows the controls beside it", r is not None and region != REGION, r)
         if r:
@@ -256,7 +263,7 @@ def run(pw):
         user.SetCursorPos(80, 200); t = until(lambda: seen_rect(main) is None, 7); check("then they close", t is not None, t)
         # a region above the plate's room: plate beside the edge
         for name, region in (("plate-above", [W // 2 - 400, H - 100, 800, 80]), ("plate-at-edge", [W // 2 - 400, H - 185, 800, 80])):
-            config.capture_region = region
+            app.controller.config.capture_region = region; app.controller._state.warning_message = ""
             do(app.controller.stop_session()); time.sleep(1.5)
             if name == "plate-above":
                 r2 = wintypes.RECT(); user.GetWindowRect(main, ctypes.byref(r2))
