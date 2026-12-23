@@ -70,6 +70,7 @@ from meocosub2.subtitle_sources import (
 )
 from meocosub2.subtitle_sources.utils import result_id_for
 from meocosub2.subtitles import (
+    UnknownEncodingError,
     align_subtitles,
     alignment_report,
     load_subtitle_file,
@@ -1088,7 +1089,7 @@ class GuiController:
         if feature_id and entry.match_id != feature_id:
             raise ValueError("Selected source subtitle does not belong to the chosen title.")
         path = await self._source_downloads.get(entry, self._aggregator.download)
-        lines = load_subtitle_file(path)
+        lines = load_subtitle_file(path, entry.language)
         report = split_bilingual(lines, self._state.source_language, self._state.target_language)
         return {
             "sourceFileId": source_file_id,
@@ -1133,8 +1134,10 @@ class GuiController:
         await self._set_progress("download", "Downloaded subtitle files.", 2, 2)
 
         checks: list[SubtitleCheck] = []
-        source_lines = load_subtitle_file(source_path, checks=checks)
-        target_lines = load_subtitle_file(target_path, checks=checks) if target_path else []
+        source_lines = load_subtitle_file(source_path, source_entry.language, checks=checks)
+        target_lines = []
+        if target_entry and target_path:
+            target_lines = load_subtitle_file(target_path, target_entry.language, checks=checks)
 
         # Split first, whatever the viewer chose. It leaves every cue's text
         # in one language, which is what the plate draws and what the model
@@ -1282,7 +1285,14 @@ class GuiController:
                 downloaded,
                 total_downloads,
             )
-            source_lines = load_subtitle_file(source_path, checks=checks)
+            try:
+                source_lines = load_subtitle_file(source_path, entry.language, checks=checks)
+            except UnknownEncodingError:
+                # One unreadable file must not cost the viewer the readable ones.
+                if source_candidates or entry is not source_entries[-1]:
+                    logger.info("Skipped source candidate %s: unknown encoding", entry.result_id)
+                    continue
+                raise
             # Every candidate gets the same reading a manually chosen source
             # does: one language per cue before anything else looks at it,
             # and its own translation kept where it carries one.
@@ -1304,7 +1314,7 @@ class GuiController:
             await self._set_progress(
                 "download", "Downloaded target subtitles.", downloaded, total_downloads
             )
-            target_lines = load_subtitle_file(target_path, checks=checks)
+            target_lines = load_subtitle_file(target_path, target_entry.language, checks=checks)
             for candidate in source_candidates:
                 candidate.pair = align_subtitles(candidate.pair.source_lines, target_lines)
         # A candidate that answered itself needs the model no more than a
@@ -1319,7 +1329,7 @@ class GuiController:
         )
 
         title = str(feature.get("displayLabel") or feature.get("title") or self._state.title)
-        primary_source = source_entries[0]
+        primary_source = source_candidates[0]
         session = PreparedSession(
             session_id=uuid4().hex[:8],
             title=title,
@@ -1415,7 +1425,7 @@ class GuiController:
         target_lines = []
         if target_entry is not None:
             target_path = await self._aggregator.download(target_entry)
-            target_lines = load_subtitle_file(target_path, checks=checks)
+            target_lines = load_subtitle_file(target_path, target_entry.language, checks=checks)
 
         title = str(feature.get("displayLabel") or feature.get("title") or self._state.title)
         session = PreparedSession(
@@ -1929,7 +1939,7 @@ class GuiController:
                 break
             try:
                 path = await asyncio.wait_for(self._aggregator.download(entry), remaining)
-                rival_lines = load_subtitle_file(path)
+                rival_lines = load_subtitle_file(path, entry.language)
             except Exception as error:
                 # Deliberately without a traceback: a subtitle that fails to parse
                 # can carry the offending line into one, and this log records
