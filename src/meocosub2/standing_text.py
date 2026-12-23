@@ -89,9 +89,8 @@ class _Place:
     def is_read_as(self, key: str, line: OcrLine, confirmed: bool) -> bool:
         if not _same_place(self.line, line):
             return False
-        # A misread of small or standing text is still that text. A tall line that settled on
-        # other words may be new dialogue.
-        tolerant = self.small or (self.standing and not confirmed)
+        # One differing read is a misread. Words that settle are new text, however similar.
+        tolerant = not confirmed and (self.small or self.standing)
         return key == self.key or (tolerant and _alike(key, self.key))
 
     def weigh(self, key: str, line: OcrLine) -> None:
@@ -206,8 +205,9 @@ class StandingText:
     ) -> bool:
         for key, line in settled:
             if _overlap(place.line, line):
-                # Other words in this spot show that it was dialogue after all.
-                if not place.is_read_as(key, line, True) and place.key not in key:
+                # Other words in this spot show that it was dialogue after all. Similar ones
+                # can be a misread that lasted, so they do not.
+                if not _alike(key, place.key) and place.key not in key:
                     return False
             else:
                 place.weigh(key, line)

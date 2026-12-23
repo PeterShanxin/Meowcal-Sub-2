@@ -126,6 +126,14 @@ def test_other_words_in_its_place_make_it_dialogue_again():
     assert play([[SMALL_MARK]] * 3, standing) == ["SkyView TV"] * 3
 
 
+def test_a_small_sign_that_changes_is_passed_on_again():
+    sign, changed = (OcrLine(f"Room 10{n}", 1250, 96, 110, 27) for n in (1, 2))
+    standing = StandingText()
+    play([read for _, read in scene(sign, 6)], standing)
+    assert play([[sign]] * 3, standing) == [""] * 3
+    assert play([[changed]] * 4, standing) == ["", *["Room 102"] * 3]
+
+
 def test_a_new_capture_area_starts_again():
     standing = StandingText()
     standing.follow((0, 0, 1440, 220))
