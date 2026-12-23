@@ -13,6 +13,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - Without a subtitle file, a caption that appears in two steps is translated as one line. The strip no longer shows the first half on its own and then the full line.
 - Choose from 38 local translation targets in the studio or Capture settings. Search by language name or code. Changing the source selects its subtitle reader. Translation quality varies by pair.
 - **Settings → Check & Repair** checks translation, acceleration, subtitle recognition and subtitle matching. It shows live progress, restores available local copies first, and offers downloads for remaining issues. On supported devices you can also install acceleration here after skipping the first offer.
+- When the screen reader gets several characters of a line wrong, live translation no longer stays blank for that line and the ones after it.
 - Local translation measures performance and chooses between CPU, GPU, and a
   supported NPU. Among those fast enough for subtitles, it picks the one that
   uses the least CPU and memory. When an existing installation needs an optional
@@ -36,6 +37,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - 没有字幕文件时，分两步出现的字幕会当成一句来翻译，不再先单独显示半句、再出整句。
 - 工作室和画面捕获设置可选择 38 种本地翻译目标语言和变体，支持按名称或代码搜索。更改原文语言会选用对应的字幕识别器。翻译质量随语言组合而异。
 - **设置 → 检查与修复**可检查翻译、翻译加速、字幕识别和字幕匹配。界面显示实时进度，优先使用本机副本修复，仍缺文件时再询问是否下载。支持加速的设备此前若跳过安装，也能在这里补装。
+- 屏幕文字认错几个字时，实时翻译不会再让这一句和后面几句一直空着。
 - 本地翻译会实测性能，在 CPU、GPU 和受支持的 NPU 之间选择。在速度够用的选项中，优先选占用 CPU 和内存最少的。旧版升级后，如果设备可用的加速组件尚未安装，点**开始识别并同步**并确认选区后，应用会对该组件提示一次。点**跳过并开始**即可用现有配置继续。
 - 停止同步后，可在**设置 → 翻译 → 翻译加速**下载组件或重新校准。开始时如果可选组件下载失败，应用会恢复本地翻译，并在控制栏提示。如果设置页提示当前使用 CPU、需要重启，请重启应用后再重新校准。
 
