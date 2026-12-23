@@ -3,6 +3,7 @@ import { type AppUpdateCheck, isTauri, tauri } from "../hooks/use-tauri";
 import { useUpdatePercent } from "../hooks/use-update-percent";
 import { localizeError, t } from "../i18n";
 import { installingLabel, requestAppUpdate } from "../lib/app-updates";
+import "./update-actions.css";
 
 export function UpdatePrompt({ visible }: { visible: boolean }): JSX.Element | null {
   const [status, setStatus] = useState<AppUpdateCheck | null>(null);
@@ -83,12 +84,14 @@ export function UpdatePrompt({ visible }: { visible: boolean }): JSX.Element | n
       )}
       {error && <p style={{ color: "var(--danger-text)", fontSize: 12 }}>{localizeError(error)}</p>}
       <div
-        className="acceleration-actions"
-        style={{ justifyContent: "flex-start", marginTop: store || portable ? 12 : 0 }}
+        className="acceleration-actions update-actions"
+        style={{ marginTop: store || portable ? 12 : 0 }}
       >
         <button
           type="button"
           className="acceleration-primary"
+          data-downloading={percent === null ? undefined : ""}
+          style={percent === null ? undefined : { backgroundSize: `${percent}% 100%` }}
           disabled={installing}
           onClick={() => void install()}
         >

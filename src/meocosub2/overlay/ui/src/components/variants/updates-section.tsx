@@ -4,6 +4,7 @@ import { type AppUpdateCheck, tauri } from "../../hooks/use-tauri";
 import { useUpdatePercent } from "../../hooks/use-update-percent";
 import { localizeError, localizeMessage, t } from "../../i18n";
 import { installingLabel, requestAppUpdate } from "../../lib/app-updates";
+import "../update-actions.css";
 
 export function UpdatesSection(): JSX.Element {
   const [status, setStatus] = useState<AppUpdateCheck | null>(null);
@@ -75,7 +76,7 @@ export function UpdatesSection(): JSX.Element {
           {localizeError(error)}
         </p>
       )}
-      <div className="acceleration-actions" style={{ justifyContent: "flex-start", marginTop: 0 }}>
+      <div className="acceleration-actions update-actions" style={{ marginTop: 0 }}>
         <button type="button" disabled={checking || installing} onClick={() => void check()}>
           {checking ? t("Checking…") : t("Check for updates")}
         </button>
@@ -83,6 +84,8 @@ export function UpdatesSection(): JSX.Element {
           <button
             type="button"
             className="acceleration-primary"
+            data-downloading={percent === null ? undefined : ""}
+            style={percent === null ? undefined : { backgroundSize: `${percent}% 100%` }}
             disabled={checking || installing}
             onClick={() => void install(status)}
           >
