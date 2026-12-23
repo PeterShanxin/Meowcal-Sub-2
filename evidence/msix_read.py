@@ -6,9 +6,11 @@ n = ctypes.c_uint32(256); b = ctypes.create_unicode_buffer(256)
 rc = ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(n), b)
 with open(sys.argv[1], "w", encoding="utf-8") as f:
     print("package", rc, b.value, file=f)
-    for h in L.windows(): print(W.read_media(h), file=f)
-    try:
-        from contextlib import ExitStack
-        rt = W._runtime(); rt.RoInitialize(1)
-        print("sessions", W._read_sessions(rt), file=f)
-    except OSError as e: print("ERROR", e, file=f)
+    import time
+    from contextlib import ExitStack
+    rt = W._runtime(); rt.RoInitialize(1)
+    for limit in (.2, 5, .2, .2):
+        W.READ_DEADLINE_S = limit; t = time.perf_counter()
+        try: r = W._read_sessions(rt)
+        except OSError as e: r = repr(e)
+        print(limit, round((time.perf_counter() - t) * 1000), "ms", r, file=f)
