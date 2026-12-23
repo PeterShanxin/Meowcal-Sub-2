@@ -215,19 +215,22 @@ The shared language picker reduced the palette from 1,623 to 1,495 lines,
 Settings from 1,356 to 1,355 and the studio app from 1,745 to 1,728. Using the
 catalog when searching reduced the controller from 2,114 to 2,110 lines.
 
+Moving the live controls to their own shell module reduced `main.rs` from 1,183
+to 1,063 lines and `overlay_window.rs` from 443 to 315.
+
 ## Lint budgets
 
 | Tool | Budget | State |
 | --- | ---: | --- |
 | Ruff | 0 | clean |
 | Clippy (`-D warnings`) | 0 | clean |
-| Biome | 14 | debt, described below |
+| Biome | 13 | debt, described below |
 
 Ruff and Clippy are at zero and enforced at zero, so neither needs a budget so
 much as a floor under it. Budgets ratchet the same way ceilings do: beating one
 means lowering it in the same change.
 
-Biome's 14 are pre-existing findings in the studio UI, deliberately not fixed
+Biome's 13 are pre-existing findings in the studio UI, deliberately not fixed
 inside a formatting change:
 
 | Rule | Count | Why it is held rather than fixed |
@@ -237,7 +240,6 @@ inside a formatting change:
 | `suspicious/useIterableCallbackReturn` | 3 | `forEach` callbacks returning values |
 | `complexity/noImportantStyles` | 3 | deliberate CSS overrides |
 | `suspicious/noArrayIndexKey` | 1 | needs a stable identity to key on |
-| `a11y/noSvgWithoutTitle` | 1 | a decorative icon |
 | `a11y/noAutofocus` | 1 | the palette focusing its own search field is the intent |
 
 Sixteen findings of `a11y/useButtonType` were fixed rather than budgeted: the

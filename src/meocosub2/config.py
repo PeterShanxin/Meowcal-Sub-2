@@ -36,7 +36,7 @@ def normalize_ui_language(value: object) -> str:
 # way. Past a few seconds the plate is describing a different scene, so a wider
 # range would only let a mis-tap look like a broken session.
 MAX_SYNC_BIAS_MS = 3000
-# The size of one press of the dock's timing control. Small enough to correct a
+# The size of one press of the live timing control. Small enough to correct a
 # plate that reads a beat early, large enough that correcting takes a few taps.
 SYNC_BIAS_STEP_MS = 100
 # The default before capture pacing was measured; an install still on it never chose it.
@@ -94,7 +94,7 @@ def normalize_sync_bias_ms(value: Any, fallback: int = 0) -> int:
     """The viewer's timing offset, rounded to a press and held to the range.
 
     Every way in goes through here - the stored file, a config save, and the
-    control in the dock - so a hand-edited config cannot put the plate somewhere
+    live timing control - so a hand-edited config cannot put the plate somewhere
     no button could.
     """
     bias = _coerce_int(value, fallback)

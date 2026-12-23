@@ -369,7 +369,7 @@ def test_result_arrows_move_real_focus_without_capturing_filter_keys(search_serv
         filter_button.focus()
         page.keyboard.press("ArrowDown")
         expect(filter_button).to_be_focused()
-        expect(page.locator('.work-row[data-row-active="true"]')).to_have_count(0)
+        expect(page.locator('.work-row[data-focused="true"]')).to_have_count(0)
         page.keyboard.press("Tab")
         expect(page.locator(".work-row").first).to_be_focused()
         page.keyboard.press("ArrowRight")
@@ -1062,18 +1062,20 @@ def test_tab_moves_on_from_the_palette_after_its_last_tab(tmp_path):
         assert page.evaluate("document.activeElement.dataset.palette") is None
 
 
-def test_live_dock_shows_the_session_warning_and_keeps_it_after_stop(tmp_path):
+def test_live_controls_show_the_session_warning_and_keep_it_after_stop(tmp_path):
     server = _prepared_server(tmp_path)
     warning = "PP-OCRv6 could not start. Using Windows OCR."
     server.controller._state.status = "running"
     server.controller._state.warning_message = warning
     with _studio(server, 1280, 900) as page:
-        page.get_by_role("button", name="Show warning").press("Enter")
         expect(page.get_by_text(warning)).to_be_visible()
         expect(page.get_by_role("button", name="Stop sync")).to_have_count(0)
 
         page.get_by_role("button", name="Hide warning").press("Enter")
         expect(page.get_by_text(warning)).to_have_count(0)
+        page.get_by_role("button", name="Show warning").press("Enter")
+        expect(page.get_by_text(warning)).to_be_visible()
+        page.get_by_role("button", name="Hide warning").press("Enter")
         page.get_by_role("button", name="Stop sync").press("Enter")
 
         expect(page.get_by_role("button", name="Start OCR and sync")).to_be_visible()
@@ -1109,3 +1111,105 @@ def test_plate_restores_the_current_line_and_silence_after_reconnecting(search_s
         sockets[-1].close()
         expect(line).to_have_text("Next cue")
         expect(line).to_have_class(re.compile("is-provisional"))
+
+
+def _row_look(row):
+    return row.evaluate(
+        """(row) => {
+          const style = getComputedStyle(row);
+          const text = document.createRange();
+          text.selectNodeContents(row);
+          return {
+            fill: style.backgroundColor,
+            ring: style.boxShadow,
+            edge: style.borderLeftWidth,
+            textLeft: text.getBoundingClientRect().left,
+          };
+        }"""
+    )
+
+
+def test_result_states_look_different_without_moving_the_text(search_server):
+    with _studio(search_server, 1280, 900) as page:
+        search = _search(page, "Paper")
+        page.get_by_text("Paper Lanterns").click()
+        page.get_by_text("Paper.Lanterns.2021.WEB-DL.1080p.en.srt").click()
+        expect(search).to_have_attribute("placeholder", "Filter target subtitles…")
+        search.press("Shift+Tab")
+        rows = page.locator(".palette-result")
+        picked = rows.filter(has_text="Paper.Lanterns.2021.WEB-DL.1080p.en.srt")
+        expect(picked).to_have_attribute("aria-pressed", "true")
+
+        page.mouse.move(1, 1)
+        states = {}
+        for focused in ("true", "false"):
+            for pressed in ("true", "false"):
+                picked.evaluate(
+                    "(row, [f, p]) => { row.dataset.focused = f; row.ariaPressed = p; }",
+                    [focused, pressed],
+                )
+                states[focused, pressed] = _row_look(picked)
+        picked.hover()
+        states["hover"] = _row_look(picked)
+
+        assert {look["edge"] for look in states.values()} == {"0px"}
+        assert len({look["textLeft"] for look in states.values()}) == 1
+        plain, hover = states["false", "false"], states["hover"]
+        chosen, focused = states["false", "true"], states["true", "false"]
+        assert plain["ring"] == hover["ring"] == "none"
+        assert len({plain["fill"], hover["fill"], chosen["fill"]}) == 3
+        assert len({plain["ring"], chosen["ring"], focused["ring"]}) == 3
+
+
+def test_plate_fits_its_window_to_the_line_and_carries_no_mark(search_server):
+    with _studio(search_server, 900, 500) as page:
+        page.add_init_script(
+            """window.fits = [];
+            window.__TAURI__ = { core: { invoke: async (command, size) => {
+              if (command === "fit_overlay") window.fits.push(size);
+            } } };"""
+        )
+        sent = []
+        page.route_web_socket("**/ws/app*", sent.append)
+        page.goto(urljoin(page.url, f"/overlay?token={TEST_TOKEN}"))
+        for text, source in (("Short", "target"), ("A much longer line", "translated")):
+            sent[-1].send(json.dumps({"type": "subtitle", "text": text, "source": source}))
+            expect(page.locator("#plate")).to_have_text(text)
+        page.wait_for_function("window.fits.length === 2")
+        short, longer = page.evaluate("window.fits")
+        assert short["widthCss"] < longer["widthCss"] < 900
+        assert short["heightCss"] == longer["heightCss"]
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [
+        ((1180, 600), (1270, 660)),
+        ((1180, 4), (1270, 60)),
+        ((20, 600), (400, 660)),
+        ((1200, 2), (1278, 718)),
+    ],
+    ids=["right edge", "top right corner", "left", "full height"],
+)
+def test_selector_buttons_stay_on_screen(search_server, start, end):
+    with _studio(search_server, 1280, 720) as page:
+        page.add_init_script(
+            """window.__TAURI__ = {
+              core: { invoke: async () => null },
+              event: { listen: async () => () => {} },
+            };"""
+        )
+        page.goto(urljoin(page.url, "/static/selector.html"))
+        page.mouse.move(*start)
+        page.mouse.down()
+        page.mouse.move(*end, steps=3)
+        page.mouse.up()
+        toolbar = page.locator("#selector-toolbar").bounding_box()
+        assert toolbar["x"] >= 0 and toolbar["x"] + toolbar["width"] <= 1280
+        assert toolbar["y"] >= 0 and toolbar["y"] + toolbar["height"] <= 720
+        assert toolbar["height"] < 80, "the buttons wrapped"
+        box = page.locator("#selection-box").bounding_box()
+        if box["height"] < 600:
+            above = toolbar["y"] + toolbar["height"] <= box["y"]
+            assert above or toolbar["y"] >= box["y"] + box["height"]
+        page.get_by_role("button", name="Confirm").click(trial=True)
