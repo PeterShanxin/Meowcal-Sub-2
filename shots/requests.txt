@@ -1,0 +1,34 @@
+03:29:20 [cut] /cut range=None -> 200
+03:29:20 [cut] /origin/latest.json range=None -> 200
+03:29:20 [cut] /origin/latest.json range=None -> 200
+03:29:20 [cut] /origin/v9.9.9/setup.exe range=None -> 200
+         sent 0..16844595 of 42111488
+03:29:21 [cut] /origin/latest.json range=None -> 200
+03:29:22 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+03:29:26 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+03:29:34 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+03:29:50 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+03:29:50 [cut] /mirror/v9.9.9/setup.exe range=None -> 404
+03:29:50 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+03:29:52 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+03:29:56 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+03:30:04 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+03:30:04 [cut] /mirror/v9.9.9/setup.exe range=None -> 404
+03:30:04 [mirror] /mirror range=None -> 200
+03:30:04 [mirror] /origin/latest.json range=None -> 503
+03:30:04 [mirror] /mirror/latest.json range=None -> 200
+03:30:04 [mirror] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+03:30:06 [mirror] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+03:30:10 [mirror] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+03:30:18 [mirror] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+03:30:18 [mirror] /mirror/v9.9.9/setup.exe range=None -> 200
+         sent 0..12633446 of 42111488
+03:30:38 [mirror] /mirror/v9.9.9/setup.exe range=bytes=12633446- -> 206
+         sent 12633446..42111488 of 42111488
+03:31:27 [mirror] /origin/latest.json range=None -> 503
+03:31:27 [mirror] /mirror/latest.json range=None -> 200
+03:31:28 [mirror] /origin/latest.json range=None -> 503
+03:31:28 [mirror] /mirror/latest.json range=None -> 200
+03:31:28 [mirror] /origin/v9.9.9/setup.exe range=None -> 503
+03:31:28 [mirror] /mirror/v9.9.9/setup.exe range=None -> 200
+         client left: [WinError 10054] An existing connection was forcibly closed by the remote host
