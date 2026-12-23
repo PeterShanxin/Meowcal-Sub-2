@@ -6,7 +6,7 @@ This policy covers the Meowcal Sub 2 Windows app, provided by Shanxin Li.
 
 ## Watching a video
 
-When you start a session, the app reads the subtitle area you select. It can also sample the surrounding player picture to detect motion and ask Windows for audio session activity and volume levels to help detect pauses. It does not record microphone audio or the soundtrack. Text recognition, dialogue matching and translation run on your PC. The app does not send screen images, recognized dialogue or translations to a cloud translation service.
+When you start a session, the app reads the subtitle area you select. It can also sample the surrounding player picture to detect motion and ask Windows for audio session activity and volume levels to help detect pauses. For the same purpose it reads the title of the window you are watching and the titles and playing or paused state that media players report to Windows. It compares these titles in memory and does not store or send them. It does not record microphone audio or the soundtrack. Text recognition, dialogue matching and translation run on your PC. The app does not send screen images, recognized dialogue or translations to a cloud translation service.
 
 ## Subtitle services and downloads
 

@@ -10,6 +10,7 @@
 - A short status beside the strip says when the subtitle file matches the video, with the title and episode, and when there is no match yet and AI translates the screen. The live controls keep showing it.
 - The strip no longer carries a **SUB** or **AI** mark. Lines from the local model stay in italics and slightly dimmer.
 - The capture selector keeps **Confirm** and **Cancel** on screen when the box is near an edge, and the studio window no longer grows a little each time a session stops.
+- When you watch in a browser with a subtitle file, subtitles keep time through a still picture with sound and through black scenes, and stop as soon as you pause, even on a black screen.
 - The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a backup source. Settings shows the size and the time left.
 - Without a subtitle file, a caption that appears in two steps is treated as one line, and its full translation replaces the first half at once.
 - Without a subtitle file, translation between Chinese and English keeps the names of people and places the same from line to line. A name settles after it has appeared once or twice, so its first lines can still differ.
@@ -34,6 +35,7 @@ See the [release notes](docs/releases/v0.5.0.md).
 - 字幕匹配上视频时，字幕条旁边会短暂显示片名和集数；暂时没匹配上、先由 AI 翻译屏幕文字时也会说明。之后在控制栏里随时能看到。
 - 字幕条上不再有“字幕”或“AI”角标。本地模型翻译的行仍然是斜体，颜色稍暗。
 - 框选靠近屏幕边缘时，**确认**和**取消**会留在屏幕内；停止同步后，工作室窗口也不会再每次变大一点。
+- 在浏览器里跟着字幕文件看片时，画面静止但有声音，或者整段黑屏，字幕都会继续按时间走；一按暂停就停住，黑屏时暂停也一样。
 - 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能改用备用下载源。设置里会显示大小和剩余时间。
 - 没有字幕文件时，分两步出现的字幕会当成一句来翻译，整句译好后立刻换掉前半句。
 - 没有字幕文件时，中英互译会让人名、地名前后译得一致。名字出现一两次后译名才定下来，所以头一两句仍可能不同。

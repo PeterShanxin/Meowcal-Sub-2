@@ -7,6 +7,7 @@ from PIL import Image
 
 import meocosub2.playback_capture as capture
 from meocosub2.audio_observation import AudioObservation, AudioSession
+from meocosub2.media_observation import PAUSED, MediaSession, WindowIdentity
 from meocosub2.player_window import PlayerWindow, VisualContext
 from meocosub2.timeline import PlaybackState
 
@@ -168,3 +169,62 @@ async def test_failed_capture_resets_observation_and_reports_capture_failure(mon
     with pytest.raises(capture.PlaybackCaptureError):
         await probe.capture(grab, (0, 0, 640, 480), 0)
     observer.reset.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_the_player_report_of_the_captured_browser_window_reaches_the_observer(monkeypatch):
+    now = 0.0
+    context = VisualContext(11, (0, 0, 640, 360), 77)
+    window = WindowIdentity("Chrome", "Rainfall - Google Chrome")
+    monkeypatch.setattr(capture, "monotonic", lambda: now)
+    monkeypatch.setattr(capture, "find_player_window", lambda _: None)
+    monkeypatch.setattr(capture, "find_visual_context", lambda _: context)
+    monkeypatch.setattr(capture, "read_audio_sessions", lambda: None)
+    reader = MagicMock(return_value=(window, [MediaSession("Chrome", "Rainfall", PAUSED)]))
+    monkeypatch.setattr(capture, "read_media", reader)
+    observer = MagicMock()
+    probe = capture.PlaybackCapture(observer)
+
+    async def report():
+        await probe.capture(lambda _: Image.new("RGB", (640, 360)), (0, 300, 640, 60), now)
+        return observer.observe.call_args.kwargs["playing"]
+
+    assert await report() is False
+    reader.assert_called_once_with(77)
+    now = 0.1
+    await report()
+    assert reader.call_count == 1
+    now, reader.return_value = 0.6, None
+    assert await report() is None
+
+
+@pytest.mark.asyncio
+async def test_a_desktop_player_is_not_asked_for_its_report(monkeypatch):
+    player = PlayerWindow(11, (0, 0, 640, 480))
+    monkeypatch.setattr(capture, "find_player_window", lambda _: player)
+    monkeypatch.setattr(capture, "read_audio_sessions", lambda: [AudioSession(11, 1, 0.5)])
+    reader = MagicMock(side_effect=AssertionError("its own sound is already attributed"))
+    monkeypatch.setattr(capture, "read_media", reader)
+    probe = capture.PlaybackCapture()
+    await probe.capture(lambda _: Image.new("RGB", (640, 480)), player.region, 0)
+    reader.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_hung_player_report_does_not_hold_up_the_frame_or_pile_up_readers(monkeypatch):
+    release, calls = threading.Event(), []
+
+    def hung(_window):
+        calls.append(1)
+        release.wait(5)
+
+    monkeypatch.setattr(capture, "read_media", hung)
+    monkeypatch.setattr(capture, "MEDIA_TIMEOUT_S", 0.01)
+    probe = capture.PlaybackCapture()
+    context = VisualContext(11, (0, 0, 640, 360), 77)
+    try:
+        assert await probe._read_playing(context) is None
+        assert await probe._read_playing(context) is None
+        assert len(calls) == 1
+    finally:
+        release.set()
