@@ -1,0 +1,39 @@
+01:59:15 [healthy] /healthy range=None -> 200
+01:59:15 [healthy] /origin/latest.json range=None -> 200
+01:59:15 [corrupt] /corrupt range=None -> 200
+01:59:15 [corrupt] /origin/latest.json range=None -> 200
+01:59:15 [corrupt] /origin/v9.9.9/setup.exe range=None -> 200
+         sent 0..42111488 of 42111488
+01:59:15 [corrupt] /mirror/v9.9.9/setup.exe range=None -> 404
+01:59:15 [corrupt] /origin/v9.9.9/setup.exe range=None -> 200
+         sent 0..42111488 of 42111488
+01:59:16 [corrupt] /mirror/v9.9.9/setup.exe range=None -> 404
+01:59:16 [cut] /cut range=None -> 200
+01:59:16 [cut] /origin/latest.json range=None -> 200
+01:59:16 [cut] /origin/v9.9.9/setup.exe range=None -> 200
+         sent 0..16844595 of 42111488
+01:59:16 [cut] /origin/latest.json range=None -> 200
+01:59:18 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+01:59:22 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+01:59:30 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+01:59:46 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+01:59:46 [cut] /mirror/v9.9.9/setup.exe range=None -> 404
+01:59:46 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+01:59:48 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+01:59:52 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+02:00:00 [cut] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 503
+02:00:00 [cut] /mirror/v9.9.9/setup.exe range=None -> 404
+02:00:00 [healthy] /healthy range=None -> 200
+02:00:00 [healthy] /origin/latest.json range=None -> 200
+02:00:00 [healthy] /origin/v9.9.9/setup.exe range=bytes=16844595- -> 206
+         sent 16844595..42111488 of 42111488
+02:00:06 [mirror] /mirror range=None -> 200
+02:00:06 [mirror] /origin/latest.json range=None -> 503
+02:00:06 [mirror] /mirror/latest.json range=None -> 200
+02:00:06 [mirror] /origin/latest.json range=None -> 503
+02:00:06 [mirror] /mirror/latest.json range=None -> 200
+02:00:06 [mirror] /origin/v9.9.9/setup.exe range=None -> 503
+02:00:06 [mirror] /mirror/v9.9.9/setup.exe range=None -> 200
+         sent 0..12633446 of 42111488
+02:03:26 [mirror] /mirror/v9.9.9/setup.exe range=bytes=12633446- -> 206
+         sent 12633446..42111488 of 42111488
