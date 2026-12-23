@@ -28,7 +28,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
   the capture region. **Skip and start** uses the current setup.
 - Under **Settings → Translation → Translation acceleration**, you can get the
   component or recalibrate while sync is stopped. If the download fails during
-  Start, the app restores local translation and reports the failure in the dock.
+  Start, the app restores local translation and shows a warning beside the strip.
   If Settings asks you to restart while using CPU, restart the app before
   recalibrating.
 

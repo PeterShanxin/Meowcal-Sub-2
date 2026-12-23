@@ -6,7 +6,7 @@ body,
   height: 100%;
   overflow: hidden;
   background: rgba(4, 4, 5, 0.22);
-  font-family: var(--body-font);
+  font-family: "Segoe UI", system-ui, sans-serif;
 }
 
 .selector-root {
