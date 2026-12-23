@@ -1,7 +1,8 @@
 import type { JSX } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { tauri } from "../hooks/use-tauri";
 import { localizeMessage, t } from "../i18n";
+import type { SubtitleMatch } from "../state/mappers";
 import "./live-controls.css";
 
 // One press of the timing control. The backend rounds to its own step and
@@ -16,8 +17,12 @@ const BIAS_STEP_MS = 100;
  *
  * There is no room for a warning beside the controls, so it takes their place
  * when it arrives and its button swaps the two.
+ *
+ * What the viewer should hear about the match also shows without the controls,
+ * as a pill the shell cuts to the width of the text.
  */
 export function LiveControls({
+  match,
   warning,
   biasMs,
   onAdjustBias,
@@ -25,6 +30,7 @@ export function LiveControls({
   onSelectRegion,
   onOpenSettings,
 }: {
+  match: SubtitleMatch;
   warning: string;
   biasMs: number;
   onAdjustBias: (deltaMs: number) => void;
@@ -32,6 +38,7 @@ export function LiveControls({
   onSelectRegion: () => void;
   onOpenSettings: () => void;
 }): JSX.Element {
+  const [statusOnly, setStatusOnly] = useState(false);
   const [readingWarning, setReadingWarning] = useState(false);
   const showWarning = readingWarning && warning !== "";
 
@@ -45,9 +52,12 @@ export function LiveControls({
     let disposed = false;
     let unlisten: (() => void) | null = null;
     void tauri
-      .listen("live-controls-open", (event) => {
-        // The next look at the controls starts with the controls.
-        if (!(event as { payload?: boolean } | null)?.payload) setReadingWarning(false);
+      .listen("live-controls-view", (event) => {
+        const view = (event as { payload?: string } | null)?.payload;
+        // What is closing keeps its look until it is gone. The next look at the
+        // controls starts with the controls.
+        if (view === "closed") setReadingWarning(false);
+        else setStatusOnly(view === "status");
       })
       .then((stop) => {
         if (!stop) return;
@@ -62,15 +72,19 @@ export function LiveControls({
   }, []);
 
   return (
-    <div className="live-controls">
+    <div className="live-controls" data-status-only={statusOnly}>
+      <StatusPill match={match} />
       {showWarning ? (
         <p role="status" className="live-controls-warning" title={localizeMessage(warning)}>
           {localizeMessage(warning)}
         </p>
       ) : (
         <>
+          <p role="status" className="live-controls-status" title={match.title || undefined}>
+            <MatchText match={match} />
+          </p>
           <BiasControl biasMs={biasMs} onAdjust={onAdjustBias} />
-          <div className="live-controls-group" data-fill>
+          <div className="live-controls-group">
             <button type="button" onClick={onSelectRegion}>
               {t("Region")}
             </button>
@@ -92,6 +106,40 @@ export function LiveControls({
         />
       )}
     </div>
+  );
+}
+
+function MatchText({ match }: { match: SubtitleMatch }): JSX.Element {
+  return (
+    <>
+      <span>{match.label}</span>
+      {match.title && <span className="live-controls-title">{match.title}</span>}
+      {match.episode && <span className="live-controls-episode">{match.episode}</span>}
+    </>
+  );
+}
+
+/** The status on its own, drawn at the width it needs in the middle of the window.
+ *
+ * Losing the place for a line or two is ordinary, at every seek for one, so
+ * matching again is only announced after the viewer was told it had stopped.
+ */
+function StatusPill({ match }: { match: SubtitleMatch }): JSX.Element {
+  const pill = useRef<HTMLParagraphElement>(null);
+  const announced = useRef<SubtitleMatch["state"] | null>(null);
+
+  useLayoutEffect(() => {
+    const { state } = match;
+    if (state === announced.current || (state === "matching" && announced.current)) return;
+    announced.current = state;
+    const width = pill.current?.getBoundingClientRect().width ?? 0;
+    void tauri.peekLiveStatus(Math.ceil(width)).catch(() => undefined);
+  }, [match]);
+
+  return (
+    <p ref={pill} aria-hidden className="live-controls-pill">
+      <MatchText match={match} />
+    </p>
   );
 }
 

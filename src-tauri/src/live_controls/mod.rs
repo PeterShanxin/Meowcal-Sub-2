@@ -1,9 +1,10 @@
 //! The live controls: what the studio window is while a session runs.
 //!
 //! The window is clipped to nothing at rest, so the subtitle plate is all that
-//! is on screen. It opens beside the plate when the pointer moves over the
-//! plate, when the viewer brings the app forward, and for a moment when a
-//! session starts or reports a warning.
+//! is on screen. The controls open beside the plate when the pointer moves over
+//! the plate, when the viewer brings the app forward, and for a moment when a
+//! session reports a warning. When a session starts, or finds or loses its place
+//! in the subtitle file, a narrower pill says so in the same spot.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -15,25 +16,31 @@ use crate::overlay_window::{cursor_position, raise_topmost, PlacedPlate, Rect};
 mod bounds;
 mod visibility;
 mod window;
-use visibility::{Seen, Visibility};
+use bounds::middle;
+use visibility::{Seen, View, Visibility};
 pub use window::unclip;
 use window::{clip, is_covered, restore_without_focus};
 
-/// How long the controls stay up when a session starts, so the viewer learns
-/// where they are.
-pub const START_PEEK: Duration = Duration::from_secs(4);
+/// How long the controls stay up after the capture selector closes.
+pub const RESELECT_PEEK: Duration = Duration::from_secs(4);
 /// How long they stay up on their own to show a new warning.
 pub const WARNING_PEEK: Duration = Duration::from_secs(8);
 
+/// Time to read one short status.
+const STATUS_PEEK: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(90);
 const FRAME: Duration = Duration::from_millis(12);
 const FRAMES: u32 = 12;
+/// Time for the page to draw what is about to be uncovered.
+const DRAW: Duration = Duration::from_millis(40);
 
 /// What asks for the controls other than the pointer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Request {
     /// Show them for this long.
     Peek(Duration),
+    /// Show only the session's status, which needs this width in CSS pixels.
+    Status(f64),
     /// Keep them up until the app loses focus or the pointer visits and leaves.
     Hold,
 }
@@ -80,7 +87,11 @@ impl LiveControls {
     ) -> Result<(), String> {
         let ticket = self.retire_watcher()?;
         clip(window, 0)?;
-        self.request(Request::Peek(START_PEEK));
+        // The page may already have asked to show the first status. Anything else
+        // was asked before there was a session.
+        if let Ok(mut slot) = self.request.lock() {
+            slot.take_if(|request| !matches!(request, Request::Status(_)));
+        }
         tauri::async_runtime::spawn(watch(app.clone(), self.clone(), ticket, plate));
         Ok(())
     }
@@ -98,6 +109,8 @@ async fn watch(
 ) {
     let mut visibility = Visibility::default();
     let mut shown: Option<Rect> = None;
+    let mut view = View::Closed;
+    let mut uncovered = 0;
     while controls.is_current(ticket) {
         let placed = plate.lock().ok().and_then(|plate| *plate);
         if let (Some(placed), Some(window)) = (placed, app.get_webview_window("main")) {
@@ -109,38 +122,55 @@ async fn watch(
             let seen = Seen {
                 pointer,
                 focused: window.is_focused().unwrap_or(false),
+                scale: placed.scale,
                 request: controls
                     .request
                     .lock()
                     .ok()
                     .and_then(|mut slot| slot.take()),
             };
-            let was_open = visibility.is_open();
-            let open = visibility.update(Instant::now(), seen, placed.visible_rect(), at);
-            if open {
-                keep_in_place(&app, &controls, ticket, at, placed.visible_rect(), was_open);
+            let next = visibility.update(Instant::now(), seen, placed.visible_rect(), at);
+            let width = match next {
+                View::Closed => 0,
+                View::Status(css) => middle(at, css * placed.scale).width,
+                View::Controls => at.width,
+            };
+            if next != View::Closed {
+                keep_in_place(
+                    &app,
+                    &controls,
+                    ticket,
+                    at,
+                    placed.visible_rect(),
+                    uncovered,
+                );
                 shown = Some(at);
             }
-            if open != was_open {
-                let _ = app.emit("live-controls-open", open);
-                animate(&app, &controls, ticket, at.width, open).await;
+            if next != view {
+                let _ = app.emit("live-controls-view", next.name());
+                if next != View::Closed {
+                    tokio::time::sleep(DRAW).await;
+                }
             }
-            if !open {
+            if width != uncovered {
+                animate(&app, &controls, ticket, uncovered, width).await;
+            }
+            if next == View::Closed {
                 shown = None;
             }
+            (view, uncovered) = (next, width);
         }
         tokio::time::sleep(POLL).await;
     }
 }
 
-/// Uncover or cover the window a frame at a time.
+/// Change how much of the window is uncovered, a frame at a time.
 ///
 /// Only the clip changes. Resizing a webview window once per frame tears it.
-async fn animate(app: &AppHandle, controls: &LiveControls, ticket: u64, width: i32, open: bool) {
+async fn animate(app: &AppHandle, controls: &LiveControls, ticket: u64, from: i32, to: i32) {
     for frame in 1..=FRAMES {
-        let covered = ease_out(f64::from(frame) / f64::from(FRAMES));
-        let part = if open { covered } else { 1.0 - covered };
-        let visible = (f64::from(width) * part).round() as i32;
+        let part = ease_out(f64::from(frame) / f64::from(FRAMES));
+        let visible = from + (f64::from(to - from) * part).round() as i32;
         on_window(app, controls, ticket, "clip", move |window| {
             clip(window, visible)
         });
@@ -159,7 +189,7 @@ fn keep_in_place(
     ticket: u64,
     at: Rect,
     plate: Rect,
-    uncovered: bool,
+    uncovered: i32,
 ) {
     on_window(app, controls, ticket, "place", move |window| {
         restore_without_focus(window)?;
@@ -184,11 +214,12 @@ fn keep_in_place(
                 .map_err(|e| e.to_string())?;
             // The clip keeps the old size, for example after a move to a monitor
             // with another scale. On the way to opening, `animate` sets it.
-            if uncovered {
-                clip(window, at.width)?;
+            if uncovered > 0 {
+                clip(window, uncovered)?;
             }
         }
-        if at.overlaps(plate) || is_covered(window, at)? {
+        let visible = middle(at, f64::from(uncovered));
+        if uncovered == 0 || visible.overlaps(plate) || is_covered(window, visible)? {
             raise_topmost(window)?;
         }
         Ok(())

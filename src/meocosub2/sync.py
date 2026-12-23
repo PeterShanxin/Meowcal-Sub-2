@@ -20,6 +20,7 @@ from meocosub2.config import AppConfig
 from meocosub2.engine import EngineInstallError, EngineStartError
 from meocosub2.gapfill import fill_gaps
 from meocosub2.live_translation import LiveTranslator
+from meocosub2.match_status import AGREEING_LINES, MatchReport, MatchStatus
 from meocosub2.matcher import BOTH, FOLLOW_GRACE_MS, SubtitleMatcher
 from meocosub2.models import MatchResult, SourceSubtitleCandidate, SubtitleLine
 from meocosub2.ocr_fallback import run_ocr_fallback
@@ -567,6 +568,7 @@ async def run_session_loop(
     broadcast: Broadcast,
     debug_broadcast: DebugBroadcast | None = None,
     region_source: RegionSource | None = None,
+    match_report: MatchReport | None = None,
 ) -> None:
     # Read the region every frame: the live controls can reselect it without stopping.
     read_region = region_source or (lambda: tuple(config.capture_region))
@@ -604,6 +606,7 @@ async def run_session_loop(
     gate = SubtitleGate(require_stable_read=isinstance(session, DirectTranslationSession))
     playback_capture = PlaybackCapture(PlaybackObserver())
     target = session.target if isinstance(session, DirectTranslationSession) else None
+    match_status = MatchStatus(match_report, 0 if target is not None else AGREEING_LINES)
     screen = _Screen()
     pending: asyncio.Task[None] | None = None
     pending_cue: tuple[str, int, int] | None = None
@@ -957,6 +960,10 @@ async def run_session_loop(
 
             first_capture.set()
             nudge.set()
+            model_line = bool(screen.text) and not screen.matched
+            await match_status.observe(
+                session.anchored, detail, change is LineChange.NEW, model_line
+            )
 
             if debug_broadcast is not None:
                 await debug_broadcast(

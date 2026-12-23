@@ -14,7 +14,7 @@ mod ui_language;
 mod updater;
 
 use backend_process::{spawn_backend, BackendProcess};
-use live_controls::LiveControls;
+use live_controls::{LiveControls, Request, RESELECT_PEEK, WARNING_PEEK};
 use overlay_window::PlacedPlate;
 use reqwest::blocking::Client;
 use serde::Serialize;
@@ -448,9 +448,7 @@ fn cancel_area_selector(app: AppHandle, shell: State<'_, ShellState>) -> Result<
 fn close_area_selector(app: &AppHandle, shell: &ShellState) -> Result<(), String> {
     release_selector_backdrop(shell);
     // Coming back to a session shows the controls, not holds them open.
-    shell
-        .live_controls
-        .request(live_controls::Request::Peek(live_controls::START_PEEK));
+    shell.live_controls.request(Request::Peek(RESELECT_PEEK));
     let hide_result = if let Some(selector) = app.get_webview_window("selector") {
         selector.hide().map_err(|error| error.to_string())
     } else {
@@ -613,12 +611,13 @@ fn fit_overlay(
     overlay_window::place(&app, &plate)
 }
 
-/// Show the controls without the pointer, for a warning the viewer should see.
+/// Show the session's status at this width, or the controls when a warning came in.
 #[tauri::command]
-fn peek_live_controls(shell: State<'_, ShellState>) {
+fn peek_live_controls(shell: State<'_, ShellState>, status_width_css: Option<f64>) {
+    let warning = Request::Peek(WARNING_PEEK);
     shell
         .live_controls
-        .request(live_controls::Request::Peek(live_controls::WARNING_PEEK));
+        .request(status_width_css.map_or(warning, Request::Status));
 }
 
 #[tauri::command]
@@ -750,9 +749,7 @@ fn set_capture_region(
     // controls follow the plate; outside one the plate is hidden.
     if shell.plate.lock().is_ok_and(|plate| plate.is_some()) {
         let _ = show_subtitle_plate(&app, &shell, region);
-        shell
-            .live_controls
-            .request(live_controls::Request::Peek(live_controls::START_PEEK));
+        shell.live_controls.request(Request::Peek(RESELECT_PEEK));
     }
 
     release_selector_backdrop(&shell);
@@ -856,7 +853,7 @@ fn show_main(app: &AppHandle) {
 fn bring_forward(app: &AppHandle) {
     app.state::<ShellState>()
         .live_controls
-        .request(live_controls::Request::Hold);
+        .request(Request::Hold);
     show_main(app);
 }
 
