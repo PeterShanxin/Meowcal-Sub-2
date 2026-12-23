@@ -27,7 +27,8 @@ class PlaybackObserver:
     """Report motion only when changes span the selected video's image area.
 
     Reliable sustained stillness supports the practical pause heuristic. Black
-    frames and subtitle-only crops cannot. At most eight small grayscale
+    frames and subtitle-only crops cannot, unless the player itself reports
+    playing or paused. At most eight small grayscale
     thumbnails are retained; no full frames are stored here.
     """
 
@@ -39,6 +40,7 @@ class PlaybackObserver:
         self._moving_since: float | None = None
         self._history: deque[tuple[float, Image.Image]] = deque(maxlen=8)
         self._still_since: float | None = None
+        self._changing = False
         self._source_id: int | None = None
         self._confidence = PlayingConfidence()
         self.motion = False
@@ -61,6 +63,7 @@ class PlaybackObserver:
         now: float,
         audio: AudioObservation | None = None,
         source_id: int | None = None,
+        playing: bool | None = None,
     ) -> PlaybackState:
         if self._previous is not None and (region != self._region or source_id != self._source_id):
             self.reset()
@@ -116,7 +119,7 @@ class PlaybackObserver:
         # scheduling jitter, losing evidence of slow continuous motion.
         while len(self._history) > 1 and now - self._history[1][0] >= MOTION_WINDOW_S:
             self._history.popleft()
-        motion = self._motion(sample, prior, adjacent, now)
+        motion = self._motion(sample, prior, adjacent, now, reported=playing is not None)
         if motion is PlaybackState.INVALIDATED:
             self.reset()
             return motion
@@ -130,9 +133,14 @@ class PlaybackObserver:
             now,
             still_since=self._still_since,
             motion_since=self._moving_since,
+            playing=playing,
+            changing=self._changing,
         )
 
-    def _motion(self, sample, prior, adjacent: bool, now: float) -> PlaybackState:
+    def _motion(
+        self, sample, prior, adjacent: bool, now: float, *, reported: bool
+    ) -> PlaybackState:
+        self._changing = False
         midtones = sum(sample.histogram()[32:224])
         if (
             not adjacent
@@ -142,7 +150,7 @@ class PlaybackObserver:
             self._moving_pairs = 0
             self._moving_since = None
             self._still_since = None
-            if self._confidence.stopped:
+            if self._confidence.stopped and not reported:
                 return PlaybackState.INVALIDATED
             return PlaybackState.UNCERTAIN
 
@@ -153,6 +161,7 @@ class PlaybackObserver:
             if self._still_since is None:
                 self._still_since = now
             return PlaybackState.UNCERTAIN
+        self._changing = True
         self._still_since = None
         # Periodic motion can return to its oldest thumbnail while still moving
         # between captures. Other retained samples avoid that coincident baseline.
@@ -197,6 +206,7 @@ class PlaybackObserver:
         self._moving_since = None
         self._history.clear()
         self._still_since = None
+        self._changing = False
         self._source_id = None
         self._confidence.reset()
         self.motion = False
