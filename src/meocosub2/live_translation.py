@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections import OrderedDict, deque
 
@@ -10,12 +11,16 @@ from meocosub2.config import AppConfig
 from meocosub2.errors import TranslationError
 from meocosub2.matcher import SubtitleMatcher
 from meocosub2.models import PreparedRuntime
+from meocosub2.names.table import NameTable
 from meocosub2.translator import TranslationClient, open_translation_client
 
 logger = logging.getLogger(__name__)
 
 TRANSLATION_CACHE_SIZE = 64
 CONTEXT_LINES = 3
+# How long after a line is answered before the engine is asked about a name. The
+# next line usually comes later than this, so it rarely waits for the answer.
+NAME_PAUSE_S = 0.25
 # Human tracks can carry a session without the optional translation engine.
 _NO_ENGINE_WARNING = (
     "Local translation is not installed. Human subtitles remain available after a match, "
@@ -27,13 +32,20 @@ class LiveTranslator:
     """Caches translations and carries recent lines as context, like v1's session cache."""
 
     def __init__(
-        self, client: TranslationClient, source_language: str, target_language: str
+        self,
+        client: TranslationClient,
+        source_language: str,
+        target_language: str,
+        names: NameTable | None = None,
     ) -> None:
         self._client = client
         self._source_language = source_language
         self._target_language = target_language
-        self._cache: OrderedDict[str, str] = OrderedDict()
+        self._cache: OrderedDict[tuple[str, tuple[tuple[str, str], ...]], str] = OrderedDict()
         self._context: deque[str] = deque(maxlen=CONTEXT_LINES)
+        self._names = names
+        self._naming: asyncio.Task[None] | None = None
+        self._translating = 0
 
     async def translate_from_file(self, text: str, pairs: list[tuple[str, str]]) -> str:
         """Translate a line of the subtitle file, in the voice the file already uses.
@@ -50,20 +62,59 @@ class LiveTranslator:
         )
 
     async def translate(self, text: str) -> str:
-        key = SubtitleMatcher.normalize_text(text)
+        names: list[tuple[str, str]] = []
+        if self._names is not None:
+            self._names.read(text)
+            names = self._names.names_in(text)
+        # A line answered before one of its names was settled is answered again.
+        key = (SubtitleMatcher.normalize_text(text), tuple(names))
         cached = self._cache.get(key)
         if cached is not None:
             self._cache.move_to_end(key)
             return cached
-        translated = await self._client.translate(
-            text, self._source_language, self._target_language, list(self._context)
-        )
+        self._translating += 1
+        try:
+            translated = await self._client.translate(
+                text,
+                self._source_language,
+                self._target_language,
+                list(self._context),
+                names=names,
+            )
+        finally:
+            self._translating -= 1
+            self._name_in_the_pause()
         if translated:
             self._cache[key] = translated
             while len(self._cache) > TRANSLATION_CACHE_SIZE:
                 self._cache.popitem(last=False)
             self._context.append(translated)
         return translated
+
+    def _name_in_the_pause(self) -> None:
+        if self._names is not None and (self._naming is None or self._naming.done()):
+            self._naming = asyncio.create_task(self._settle_names(self._names))
+
+    async def _settle_names(self, names: NameTable) -> None:
+        """Ask what the model calls each new name while no line is waiting for it."""
+        while (request := names.next_request()) is not None:
+            await asyncio.sleep(NAME_PAUSE_S)
+            if self._translating:
+                return  # The end of that translation starts this again.
+            try:
+                answer = await self._client.translate(
+                    request.sentence, self._source_language, self._target_language
+                )
+            except TranslationError as error:
+                logger.debug("A name was left to the model (%s)", type(error).__name__)
+                answer = ""
+            names.settle(request, answer)
+
+    async def close(self) -> None:
+        if self._naming is not None:
+            self._naming.cancel()
+            await asyncio.gather(self._naming, return_exceptions=True)
+        await self._client.close()
 
 
 async def prepare_session_translation(*, required: bool) -> str:

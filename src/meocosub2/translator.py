@@ -338,6 +338,7 @@ class TranslationClient:
         target_language: str,
         context_lines: list[str] | None = None,
         pairs: list[tuple[str, str]] | None = None,
+        names: list[tuple[str, str]] | None = None,
     ) -> str:
         """Translate one line, optionally in the voice a paired file already uses.
 
@@ -356,7 +357,7 @@ class TranslationClient:
         prompt = (
             build_paired_prompt(text, source_language, target_language, pairs)
             if pairs
-            else build_prompt(text, source_language, target_language, context)
+            else build_prompt(text, source_language, target_language, context, names)
         )
         raw_completion = await self._complete(prompt)
         translated = drop_restated_context(sanitize_output(raw_completion), context)
