@@ -1116,14 +1116,15 @@ def test_match_status_fits_the_pill_and_the_live_controls(tmp_path, language):
         page.goto(urljoin(page.url, f"/?token={TEST_TOKEN}&desktopLaunch=1"))
         pill = page.locator(".live-controls-pill")
         page.wait_for_function("window.asked.length === 1 && !!window.view")
-        page.evaluate("window.view({ payload: 'status' })")
+        page.evaluate("window.view({ payload: { view: 'status', leftCss: 40 } })")
         expect(pill).to_be_visible()
         expect(page.locator(".live-controls-stop")).to_be_hidden()
+        assert pill.bounding_box()["x"] == 40
         assert page.evaluate("window.asked[0]") == pytest.approx(
             pill.bounding_box()["width"], abs=1
         )
 
-        page.evaluate("window.view({ payload: 'controls' })")
+        page.evaluate("window.view({ payload: { view: 'controls', leftCss: 0 } })")
         expect(pill).to_be_hidden()
         episode = page.locator(".live-controls-status .live-controls-episode")
         expect(episode).to_have_text("S01E02")

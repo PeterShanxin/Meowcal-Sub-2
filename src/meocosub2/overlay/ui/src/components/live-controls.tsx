@@ -10,6 +10,12 @@ import "./live-controls.css";
 // press rather than a rule about what an offset may be.
 const BIAS_STEP_MS = 100;
 
+/** What the shell uncovers: `leftCss` is where the status starts in the window. */
+interface LiveControlsView {
+  view: "closed" | "status" | "controls";
+  leftCss: number;
+}
+
 /** The studio window while a session runs: the controls beside the plate.
  *
  * The shell owns when they are on screen and clips the window to match, so this
@@ -38,7 +44,8 @@ export function LiveControls({
   onSelectRegion: () => void;
   onOpenSettings: () => void;
 }): JSX.Element {
-  const [statusOnly, setStatusOnly] = useState(false);
+  // Where the shell cuts out the status, or null while it shows the controls.
+  const [statusLeft, setStatusLeft] = useState<number | null>(null);
   const [readingWarning, setReadingWarning] = useState(false);
   const showWarning = readingWarning && warning !== "";
 
@@ -53,11 +60,12 @@ export function LiveControls({
     let unlisten: (() => void) | null = null;
     void tauri
       .listen("live-controls-view", (event) => {
-        const view = (event as { payload?: string } | null)?.payload;
+        const shape = (event as { payload?: LiveControlsView } | null)?.payload;
+        if (!shape) return;
         // What is closing keeps its look until it is gone. The next look at the
         // controls starts with the controls.
-        if (view === "closed") setReadingWarning(false);
-        else setStatusOnly(view === "status");
+        if (shape.view === "closed") setReadingWarning(false);
+        else setStatusLeft(shape.view === "status" ? shape.leftCss : null);
       })
       .then((stop) => {
         if (!stop) return;
@@ -72,8 +80,8 @@ export function LiveControls({
   }, []);
 
   return (
-    <div className="live-controls" data-status-only={statusOnly}>
-      <StatusPill match={match} />
+    <div className="live-controls" data-status-only={statusLeft !== null}>
+      <StatusPill match={match} left={statusLeft ?? 0} />
       {showWarning ? (
         <p role="status" className="live-controls-warning" title={localizeMessage(warning)}>
           {localizeMessage(warning)}
@@ -119,12 +127,12 @@ function MatchText({ match }: { match: SubtitleMatch }): JSX.Element {
   );
 }
 
-/** The status on its own, drawn at the width it needs in the middle of the window.
+/** The status on its own, drawn at the width it needs where the shell cuts it out.
  *
  * Losing the place for a line or two is ordinary, at every seek for one, so
  * matching again is only announced after the viewer was told it had stopped.
  */
-function StatusPill({ match }: { match: SubtitleMatch }): JSX.Element {
+function StatusPill({ match, left }: { match: SubtitleMatch; left: number }): JSX.Element {
   const pill = useRef<HTMLParagraphElement>(null);
   const announced = useRef<SubtitleMatch["state"] | null>(null);
 
@@ -137,7 +145,7 @@ function StatusPill({ match }: { match: SubtitleMatch }): JSX.Element {
   }, [match]);
 
   return (
-    <p ref={pill} aria-hidden className="live-controls-pill">
+    <p ref={pill} aria-hidden className="live-controls-pill" style={{ left }}>
       <MatchText match={match} />
     </p>
   );

@@ -2,6 +2,7 @@
 
 use tauri::WebviewWindow;
 
+use super::bounds::Part;
 use crate::overlay_window::Rect;
 
 /// A minimized window cannot open over the video, and `unminimize` would take
@@ -45,14 +46,14 @@ pub fn is_covered(_window: &WebviewWindow, _at: Rect) -> Result<bool, String> {
     Ok(false)
 }
 
-/// Cut the window down to a pill `visible_width` wide at its middle.
+/// Cut the window down to a pill over this part of the controls.
 ///
 /// The studio window is created with decorations, and a decorated window on this
 /// platform does not take a transparent frame. What falls outside a native window
 /// region is neither drawn nor clickable, so a width of zero leaves nothing on
 /// screen while the page stays loaded.
 #[cfg(windows)]
-pub fn clip(window: &WebviewWindow, visible_width: i32) -> Result<(), String> {
+pub fn clip(window: &WebviewWindow, part: Part) -> Result<(), String> {
     use windows::Win32::Graphics::Gdi::{
         CreateRectRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn,
     };
@@ -66,8 +67,8 @@ pub fn clip(window: &WebviewWindow, visible_width: i32) -> Result<(), String> {
     let inner = window.inner_position().map_err(|error| error.to_string())?;
     let size = window.inner_size().map_err(|error| error.to_string())?;
     let (width, height) = (size.width as i32, size.height as i32);
-    let visible = visible_width.clamp(0, width);
-    let left = inner.x - outer.x + (width - visible) / 2;
+    let visible = part.width.clamp(0, width);
+    let left = inner.x - outer.x + part.left;
     let top = inner.y - outer.y;
     // SetWindowRgn takes ownership of the region on success, and the rectangle
     // is exclusive of its right and bottom edge.
@@ -96,7 +97,7 @@ pub fn clip(window: &WebviewWindow, visible_width: i32) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-pub fn clip(_window: &WebviewWindow, _visible_width: i32) -> Result<(), String> {
+pub fn clip(_window: &WebviewWindow, _part: Part) -> Result<(), String> {
     Ok(())
 }
 
