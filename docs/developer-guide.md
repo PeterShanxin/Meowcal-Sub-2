@@ -475,6 +475,11 @@ OCR fallback targets. Empty cues and pure ASS drawing paths retained by conversi
 are skipped. Exact same-text/same-interval duplicates are removed, and cues are
 stably ordered by start time before matching, bilingual splitting, coverage
 measurement or prefill. Other overlaps and repeated dialogue are retained.
+In a bilingual file, `credits.py` finds release credits among the cues written in one
+script. A cue is excluded only when it sits on top of the dialogue or outside it, and its
+wording carries two signs of a credit, or shares them with a neighbouring cue. Other cues
+in the source script stay matchable and are filled, because an untranslated line can be
+spoken dialogue.
 Invalid intervals, NUL text and tracks without playable cues stop preparation
 with a file-specific error; their timing is not guessed. These changes affect
 playback data only. The prepared card reports the per-file results, and original

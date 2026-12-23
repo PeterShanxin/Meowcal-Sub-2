@@ -222,7 +222,8 @@ Checking a source and preparing it share the same download for that search.
   lists; open its name to check.
 - **Bilingual sources.** When the chosen source carries a translation, the Target
   list puts **Translation inside the source file** first. It has exact timing and
-  needs no download.
+  needs no download. The app skips credit lines from the file's makers, such as staff names and
+  website addresses.
 - **Better targets.** After preparation, the card can suggest another target file
   that answers more lines. Choose **Use it** to prepare with that file.
 - **Target timing is unverified.** This note means that no shared human
