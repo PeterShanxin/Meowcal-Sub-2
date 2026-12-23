@@ -144,6 +144,36 @@ the final signed installers. The JSON contains both architecture URLs and signat
 An unsigned branch build has no in-app updater. Portable packages always
 require manual replacement.
 
+The shell downloads an update itself (`src-tauri/src/updater/download.rs`) and
+hands the plugin a package that already matches the signature in the manifest.
+There is no limit on the whole transfer. A connection has 10 seconds to open and
+30 seconds without data before it is dropped, and the next request continues
+from the last byte. Four requests in a row that add less than 64 KiB end one
+source. The partial package stays in memory, so **Install update** continues it
+until the app closes.
+
+### Download mirror
+
+`https://dl.shanxin.dev/meowcal-sub-2/` is the second source for files that
+GitHub or Hugging Face cannot deliver. It holds identical copies:
+
+| Path | Used by |
+| --- | --- |
+| `latest.json` | Update check, after GitHub's copy |
+| `v<version>/<installer>` | Update download, after the GitHub release |
+| `engine/<file>` | BGE runtime and model, after the URL in `engine/manifest.json` |
+
+Installers must match the release signature, and BGE files the size and SHA-256
+in the shipped manifest, whichever source delivers them. A file missing from the
+mirror leaves the original source to retry, and its error is the one shown.
+
+`mirror-release.yml` fills the mirror when a release is published, or for one
+version by manual run. `scripts/stage_release_mirror.py` checks the installers
+against `SHA256SUMS.txt` and `latest.json` first. The workflow copies nothing
+until the repository has the variables `RELEASE_MIRROR_R2_ACCOUNT_ID` and
+`RELEASE_MIRROR_R2_BUCKET` and the secrets `RELEASE_MIRROR_R2_ACCESS_KEY_ID` and
+`RELEASE_MIRROR_R2_SECRET_ACCESS_KEY`.
+
 ### Signed installer acceptance
 
 The disposable runner's three Sub 2 data directories must be absent before

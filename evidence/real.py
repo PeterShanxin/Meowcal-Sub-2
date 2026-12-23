@@ -38,7 +38,7 @@ async def main():
     async def no_embedding(): raise engine.EngineInstallError("no embedding here")
     cm.engine.ensure_embedding_ready = no_embedding
     app = editor_server(work); controller = app.controller; config = controller.config
-    config.capture_region = REGION; config.ocr_engine = "windows"; config.ocr_source = "en"; config.source_language = "en"; config.sync_bias_ms = 0
+    config.capture_region = REGION; config.ocr_engine = "windows"; config.source_language = "en"; config.sync_bias_ms = 0
     source = load_subtitle_file(srt(work / "file.srt", FILE)); target = load_subtitle_file(srt(work / "file.zh.srt", [f"第{i + 1}句的译文" for i in range(len(FILE))]))
     began = 0; seen = []
     emit = controller._emit_app_event

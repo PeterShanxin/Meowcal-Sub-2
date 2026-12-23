@@ -17,6 +17,7 @@ class Artifact:
     url: str
     size_bytes: int
     sha256: str
+    mirror_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -84,6 +85,7 @@ def _artifact(data: dict) -> Artifact:
         url=data["url"],
         size_bytes=int(data["sizeBytes"]),
         sha256=data["sha256"],
+        mirror_url=data["mirrorUrl"],
     )
 
 
