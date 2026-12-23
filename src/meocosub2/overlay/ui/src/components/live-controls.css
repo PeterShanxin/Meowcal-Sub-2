@@ -1,0 +1,141 @@
+.live-controls {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+  background: #16151a;
+  overflow: hidden;
+}
+
+.live-controls-group {
+  display: flex;
+  align-items: center;
+}
+
+.live-controls-status + .live-controls-group,
+.live-controls-group + .live-controls-group {
+  margin-left: 6px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.live-controls-status,
+.live-controls-pill {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  color: #f1eff6;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.live-controls-status {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 10px;
+}
+
+/* English says some of these at more length than the controls leave free. */
+.live-controls-status > span:only-child {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.2;
+}
+
+.live-controls-pill {
+  position: absolute;
+  max-width: 100%;
+  padding: 0 20px;
+  font-size: 13.5px;
+}
+
+.live-controls-title,
+.live-controls-episode {
+  color: #a9a6b3;
+}
+
+/* A long title gives way before the episode does. */
+.live-controls-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-controls button {
+  flex: 1 0 auto;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: #cfcdd6;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.live-controls button:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.live-controls button:focus-visible {
+  outline: 2px solid var(--accent-hex);
+  outline-offset: -2px;
+}
+
+.live-controls .live-controls-step {
+  padding: 0;
+  font-size: 15px;
+}
+
+.live-controls-offset {
+  min-width: 40px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #cfcdd6;
+}
+
+.live-controls .live-controls-stop {
+  color: var(--danger-text);
+}
+
+.live-controls .live-controls-stop:hover {
+  background: var(--danger-tint);
+}
+
+.live-controls .live-controls-warn {
+  flex: 0 0 auto;
+  padding: 0;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.live-controls .live-controls-warn[aria-expanded="true"] {
+  background: var(--accent-tint);
+}
+
+/* Up to three lines fit; the full text stays in the tooltip. */
+.live-controls-warning {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding-left: 8px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--accent-text);
+}
+
+/* The pill is always laid out, so its width is known before it is shown. */
+.live-controls[data-status-only="false"] > .live-controls-pill,
+.live-controls[data-status-only="true"] > :not(.live-controls-pill) {
+  visibility: hidden;
+}

@@ -46,6 +46,9 @@ export interface BackendResult {
   languageTag?: string | null;
 }
 
+/** Where a running session stands with its subtitle file; "translating" has none. */
+export type SubtitleMatchState = "matching" | "matched" | "unmatched" | "translating";
+
 export interface BackendPreparedSession {
   session_id: string;
   title: string;
@@ -202,6 +205,7 @@ export interface BackendSnapshot {
   prepared_session: BackendPreparedSession | null;
   progress: BackendProgress;
   last_subtitle: string;
+  subtitle_match?: SubtitleMatchState;
   error_message: string;
   warning_message: string;
   gap_fill: BackendGapFill | null;

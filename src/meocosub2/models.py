@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import TYPE_CHECKING, Literal
 
+from meocosub2.match_status import MatchState
+
 if TYPE_CHECKING:
     from meocosub2.presentation import PresentationTrack
     from meocosub2.source_track import SourceTrackTranslation
@@ -182,6 +184,7 @@ class AppStateSnapshot:
     progress: AppProgress = field(default_factory=AppProgress)
     last_subtitle: str = ""
     last_subtitle_source: str = "matched"
+    subtitle_match: MatchState = "matching"
     error_message: str = ""
     warning_message: str = ""
     gap_fill: GapFillProgress | None = None

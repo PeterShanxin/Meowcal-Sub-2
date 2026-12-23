@@ -79,7 +79,9 @@ music in another app costs up to fifteen seconds of wrong lines once, and the
 clock then returns to the right position. When the sound ends instead, the pause
 is dated from that moment.
 
-A stalled browser video reports playing at rate zero, which counts as unknown. A
+A stalled browser video reports playing at rate zero, which counts as unknown.
+Firefox can also keep reporting rate zero after a seek while the video plays; the
+report then stays unknown until the next pause or rate change. A
 page that publishes its own position hides the stall: Chrome and Edge then report
 rate one. A frozen, silent picture therefore stays with the freeze policy when
 the video had sound. These cases remain ambiguous:
@@ -87,7 +89,8 @@ the video had sound. These cases remain ambiguous:
 - a still, silent scene of a video with sound, which looks like a stall;
 - a stall in a muted video, or on a black picture, on a page that publishes its
   own position;
-- a black, silent scene or a pause on black without a report;
+- a black, silent scene or a pause on black without a report, and a still scene of
+  a muted video without one;
 - a still picture that outlasts earned trust without a report;
 - another tab whose media title equals a part of this window's caption.
 

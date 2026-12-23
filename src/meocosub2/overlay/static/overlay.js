@@ -1,10 +1,8 @@
 (() => {
   const plate = document.getElementById("plate");
   const line = document.getElementById("line");
-  const mark = document.getElementById("mark");
-  const markLabel = document.getElementById("mark-label");
   const token = window.__MEOWCAL__?.token || "";
-  const { t, setPreference } = window.MeowcalI18n;
+  const { setPreference } = window.MeowcalI18n;
   setPreference(window.__MEOWCAL__?.uiLanguage);
 
   function withToken(path) {
@@ -25,25 +23,21 @@
 
   // The shell sizes the window for two lines at the default font. Only the page
   // knows what this line, at this font size, actually came to.
-  let reportedHeight = 0;
-  function reportHeight(force = false) {
-    const needed = Math.ceil(plate.getBoundingClientRect().height);
-    if (!needed || (!force && Math.abs(needed - reportedHeight) < 3)) return;
-    reportedHeight = needed;
+  function fitWindow() {
+    const { width, height } = plate.getBoundingClientRect();
     const invoke = window.__TAURI__?.core?.invoke ?? window.__TAURI__?.invoke;
-    if (invoke) void invoke("set_overlay_height", { heightCss: needed });
+    if (invoke && height) {
+      void invoke("fit_overlay", { widthCss: Math.ceil(width), heightCss: Math.ceil(height) });
+    }
   }
 
   function show(text, source) {
-    const provisional = source === "translated";
     line.textContent = text;
-    line.classList.toggle("is-provisional", provisional);
-    mark.classList.toggle("is-provisional", provisional);
-    markLabel.textContent = provisional ? t("overlay.translated") : t("overlay.subtitle");
+    line.classList.toggle("is-provisional", source === "translated");
     plate.classList.toggle("is-empty", !text);
     // Reaffirm the plate's Z order on each line. Some fullscreen players put
     // themselves ahead of other topmost windows after playback starts.
-    if (text) requestAnimationFrame(() => reportHeight(true));
+    if (text) requestAnimationFrame(fitWindow);
   }
 
   function connect() {

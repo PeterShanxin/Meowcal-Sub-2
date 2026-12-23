@@ -10,15 +10,15 @@ use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 #[path = "overlay_zorder.rs"]
 mod overlay_zorder;
-pub(crate) use overlay_zorder::queue_dock_refresh;
-pub use overlay_zorder::{place_dock, show};
+pub(crate) use overlay_zorder::raise_topmost;
+pub use overlay_zorder::show;
 
 /// Distance between the capture region and the plate, in CSS pixels.
 const GAP_CSS: f64 = 12.0;
 /// Space kept between the plate and the edge of the monitor, in CSS pixels.
 const EDGE_MARGIN_CSS: f64 = 8.0;
 /// Room for two lines at the default font size, until the page measures itself.
-pub const DEFAULT_HEIGHT_CSS: f64 = 116.0;
+const DEFAULT_HEIGHT_CSS: f64 = 116.0;
 /// A plate narrower than this wraps short dialogue onto several lines.
 const MIN_WIDTH_CSS: f64 = 480.0;
 /// The widest the plate may grow, as a fraction of the monitor.
@@ -30,6 +30,92 @@ pub struct OverlayAnchor {
     pub region: [i32; 4],
     pub monitor_position: (i32, i32),
     pub monitor_size: (u32, u32),
+}
+
+/// A rectangle on the desktop, in physical pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Rect {
+    pub fn holds(self, (x, y): (i32, i32)) -> bool {
+        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
+    }
+
+    pub fn overlaps(self, other: Self) -> bool {
+        self.x < other.x + other.width
+            && other.x < self.x + self.width
+            && self.y < other.y + other.height
+            && other.y < self.y + self.height
+    }
+
+    /// The smallest rectangle around both, which includes the gap between them.
+    pub fn union(self, other: Self) -> Self {
+        let (x, y) = (self.x.min(other.x), self.y.min(other.y));
+        Self {
+            x,
+            y,
+            width: (self.x + self.width).max(other.x + other.width) - x,
+            height: (self.y + self.height).max(other.y + other.height) - y,
+        }
+    }
+}
+
+/// The plate of the running session, and the size its page last measured.
+#[derive(Clone, Copy, Debug)]
+pub struct PlacedPlate {
+    pub anchor: OverlayAnchor,
+    pub scale: f64,
+    pub width_css: f64,
+    pub height_css: f64,
+    /// The most height any line has needed since the plate was placed.
+    pub tallest_css: f64,
+}
+
+impl PlacedPlate {
+    fn new(anchor: OverlayAnchor, scale: f64) -> Self {
+        Self {
+            anchor,
+            scale,
+            width_css: MIN_WIDTH_CSS,
+            height_css: DEFAULT_HEIGHT_CSS,
+            tallest_css: 0.0,
+        }
+    }
+
+    pub fn fit(&mut self, width_css: f64, height_css: f64) {
+        self.width_css = width_css;
+        self.height_css = height_css;
+        self.tallest_css = self.tallest_css.max(height_css);
+    }
+
+    /// The part of the plate window the viewer sees. The window is as wide as
+    /// the region and transparent on both sides of a short line.
+    pub fn visible_rect(&self) -> Rect {
+        self.rect_for(self.height_css)
+    }
+
+    /// The room to leave for the plate, so what sits next to it stays put while
+    /// lines of one and two rows alternate.
+    pub fn reserved_rect(&self) -> Rect {
+        self.rect_for(self.height_css.max(self.tallest_css))
+    }
+
+    fn rect_for(&self, height_css: f64) -> Rect {
+        let (position, size) = plate_bounds(self.anchor, self.scale, height_css);
+        let window_width = size.width as i32;
+        let width = ((self.width_css * self.scale).round() as i32).clamp(1, window_width);
+        Rect {
+            x: position.x + (window_width - width) / 2,
+            y: position.y,
+            width,
+            height: size.height as i32,
+        }
+    }
 }
 
 /// Where the plate goes, given the room its content needs.
@@ -83,142 +169,7 @@ pub fn plate_bounds(
     )
 }
 
-/// Space kept between the dock and the corner it sits in, in CSS pixels.
-const DOCK_MARGIN_CSS: f64 = 16.0;
-/// The dock at rest: a bead the viewer can find but not trip over.
-pub const DOCK_COLLAPSED_CSS: f64 = 44.0;
-/// The dock with the pointer on it, wide enough for every control.
-pub const DOCK_EXPANDED_CSS: f64 = 380.0;
-/// The dock's height, which does not change.
-pub const DOCK_HEIGHT_CSS: f64 = 44.0;
-
-/// Where the live dock goes: the top-right corner.
-///
-/// The plate is anchored to the capture region, which is wherever the burned-in
-/// subtitles are - the lower half of the picture, in every player. Putting the
-/// controls in the opposite corner keeps them off both the plate and the
-/// player's own bar along the bottom.
-///
-/// The window is always the expanded size. Only the pill cut out of it changes,
-/// so opening and closing the dock never resizes the webview - resizing it once
-/// per animation frame is what made the dock tear as it grew.
-pub fn dock_bounds(
-    monitor_position: (i32, i32),
-    monitor_size: (u32, u32),
-    scale: f64,
-) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
-    let (monitor_x, monitor_y) = monitor_position;
-    let (monitor_w, monitor_h) = monitor_size;
-    let margin = (DOCK_MARGIN_CSS * scale).round() as i32;
-    let width = ((DOCK_EXPANDED_CSS * scale).round() as i32).min(monitor_w as i32);
-    let height = ((DOCK_HEIGHT_CSS * scale).round() as i32).min(monitor_h as i32);
-    (
-        PhysicalPosition {
-            x: monitor_x + monitor_w as i32 - width - margin,
-            y: monitor_y + margin,
-        },
-        PhysicalSize {
-            width: width as u32,
-            height: height as u32,
-        },
-    )
-}
-
-/// The part of the dock window the viewer can see and click, given how far open
-/// it is. Right-aligned, because the dock grows out of its corner.
-pub fn pill_rect(
-    dock_at: PhysicalPosition<i32>,
-    dock_size: PhysicalSize<u32>,
-    visible_width_px: i32,
-) -> (i32, i32, i32, i32) {
-    let visible = visible_width_px.clamp(1, dock_size.width as i32);
-    (
-        dock_at.x + dock_size.width as i32 - visible,
-        dock_at.y,
-        visible,
-        dock_size.height as i32,
-    )
-}
-
-/// Whether a point is inside a rectangle given as (x, y, width, height).
-pub fn rect_holds(rect: (i32, i32, i32, i32), point: (i32, i32)) -> bool {
-    let (x, y, width, height) = rect;
-    point.0 >= x && point.0 < x + width && point.1 >= y && point.1 < y + height
-}
-
-/// Cut the dock window down to the pill the viewer sees.
-///
-/// The studio window is created with decorations, and a decorated window on this
-/// platform does not take a transparent frame - asking for one left the bead as
-/// a black square with the video showing round it. A native window region is not
-/// a paint at all: what falls outside it stops being part of the window, so it
-/// is neither drawn nor clickable, and opening the dock is a clip rather than a
-/// resize.
-#[cfg(windows)]
-pub fn clip_pill(window: &WebviewWindow, visible_width_px: i32) -> Result<(), String> {
-    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
-
-    let hwnd = window.hwnd().map_err(|error| error.to_string())?;
-    // A window without decorations still carries an invisible resize frame, and
-    // the region is measured from the outer edge of it. Cutting the pill from
-    // the outer size leaves that frame inside the shape, showing as a pale rim
-    // around the dark bead, so the shape is cut from the webview's own rect.
-    let outer = window.outer_position().map_err(|error| error.to_string())?;
-    let inner = window.inner_position().map_err(|error| error.to_string())?;
-    let size = window.inner_size().map_err(|error| error.to_string())?;
-    let inset_x = inner.x - outer.x;
-    let top = inner.y - outer.y;
-    let width = size.width as i32;
-    let height = size.height as i32;
-    let visible = visible_width_px.clamp(1, width);
-    let left = inset_x + width - visible;
-    // SetWindowRgn takes ownership of the region on success, and the rectangle
-    // is exclusive of its right and bottom edge.
-    unsafe {
-        let region = CreateRoundRectRgn(
-            left,
-            top,
-            left + visible + 1,
-            top + height + 1,
-            height,
-            height,
-        );
-        if region.is_invalid() {
-            return Err("CreateRoundRectRgn failed".to_string());
-        }
-        if SetWindowRgn(hwnd, Some(region), true) == 0 {
-            let _ = DeleteObject(region.into());
-            return Err("SetWindowRgn failed".to_string());
-        }
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-pub fn clip_pill(_window: &WebviewWindow, _visible_width_px: i32) -> Result<(), String> {
-    Ok(())
-}
-
-/// Give the window its square corners back, for when it is the studio again.
-pub fn unclip(window: &WebviewWindow) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        use windows::Win32::Graphics::Gdi::SetWindowRgn;
-        let hwnd = window.hwnd().map_err(|error| error.to_string())?;
-        unsafe {
-            SetWindowRgn(hwnd, None, true);
-        }
-    }
-    #[cfg(not(windows))]
-    let _ = window;
-    Ok(())
-}
-
-/// Where the pointer is on the desktop, for deciding whether it is on the dock.
-///
-/// The webview's own leave event is not enough on its own: the pointer can end
-/// up somewhere the dock never hears about, which leaves it stuck open. The
-/// cursor position is the one answer that holds whatever the webview saw.
+/// Where the pointer is on the desktop, whichever window is under it.
 #[cfg(windows)]
 pub fn cursor_position() -> Option<(i32, i32)> {
     use windows::Win32::Foundation::POINT;
@@ -234,20 +185,6 @@ pub fn cursor_position() -> Option<(i32, i32)> {
     None
 }
 
-/// How far along an ease-out curve the dock is, `t` running 0 to 1.
-///
-/// Quintic: almost all of the travel happens immediately and the last few pixels
-/// settle, which is what makes the dock read as a movement rather than a jump.
-pub fn ease_out(t: f64) -> f64 {
-    let inverse = 1.0 - t.clamp(0.0, 1.0);
-    1.0 - inverse * inverse * inverse * inverse * inverse
-}
-
-/// How wide the pill is at step `step` of an animation of `steps` steps.
-pub fn tween(from: f64, to: f64, step: u32, steps: u32) -> f64 {
-    from + (to - from) * ease_out(f64::from(step) / f64::from(steps.max(1)))
-}
-
 fn overlay_window(app: &AppHandle) -> Result<WebviewWindow, String> {
     app.get_webview_window("overlay")
         .ok_or_else(|| "Overlay window not found".to_string())
@@ -255,7 +192,7 @@ fn overlay_window(app: &AppHandle) -> Result<WebviewWindow, String> {
 
 /// The monitor holding the middle of the capture region, so a region on a second
 /// screen puts its plate on that screen too.
-pub fn anchor_for(app: &AppHandle, region: [i32; 4]) -> Result<(OverlayAnchor, f64), String> {
+fn anchor_for(app: &AppHandle, region: [i32; 4]) -> Result<(OverlayAnchor, f64), String> {
     let window = overlay_window(app)?;
     let center_x = region[0] + region[2] / 2;
     let center_y = region[1] + region[3] / 2;
@@ -278,14 +215,9 @@ pub fn anchor_for(app: &AppHandle, region: [i32; 4]) -> Result<(OverlayAnchor, f
     ))
 }
 
-pub fn place(
-    app: &AppHandle,
-    anchor: OverlayAnchor,
-    scale: f64,
-    height_css: f64,
-) -> Result<(), String> {
+pub fn place(app: &AppHandle, plate: &PlacedPlate) -> Result<(), String> {
     let window = overlay_window(app)?;
-    let (position, size) = plate_bounds(anchor, scale, height_css);
+    let (position, size) = plate_bounds(plate.anchor, plate.scale, plate.height_css);
     window.set_size(size).map_err(|error| error.to_string())?;
     window
         .set_position(position)
@@ -375,60 +307,19 @@ mod tests {
     }
 
     #[test]
-    fn the_dock_sits_in_the_top_right_corner() {
-        let (position, size) = dock_bounds((0, 0), (1920, 1080), 1.0);
-        assert_eq!(size.width, 380);
-        assert_eq!(position.y, 16);
-        assert_eq!(position.x + size.width as i32, 1920 - 16);
-    }
-
-    #[test]
-    fn the_bead_is_the_right_hand_end_of_the_dock() {
-        let (position, size) = dock_bounds((0, 0), (1920, 1080), 1.0);
-        let bead = pill_rect(position, size, 44);
-        let full = pill_rect(position, size, size.width as i32);
-        // Both end at the same edge, so opening the dock grows it leftwards
-        // rather than moving it.
-        assert_eq!(bead.0 + bead.2, full.0 + full.2);
-        assert_eq!(bead.2, 44);
-        assert!(bead.0 > full.0);
-    }
-
-    #[test]
-    fn the_pointer_over_the_video_beside_the_bead_is_not_on_the_dock() {
-        let (position, size) = dock_bounds((0, 0), (1920, 1080), 1.0);
-        let bead = pill_rect(position, size, 44);
-        assert!(rect_holds(bead, (bead.0 + 2, bead.1 + 2)));
-        // The window reaches this far left even while closed; the clip is what
-        // makes it not the dock.
-        assert!(!rect_holds(bead, (position.x + 2, bead.1 + 2)));
-    }
-
-    #[test]
-    fn a_pill_can_never_be_wider_than_the_window_holding_it() {
-        let (position, size) = dock_bounds((0, 0), (1920, 1080), 1.0);
-        let clamped = pill_rect(position, size, 9999);
-        assert_eq!(clamped.2, size.width as i32);
-        assert_eq!(clamped.0, position.x);
-    }
-
-    #[test]
-    fn an_animation_starts_where_it_was_and_ends_where_it_was_asked_to() {
-        let (bead, open) = (DOCK_COLLAPSED_CSS, DOCK_EXPANDED_CSS);
-        assert_eq!(tween(bead, open, 0, 20), bead);
-        assert_eq!(tween(bead, open, 20, 20), open);
-    }
-
-    #[test]
-    fn an_animation_covers_most_of_its_travel_early() {
-        let (bead, open) = (DOCK_COLLAPSED_CSS, DOCK_EXPANDED_CSS);
-        assert!(tween(bead, open, 10, 20) > (bead + open) / 2.0);
-    }
-
-    #[test]
-    fn the_dock_follows_the_monitor_it_is_on() {
-        let (position, size) = dock_bounds((-1920, 0), (1920, 1080), 1.0);
-        assert_eq!(position.x + size.width as i32, -1920 + 1920 - 16);
+    fn the_visible_plate_is_the_middle_of_its_window() {
+        let mut plate = PlacedPlate::new(MONITOR, 1.25);
+        plate.width_css = 200.0;
+        plate.height_css = 70.0;
+        let (position, size) = plate_bounds(MONITOR, 1.25, 70.0);
+        let visible = plate.visible_rect();
+        assert_eq!((visible.width, visible.height), (250, 88));
+        assert_eq!(
+            visible.x + visible.width / 2,
+            position.x + size.width as i32 / 2
+        );
+        plate.width_css = 9999.0;
+        assert_eq!(plate.visible_rect().width, size.width as i32);
     }
 
     #[test]

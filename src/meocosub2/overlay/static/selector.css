@@ -6,7 +6,7 @@ body,
   height: 100%;
   overflow: hidden;
   background: rgba(4, 4, 5, 0.22);
-  font-family: var(--body-font);
+  font-family: "Segoe UI", system-ui, sans-serif;
 }
 
 .selector-root {
@@ -107,6 +107,8 @@ body,
 .selector-toolbar {
   position: absolute;
   z-index: 3;
+  /* Near the right edge an absolute box otherwise shrinks to the space left. */
+  width: max-content;
   display: flex;
   gap: 12px;
   align-items: center;

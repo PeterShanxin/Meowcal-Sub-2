@@ -2,6 +2,7 @@
 
 mod backend_process;
 mod config_port;
+mod live_controls;
 mod overlay_window;
 #[cfg(not(feature = "microsoft-store"))]
 mod portable_updates;
@@ -13,7 +14,8 @@ mod ui_language;
 mod updater;
 
 use backend_process::{spawn_backend, BackendProcess};
-use overlay_window::OverlayAnchor;
+use live_controls::{LiveControls, Request, RESELECT_PEEK, WARNING_PEEK};
+use overlay_window::PlacedPlate;
 use reqwest::blocking::Client;
 use serde::Serialize;
 use std::fs;
@@ -49,12 +51,10 @@ struct ShellState {
     prev_main_bounds: Arc<Mutex<Option<MainWindowBounds>>>,
     /// The still the capture selector draws on, held only while it is open.
     selector_backdrop: Arc<Mutex<Option<String>>>,
-    /// Where the subtitle plate is anchored, so the page can ask to be a
-    /// different height without the shell measuring the region again.
-    overlay_anchor: Arc<Mutex<Option<(OverlayAnchor, f64)>>>,
-    /// Which live session the dock watcher belongs to. Stopping a session bumps
-    /// it, which is how the watcher started by the previous one knows to stop.
-    dock_generation: Arc<Mutex<u64>>,
+    /// Where the subtitle plate is, so its page can ask for a different size
+    /// without the shell measuring the region again.
+    plate: Arc<Mutex<Option<PlacedPlate>>>,
+    live_controls: LiveControls,
     shutdown_requested: AtomicBool,
 }
 
@@ -447,6 +447,8 @@ fn cancel_area_selector(app: AppHandle, shell: State<'_, ShellState>) -> Result<
 
 fn close_area_selector(app: &AppHandle, shell: &ShellState) -> Result<(), String> {
     release_selector_backdrop(shell);
+    // Coming back to a session shows the controls, not holds them open.
+    shell.live_controls.show(Request::Peek(RESELECT_PEEK));
     let hide_result = if let Some(selector) = app.get_webview_window("selector") {
         selector.hide().map_err(|error| error.to_string())
     } else {
@@ -548,14 +550,15 @@ fn enter_live_mode(
     let region: [i32; 4] = region
         .try_into()
         .map_err(|_| "capture region must contain four coordinates".to_string())?;
-    let (anchor, scale) = overlay_window::anchor_for(&app, region)?;
+    // The controls open beside the plate, so without one the studio stays as it is.
+    show_subtitle_plate(&app, &shell, region)?;
     let window = main_window(&app)?;
     let maximized = window.is_maximized().map_err(|e| e.to_string())?;
     if maximized {
         window.unmaximize().map_err(|e| e.to_string())?;
     }
     let current_pos = window.outer_position().map_err(|e| e.to_string())?;
-    let current_size = window.outer_size().map_err(|e| e.to_string())?;
+    let current_size = window.inner_size().map_err(|e| e.to_string())?;
     *shell
         .prev_main_bounds
         .lock()
@@ -568,196 +571,65 @@ fn enter_live_mode(
     window.set_decorations(false).map_err(|e| e.to_string())?;
     window.set_always_on_top(true).map_err(|e| e.to_string())?;
     window.set_resizable(false).map_err(|e| e.to_string())?;
-    // The dock starts as a bead. The page grows it when the pointer arrives, so
-    // the rest of the corner belongs to whatever is playing underneath. The
-    // studio's own minimum is far larger than a bead, so it is lifted first.
-    place_live_dock(&app, &shell, anchor, scale)?;
-
-    show_subtitle_plate(&app, &shell, &region);
-    Ok(())
-}
-
-fn place_live_dock(
-    app: &AppHandle,
-    shell: &ShellState,
-    anchor: OverlayAnchor,
-    scale: f64,
-) -> Result<(), String> {
-    // Cancel the old pointer/clip animation before moving the window to another display.
-    *shell
-        .dock_generation
-        .lock()
-        .map_err(|_| "dock generation lock poisoned")? += 1;
-    let window = main_window(app)?;
-    let bead = (overlay_window::DOCK_HEIGHT_CSS * scale).round() as u32;
-    window
-        .set_min_size(Some(PhysicalSize {
-            width: bead,
-            height: bead,
-        }))
-        .map_err(|error| error.to_string())?;
-    let (at, size, dock_scale) = overlay_window::place_dock(&window, anchor, scale)?;
-    watch_dock(app, shell, at, size, dock_scale)
-}
-
-/// How the dock opens and closes: long enough to read as a movement, short
-/// enough that the controls are usable the moment the pointer lands on them.
-const DOCK_STEPS: u32 = 20;
-const DOCK_FRAME_MS: u64 = 12;
-/// How often the pointer is checked against the dock while a session runs.
-const DOCK_POLL_MS: u64 = 90;
-
-/// Open or close the dock by clipping the window, a frame at a time.
-///
-/// The window itself never changes size. Resizing a webview window once per
-/// frame is what made the dock tear as it grew, and it is also what lost the
-/// pointer: the window moved out from under the cursor mid-gesture and the page
-/// never saw the pointer leave. The region is a clip, not a layout, so the
-/// content behind it stays exactly where it was drawn.
-async fn animate_dock(
-    window: &tauri::WebviewWindow,
-    from_px: f64,
-    to_px: f64,
-    generation: &Arc<Mutex<u64>>,
-    ticket: u64,
-) {
-    for step in 1..=DOCK_STEPS {
-        if generation
-            .lock()
-            .map(|latest| *latest != ticket)
-            .unwrap_or(true)
-        {
-            return;
-        }
-        let width = overlay_window::tween(from_px, to_px, step, DOCK_STEPS);
-        if let Err(error) = overlay_window::clip_pill(window, width.round() as i32) {
-            log_shell_event("dock.clip.failed", serde_json::json!({ "error": error }));
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(DOCK_FRAME_MS)).await;
-    }
-}
-
-/// Poll the pointer while live; webview leave events can be missed.
-fn watch_dock(
-    app: &AppHandle,
-    shell: &ShellState,
-    at: PhysicalPosition<i32>,
-    size: PhysicalSize<u32>,
-    scale: f64,
-) -> Result<(), String> {
-    let ticket = {
-        let mut latest = shell
-            .dock_generation
-            .lock()
-            .map_err(|_| "dock generation lock poisoned")?;
-        *latest += 1;
-        *latest
-    };
-    let generation = Arc::clone(&shell.dock_generation);
-    let app = app.clone();
-    let collapsed = (overlay_window::DOCK_COLLAPSED_CSS * scale).round();
-    let expanded = f64::from(size.width);
-
-    tauri::async_runtime::spawn(async move {
-        let mut open = false;
-        loop {
-            tokio::time::sleep(Duration::from_millis(DOCK_POLL_MS)).await;
-            if generation
-                .lock()
-                .map(|latest| *latest != ticket)
-                .unwrap_or(true)
-            {
-                return;
-            }
-            let Some(window) = app.get_webview_window("main") else {
-                return;
-            };
-            if overlay_window::queue_dock_refresh(&app, &generation, ticket, at, size, scale, open)
-                .is_err()
-            {
-                return;
-            }
-            let Some(point) = overlay_window::cursor_position() else {
-                continue;
-            };
-            let visible = if open { expanded } else { collapsed };
-            let inside = overlay_window::rect_holds(
-                overlay_window::pill_rect(at, size, visible as i32),
-                point,
-            );
-            if inside == open {
-                continue;
-            }
-            open = inside;
-            // Start fading in controls before the pill uncovers them.
-            let _ = app.emit("dock-open", open);
-            let (from, to) = if open {
-                (collapsed, expanded)
-            } else {
-                (expanded, collapsed)
-            };
-            animate_dock(&window, from, to, &generation, ticket).await;
-        }
-    });
-    Ok(())
+    shell
+        .live_controls
+        .start(&app, &window, Arc::clone(&shell.plate))
 }
 
 /// Put the subtitle plate beside the capture region, and remember where.
-///
-/// A session without a usable region has nothing to anchor to; the studio blocks
-/// starting one, so this only guards against a config written by hand.
-fn show_subtitle_plate(app: &AppHandle, shell: &ShellState, region: &[i32]) {
-    let Ok(region) = <[i32; 4]>::try_from(region) else {
-        log_shell_event(
-            "overlay.place.skipped",
-            serde_json::json!({ "reason": "region is not four numbers" }),
-        );
-        return;
-    };
-    match overlay_window::show(app, region) {
-        Ok(placed) => {
-            if let Ok(mut anchor) = shell.overlay_anchor.lock() {
-                *anchor = Some(placed);
-            }
-            log_shell_event("overlay.shown", serde_json::json!({ "region": region }));
-        }
-        Err(error) => log_shell_event("overlay.show.failed", serde_json::json!({ "error": error })),
-    }
+fn show_subtitle_plate(
+    app: &AppHandle,
+    shell: &ShellState,
+    region: [i32; 4],
+) -> Result<(), String> {
+    let placed = overlay_window::show(app, region).inspect_err(|error| {
+        log_shell_event("overlay.show.failed", serde_json::json!({ "error": error }))
+    })?;
+    *shell.plate.lock().map_err(|_| "plate lock poisoned")? = Some(placed);
+    log_shell_event("overlay.shown", serde_json::json!({ "region": region }));
+    Ok(())
 }
 
-/// Resize the plate to the height its content actually needs.
+/// Fit the plate to what its content actually needs.
 ///
 /// The shell guesses two lines at the default font; the page is the only side
 /// that knows what the viewer's font size and this line's wrapping came to.
 #[tauri::command]
-fn set_overlay_height(
+fn fit_overlay(
     app: AppHandle,
     shell: State<'_, ShellState>,
+    width_css: f64,
     height_css: f64,
 ) -> Result<(), String> {
-    let placed = *shell
-        .overlay_anchor
-        .lock()
-        .map_err(|_| "overlay anchor lock poisoned")?;
-    let Some((anchor, scale)) = placed else {
+    let mut slot = shell.plate.lock().map_err(|_| "plate lock poisoned")?;
+    let Some(plate) = slot.as_mut() else {
         return Ok(());
     };
-    overlay_window::place(&app, anchor, scale, height_css)
+    plate.fit(width_css, height_css);
+    let plate = *plate;
+    drop(slot);
+    overlay_window::place(&app, &plate)
+}
+
+/// Show the session's status at this width, or the controls when a warning came in.
+#[tauri::command]
+fn peek_live_controls(shell: State<'_, ShellState>, status_width_css: Option<f64>) {
+    let warning = Request::Peek(WARNING_PEEK);
+    shell
+        .live_controls
+        .request(status_width_css.map_or(warning, Request::Status));
 }
 
 #[tauri::command]
 fn exit_live_mode(app: AppHandle, shell: State<'_, ShellState>) -> Result<(), String> {
     log_shell_event("window.live.exit_requested", serde_json::json!({}));
-    if let Ok(mut generation) = shell.dock_generation.lock() {
-        *generation += 1;
-    }
+    shell.live_controls.stop();
     let _ = overlay_window::hide(&app);
-    if let Ok(mut anchor) = shell.overlay_anchor.lock() {
-        *anchor = None;
+    if let Ok(mut plate) = shell.plate.lock() {
+        *plate = None;
     }
     let window = main_window(&app)?;
-    let _ = overlay_window::unclip(&window);
+    let _ = live_controls::unclip(&window);
     let _ = window.set_min_size(None::<PhysicalSize<u32>>);
     window.set_always_on_top(false).map_err(|e| e.to_string())?;
     window.set_decorations(true).map_err(|e| e.to_string())?;
@@ -873,23 +745,11 @@ fn set_capture_region(
     )
     .map_err(|error| error.to_string())?;
 
-    // A region re-drawn during a session moves the plate with it; outside one
-    // the plate is hidden and has nothing to follow.
-    if shell
-        .overlay_anchor
-        .lock()
-        .map(|anchor| anchor.is_some())
-        .unwrap_or(false)
-    {
-        match overlay_window::anchor_for(&app, region)
-            .and_then(|(anchor, scale)| place_live_dock(&app, &shell, anchor, scale))
-        {
-            Ok(()) => {}
-            Err(error) => {
-                log_shell_event("dock.place.failed", serde_json::json!({ "error": error }))
-            }
-        }
-        show_subtitle_plate(&app, &shell, &region);
+    // A region re-drawn during a session moves the plate with it, and the
+    // controls follow the plate; outside one the plate is hidden.
+    if shell.plate.lock().is_ok_and(|plate| plate.is_some()) {
+        let _ = show_subtitle_plate(&app, &shell, region);
+        shell.live_controls.show(Request::Peek(RESELECT_PEEK));
     }
 
     release_selector_backdrop(&shell);
@@ -988,6 +848,13 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+/// The viewer asked for the app, from the tray or by starting it again. During a
+/// session that means the live controls.
+fn bring_forward(app: &AppHandle) {
+    app.state::<ShellState>().live_controls.show(Request::Hold);
+    show_main(app);
+}
+
 fn request_shutdown(app: &AppHandle) {
     let shell = app.state::<ShellState>();
     if shell.shutdown_requested.swap(true, Ordering::SeqCst) {
@@ -1007,8 +874,8 @@ fn main() {
     let shell_state = ShellState {
         prev_main_bounds: Arc::new(Mutex::new(None)),
         selector_backdrop: Arc::new(Mutex::new(None)),
-        overlay_anchor: Arc::new(Mutex::new(None)),
-        dock_generation: Arc::new(Mutex::new(0)),
+        plate: Arc::new(Mutex::new(None)),
+        live_controls: LiveControls::default(),
         shutdown_requested: AtomicBool::new(false),
     };
 
@@ -1016,7 +883,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             log_shell_event("app.single_instance.focus_requested", serde_json::json!({}));
-            show_main(app);
+            bring_forward(app);
         }))
         .manage(backend_process.clone())
         .manage(shell_state)
@@ -1031,7 +898,8 @@ fn main() {
             show_main_window,
             enter_live_mode,
             exit_live_mode,
-            set_overlay_height,
+            fit_overlay,
+            peek_live_controls,
             get_api_base,
             stop_translation,
             set_capture_region,
@@ -1092,7 +960,7 @@ fn main() {
                 .on_menu_event(move |tray, event| match event.id.as_ref() {
                     "show" => {
                         log_shell_event("tray.show.selected", serde_json::json!({}));
-                        show_main(tray.app_handle())
+                        bring_forward(tray.app_handle())
                     }
                     "select-area" => {
                         log_shell_event("tray.select_area.selected", serde_json::json!({}));
@@ -1124,7 +992,7 @@ fn main() {
                             "tray.icon.clicked",
                             serde_json::json!({ "button": "left" }),
                         );
-                        show_main(tray.app_handle());
+                        bring_forward(tray.app_handle());
                     }
                 })
                 .build(app)?;

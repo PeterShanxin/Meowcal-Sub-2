@@ -3,7 +3,7 @@ import { AccelerationNotice, AccelerationOffer } from "./components/automatic-tr
 import { Backdrop, TopBar } from "./components/primitives";
 import { Palette, paletteWorksNavRows } from "./components/palette";
 import { PrepCard, PreviewCard } from "./components/prep-card";
-import { LiveView } from "./components/live-dock";
+import { LiveControls } from "./components/live-controls";
 import {
   buildSourceNotices,
   countEnabledSources,
@@ -33,6 +33,7 @@ import {
   prepareSelection,
   seasonHydrateKey,
   selectionChangesPreparedWork,
+  subtitleMatch,
 } from "./state/mappers";
 import type { BackendConfig, PaletteTabId, Phase, TitleMediaFilter, WorkItem } from "./lib/types";
 
@@ -1020,7 +1021,7 @@ export function App(): JSX.Element {
       const current = store.get().config;
       if (!current) return;
       // The backend is the authority on the range and the step: it answers with
-      // the offset it actually stored, which is what the dock then reads.
+      // the offset it actually stored, which is what the controls then show.
       try {
         const saved = await api.putConfig({ sync: { biasMs: current.sync.biasMs + deltaMs } });
         store.set({ config: saved });
@@ -1573,7 +1574,8 @@ export function App(): JSX.Element {
         )}
 
         {phase === "live" && (
-          <LiveView
+          <LiveControls
+            match={subtitleMatch(snapshot)}
             warning={snapshot?.warning_message.trim() || accelerationNotice}
             biasMs={config?.sync.biasMs ?? 0}
             onAdjustBias={onAdjustBias}
