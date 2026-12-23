@@ -50,7 +50,7 @@ async def main():
                             passes.append(capture.preprocess_white_text_for_ocr(im))
                             reads=[]
                             for p in passes:
-                                r=await native_ocr._recognize_response(p,tag,1.0,'windows',2,None)
+                                r=await native_ocr._recognize_response(p,tag,20.0,'windows',2,None)
                                 reads.append({k2:r.get(k2) for k2 in ('text','lines','boxes')}); n+=1
                             frames.append({'cue':cue if k<7 else None,'reads':reads})
                     out[f'{l}_{c}_{m}_{b}']=frames
