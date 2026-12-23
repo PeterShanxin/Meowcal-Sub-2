@@ -105,6 +105,7 @@ class Viewing:
     source_events: list[tuple[int, ...]] = field(default_factory=list)
     _expected_index: _Intervals | None = field(default=None, repr=False, compare=False)
     _said_in_source: dict[int, list[str]] | None = field(default=None, repr=False, compare=False)
+    _pictures_index: dict[str, _Intervals] = field(default_factory=dict, repr=False, compare=False)
 
     def expected_at(self, frame: Frame) -> str:
         return self._index().rows_at(frame.media) if frame.video == "main" else ""
@@ -117,6 +118,11 @@ class Viewing:
         low, high = frame.media - tolerance_ms, frame.media + tolerance_ms
         points = [low, frame.media, high, *index.edges_between(low, high)]
         return {index.rows_at(point) for point in points}
+
+    def _picture_index(self, video: str) -> _Intervals:
+        if video not in self._pictures_index:
+            self._pictures_index[video] = _Intervals(self.pictures[video])
+        return self._pictures_index[video]
 
     def _index(self) -> _Intervals:
         if self._expected_index is None:
@@ -139,10 +145,9 @@ class Viewing:
             for line, events in zip(self.source_lines, self.source_events, strict=False):
                 for event in events:
                     self._said_in_source.setdefault(event, []).append(line.text.replace(" ", ""))
-        for event, cue in enumerate(self.pictures[frame.video]):
-            if cue.start > high or cue.end <= low:
-                continue
-            spoken = [cue.text]
+        shown = self._picture_index(frame.video)
+        for event in shown.overlapping(low, high):
+            spoken = [shown.cues[event].text]
             if frame.video == "main":
                 spoken += self._said_in_source.get(event, [])
             if any(fuzz.ratio(row.replace(" ", ""), said) >= 60 for row in rows for said in spoken):
@@ -163,6 +168,15 @@ class _Intervals:
         stop = bisect_right(self.starts, media)
         first = bisect_right(self.latest_ends, media, 0, stop)
         return "\n".join(cue.text for cue in self.cues[first:stop] if cue.end > media)
+
+    def overlapping(self, low: int, high: int) -> list[int]:
+        """Positions of cues running at any moment in [low, high], in start order.
+
+        Positions match the input order because the input is already sorted.
+        """
+        stop = bisect_right(self.starts, high)
+        first = bisect_right(self.latest_ends, low, 0, stop)
+        return [i for i in range(first, stop) if self.cues[i].end > low]
 
     def edges_between(self, low: int, high: int) -> list[int]:
         return self.edges[bisect_left(self.edges, low) : bisect_right(self.edges, high)]
