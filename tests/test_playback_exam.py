@@ -69,6 +69,12 @@ def test_rows_are_told_apart():
     assert score.classify("one", viewing, at(5_000)) == score.EXTRA
 
 
+def test_two_cues_with_the_same_text_are_two_rows():
+    viewing = tiny([Timed(1_000, 3_000, "OK."), Timed(1_000, 3_000, "OK.")])
+    assert score.classify("OK.\nOK.", viewing, at(2_000)) == score.RIGHT
+    assert score.classify("OK.", viewing, at(2_000)) == score.MISSING_ROW
+
+
 def test_a_stand_in_translation_counts_only_for_the_line_on_screen():
     viewing = tiny(
         [Timed(1_000, 2_000, "one"), Timed(3_000, 4_000, "two")],
@@ -79,6 +85,19 @@ def test_a_stand_in_translation_counts_only_for_the_line_on_screen():
     assert score.classify(runner.MACHINE_MARK + "第一句台词", viewing, at(2_500)) == score.EXTRA
     stale = runner.MACHINE_MARK + "第一句台词\n完全不同的话"
     assert score.classify(stale, viewing, at(1_500)) == score.WRONG
+
+
+def test_a_stale_translation_of_a_similar_line_is_wrong():
+    # The two lines are about 70% alike, so only where the text came from tells
+    # the stale one apart.
+    viewing = tiny(
+        [Timed(1_000, 2_000, "one"), Timed(3_000, 4_000, "two")],
+        pictures=[Timed(1_000, 2_000, "他烧掉了钢琴。"), Timed(3_000, 4_000, "我换掉了钢琴。")],
+    )
+    origins = {"他烧掉了钢琴。": {("main", frozenset({0}))}}
+    stale = runner.MACHINE_MARK + "他烧掉了钢琴。"
+    assert score.classify(stale, viewing, at(1_500), translated_from=origins) == score.MACHINE
+    assert score.classify(stale, viewing, at(3_500), translated_from=origins) == score.WRONG
 
 
 def test_another_episode_has_no_right_line():

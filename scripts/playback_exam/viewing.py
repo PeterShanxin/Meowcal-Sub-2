@@ -136,11 +136,22 @@ class Viewing:
     def source_ms(self, frame: Frame) -> int | None:
         return frame.media - self.ad_ms if frame.video == "main" else None
 
-    def translates_what_is_said(self, text: str, frame: Frame, tolerance_ms: int) -> bool:
-        """Whether machine text translates a line on screen near this moment.
+    def on_screen_near(
+        self, video: str, rows: frozenset[int], frame: Frame, tolerance_ms: int
+    ) -> bool:
+        """Whether every picture row a translation came from is shown near this moment."""
+        if video != frame.video or not rows:
+            return False
+        near = self._picture_index(video).overlapping(
+            frame.media - tolerance_ms, frame.media + tolerance_ms
+        )
+        return rows <= set(near)
 
-        The stand-in translator echoes its input, which is either a read of the
-        picture or a source line, so the text names the dialogue it came from.
+    def translates_what_is_said(self, text: str, frame: Frame, tolerance_ms: int) -> bool:
+        """Whether machine text resembles a line on screen near this moment.
+
+        Only for text whose origin the translator did not record; the scorer
+        prefers the recorded picture rows, which tell similar lines apart.
         """
         rows = [row for row in text.split("\n") if row]
         low, high = frame.media - tolerance_ms, frame.media + tolerance_ms

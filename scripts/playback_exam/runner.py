@@ -72,6 +72,8 @@ class Record:
     broadcasts: list[tuple[float, str]] = field(default_factory=list)
     clock: list[tuple[float, bool, int | None]] = field(default_factory=list)
     reads: int = 0
+    # Machine text -> (video, picture rows) of each input it translated.
+    translated_from: dict[str, set[tuple[str, frozenset[int]]]] = field(default_factory=dict)
 
 
 class _Capture:
@@ -146,7 +148,15 @@ class StandInSemantic:
 
 
 class StandInTranslator:
+    """Echoes its input after a delay, noting which dialogue the input came from."""
+
+    def __init__(self, provenance, record: Record) -> None:
+        self._provenance = provenance
+        self._record = record
+
     async def translate(self, text: str) -> str:
+        origins = self._record.translated_from.setdefault(text, set())
+        origins.update(self._provenance(text))
         await asyncio.sleep(0.8)
         return MACHINE_MARK + text
 
@@ -170,8 +180,18 @@ async def _session(viewing: Viewing, loop: VirtualLoop, semantic: bool) -> Recor
     async def broadcast(text: str, source: str) -> None:
         record.broadcasts.append((loop.time(), text))
 
+    from_source: dict[str, set[tuple[str, frozenset[int]]]] = {}
+    for line, events in zip(viewing.source_lines, viewing.source_events, strict=False):
+        from_source.setdefault(line.text, set()).add(("main", frozenset(events)))
+
+    def provenance(text: str) -> set[tuple[str, frozenset[int]]]:
+        if text in reads:
+            video, rows, _ = reads[text]
+            return {(video, frozenset(rows))}
+        return from_source.get(text, set())
+
     async def translator():
-        return StandInTranslator()
+        return StandInTranslator(provenance, record)
 
     async def index():
         return StandInSemantic(viewing, reads)

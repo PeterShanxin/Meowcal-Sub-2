@@ -9,6 +9,7 @@ viewer saw instead.
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections import Counter
 from dataclasses import dataclass, field
 
 from scripts.playback_exam.runner import CLOCK_SAMPLE_S, MACHINE_MARK, Record
@@ -68,18 +69,38 @@ class Score:
         }
 
 
-def _rows(text: str) -> set[str]:
-    return {row for row in text.split("\n") if row}
+def _rows(text: str) -> Counter[str]:
+    # Two overlapping cues can carry the same text; both rows count.
+    return Counter(row for row in text.split("\n") if row)
 
 
-def classify(shown: str, viewing: Viewing, frame, tolerance_ms: int = TOLERANCE_MS) -> str:
+def _fewer(part: Counter[str], whole: Counter[str]) -> bool:
+    return bool(whole) and part != whole and all(whole[row] >= n for row, n in part.items())
+
+
+def classify(
+    shown: str,
+    viewing: Viewing,
+    frame,
+    tolerance_ms: int = TOLERANCE_MS,
+    translated_from: dict[str, set[tuple[str, frozenset[int]]]] | None = None,
+) -> str:
     allowed = viewing.acceptable(frame, tolerance_ms)
     if shown in allowed:
         return RIGHT
     expected = viewing.expected_at(frame)
     if shown.startswith(MACHINE_MARK):
         said = shown.removeprefix(MACHINE_MARK)
-        if viewing.translates_what_is_said(said, frame, tolerance_ms):
+        origins = (translated_from or {}).get(said)
+        if origins:
+            # The stand-in knows which dialogue its input came from, so a stale
+            # line that merely resembles the current one is still wrong.
+            near = any(
+                viewing.on_screen_near(video, rows, frame, tolerance_ms) for video, rows in origins
+            )
+        else:
+            near = viewing.translates_what_is_said(said, frame, tolerance_ms)
+        if near:
             return MACHINE
         return WRONG if any(allowed) else EXTRA
     if not shown:
@@ -87,9 +108,9 @@ def classify(shown: str, viewing: Viewing, frame, tolerance_ms: int = TOLERANCE_
     if not any(allowed):
         return EXTRA
     shown_rows = _rows(shown)
-    if any(shown_rows < _rows(text) for text in allowed):
+    if any(_fewer(shown_rows, _rows(text)) for text in allowed):
         return MISSING_ROW
-    if any(_rows(text) and _rows(text) < shown_rows for text in allowed):
+    if any(_fewer(_rows(text), shown_rows) for text in allowed):
         return EXTRA_ROW
     return WRONG
 
@@ -123,7 +144,7 @@ def score(viewing: Viewing, record: Record, semantic: bool) -> Score:
         index = bisect_right(times, wall) - 1
         shown = record.broadcasts[index][1] if index >= 0 else ""
         frame = viewing.player.at(wall)
-        verdict = classify(shown, viewing, frame)
+        verdict = classify(shown, viewing, frame, translated_from=record.translated_from)
         result.seconds[verdict] = result.seconds.get(verdict, 0.0) + step
         if verdict in SEEN_WRONG:
             _, anchored, predicted = record.clock[max(0, bisect_right(clock_times, wall) - 1)]

@@ -67,8 +67,8 @@ boundaries is right. Otherwise the sample counts as one of these:
 | --- | --- |
 | Wrong | Another line's translation, or the right line with one that does not belong. These are the seconds a viewer reads a wrong subtitle |
 | Should be empty | Text where no line belongs |
-| Missing | No text, or one of two rows, where a line belongs |
-| Machine | Stand-in translation whose every row is a line on screen within the tolerance. Not counted as wrong. Machine text with any other row counts as wrong |
+| Missing | No text, or one of two rows, where a line belongs. Two cues with the same text are two rows |
+| Machine | Stand-in translation whose input came only from lines on screen within the tolerance. The stand-in records which picture rows each input was read from, so a stale line that resembles the current one still counts as wrong. Not counted as wrong otherwise |
 | First right line | Seconds from the first line that should show until the plate first shows a right line |
 | Recovery after a jump | The same, counted from each seek. After a switch to another episode, the seconds until the plate stops showing the first episode's lines |
 | Clock wrong | Seconds the clock was anchored more than 1 s from the video |

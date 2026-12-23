@@ -32,7 +32,7 @@ def trace(kind: str, seed: int, semantic: bool, shortest_s: float = 0.25) -> Non
         index = bisect_right(shown_at, wall) - 1
         shown = record.broadcasts[index][1] if index >= 0 else ""
         frame = viewing.player.at(wall)
-        verdict = score.classify(shown, viewing, frame)
+        verdict = score.classify(shown, viewing, frame, translated_from=record.translated_from)
         key = None if verdict == score.RIGHT else (verdict, shown, viewing.expected_at(frame))
         if current is None or key != current[0]:
             if current is not None and current[0] is not None:
