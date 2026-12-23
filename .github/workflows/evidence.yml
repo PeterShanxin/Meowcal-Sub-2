@@ -4,24 +4,81 @@ on:
     branches: [tmp/250-evidence]
 permissions:
   contents: write
+  actions: read
 jobs:
-  schemas:
-    runs-on: windows-2025
-    timeout-minutes: 15
+  use:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-11-arm, arch: arm64 }
+          - { runner: windows-2025, arch: x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", RUN_ID: "51264151302", SHA: "431d63f9ef2a717bfbcdc977c50a7f5af3f97f70" }
     steps:
       - uses: actions/checkout@v7
-        with: { ref: e0a55a4a6eea747b4e36f6d3420534b69127b532 }
       - uses: actions/setup-python@v7
-        with: { python-version: '3.14.7' }
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with: { workspaces: src-tauri -> target }
-      - shell: pwsh
-        env: { GH_TOKEN: "${{ github.token }}" }
+        with: { python-version: "3.13", architecture: "${{ matrix.arch }}" }
+      - run: python -m pip install -q pillow playwright
+      - uses: actions/download-artifact@v8
+        with:
+          name: meowcal-sub-2-windows-${{ matrix.arch }}-${{ env.SHA }}
+          path: package
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Package facts
+        shell: pwsh
         run: |
-          .\scripts\fetch-meowcal-core.ps1 | Out-Null
-          cargo check --locked --manifest-path src-tauri/Cargo.toml
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          git status --porcelain
+          Get-ChildItem package | Select-Object Name, Length | Format-Table -AutoSize
+          foreach ($line in Get-Content (Get-Item package/*SHA256SUMS.txt)) { $want, $name = $line -split '\s+\*?', 2; $got = (Get-FileHash "package/$name").Hash; "SUM $name $($got -eq $want) $got" }
+          $zip = Get-Item package/*-portable.zip
+          "RELEASE $((tar -xOf $zip.FullName "$($zip.BaseName -replace '-portable$','')/release.json") -join '')"
+      - name: Install silently
+        shell: pwsh
+        run: |
+          $setup = Get-Item package/*-setup.exe
+          Start-Process $setup.FullName -ArgumentList '/S','/NS',"/D=$env:RUNNER_TEMP\sub2" -Wait
+      - name: Let the test read the app's own pages
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333'
+      - name: Take away the first-run privacy page that covers this runner's desktop
+        shell: pwsh
+        run: |
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
+          New-Item $policy -Force | Out-Null
+          Set-ItemProperty $policy -Name DisablePrivacyExperience -Value 1 -Type DWord
+          foreach ($i in 1..12) {
+            Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, oobenetworkconnectionflow -ErrorAction SilentlyContinue | Select-Object Name, Id
+            Stop-Process -Name WWAHost, UserOOBEBroker, CloudExperienceHostBroker -Force -ErrorAction SilentlyContinue
+            Start-Sleep 2
+          }
+          Stop-Process -Name StartMenuExperienceHost, SearchHost, wsl -Force -ErrorAction SilentlyContinue
+          Start-Sleep 3
+          Get-Process | Sort-Object Name | Select-Object -ExpandProperty Name -Unique | Join-String -Separator ' '
+          exit 0
+      - name: Use it
+        shell: pwsh
+        run: python evidence/e2e.py "$env:RUNNER_TEMP\sub2" "$env:RUNNER_TEMP\e2e"
+      - name: Backend log
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Content "$env:APPDATA\meowcal-sub-2\logs\meowcal-sub-2.log" -Tail 60
+          Get-Content "$env:APPDATA\meowcal-sub-2\logs\meowcal-sub-2.events.jsonl" -Tail 60
+          Get-ChildItem "$env:APPDATA\meowcal-sub-2\logs" -Recurse -Filter '*.js*' | Where-Object FullName -Match runtime | ForEach-Object { Get-Content $_.FullName }
+          Get-ChildItem "$env:APPDATA\meowcal-sub-2" -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
+          Get-Process 'meowcal-sub-2-shell','meowcal-core','llama-server' -ErrorAction SilentlyContinue | Format-Table
+          exit 0
+      - name: Keep the pictures on this branch
+        if: always()
+        shell: bash
+        run: |
           git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
-          git add src-tauri/gen/schemas; git commit -qm "temp: regenerated schemas"; git push -q origin HEAD:refs/heads/tmp/251-schemas
+          mkdir -p "shots/${{ matrix.arch }}-final"
+          cp "$RUNNER_TEMP"/e2e/shots/*.png "shots/${{ matrix.arch }}-final/" || true
+          git add shots; git commit -qm "temp: pictures ${{ matrix.arch }}" || true
+          for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/250-evidence && git push -q origin HEAD:tmp/250-evidence && break; sleep 5; done
