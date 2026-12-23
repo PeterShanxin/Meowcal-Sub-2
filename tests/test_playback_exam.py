@@ -77,6 +77,8 @@ def test_a_stand_in_translation_counts_only_for_the_line_on_screen():
     assert score.classify(runner.MACHINE_MARK + "第一句台词", viewing, at(1_500)) == score.MACHINE
     assert score.classify(runner.MACHINE_MARK + "第一句台词", viewing, at(3_500)) == score.WRONG
     assert score.classify(runner.MACHINE_MARK + "第一句台词", viewing, at(2_500)) == score.EXTRA
+    stale = runner.MACHINE_MARK + "第一句台词\n完全不同的话"
+    assert score.classify(stale, viewing, at(1_500)) == score.WRONG
 
 
 def test_another_episode_has_no_right_line():

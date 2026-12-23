@@ -57,9 +57,13 @@ class Frame:
 class Player:
     segments: list[Segment]
 
+    def segment_at(self, wall: float) -> tuple[Segment, Segment | None]:
+        """The segment playing at `wall`, and the one before it."""
+        index = max(0, bisect_right([segment.wall for segment in self.segments], wall) - 1)
+        return self.segments[index], self.segments[index - 1] if index else None
+
     def at(self, wall: float) -> Frame:
-        index = bisect_right([segment.wall for segment in self.segments], wall) - 1
-        segment = self.segments[max(0, index)]
+        segment, _ = self.segment_at(wall)
         if segment.rate == 0:
             return Frame(segment.video, segment.media, segment.wall)
         media = segment.media + int((wall - segment.wall) * 1000 * segment.rate)
@@ -146,13 +150,15 @@ class Viewing:
                 for event in events:
                     self._said_in_source.setdefault(event, []).append(line.text.replace(" ", ""))
         shown = self._picture_index(frame.video)
+        spoken = []
         for event in shown.overlapping(low, high):
-            spoken = [shown.cues[event].text]
+            spoken.append(shown.cues[event].text)
             if frame.video == "main":
                 spoken += self._said_in_source.get(event, [])
-            if any(fuzz.ratio(row.replace(" ", ""), said) >= 60 for row in rows for said in spoken):
-                return True
-        return False
+        # Every row must be dialogue near this moment: a stale second row is wrong.
+        return bool(rows) and all(
+            any(fuzz.ratio(row.replace(" ", ""), said) >= 60 for said in spoken) for row in rows
+        )
 
 
 class _Intervals:
@@ -210,10 +216,11 @@ def files(
     carried = (lambda cue: " ".join(english[i] for i in cue.events)) if bilingual else None
     source = _lines(episode.source, lambda ms: ms, carried)
     target = _lines(episode.target, target_map)
+    # The truth is the whole episode, even where the supplied target file
+    # leaves a scene out: the viewer still hears that dialogue.
     expected = [
         Timed(cue.start + ad_ms, cue.end + ad_ms, format_subtitle_cue(cue.text))
         for cue in episode.target
-        if target_map(cue.start) is not None and target_map(cue.end) is not None
     ]
     return source, target, expected
 

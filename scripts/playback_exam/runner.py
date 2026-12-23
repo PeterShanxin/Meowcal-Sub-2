@@ -87,7 +87,10 @@ class _Capture:
     async def capture(self, grab, region, at) -> tuple[Frame, PlaybackState]:
         frame = self._viewing.player.at(self._loop.time())
         if frame.paused_since is None:
-            self.state_since = None
+            # A resume is dated to the moment the video moved again.
+            segment, previous = self._viewing.player.segment_at(self._loop.time())
+            resumed = previous is not None and previous.rate == 0
+            self.state_since = segment.wall if resumed else None
             return frame, PlaybackState.ADVANCING
         self.state_since = frame.paused_since
         confirmed = self._loop.time() - frame.paused_since >= FREEZE_CONFIRM_S
