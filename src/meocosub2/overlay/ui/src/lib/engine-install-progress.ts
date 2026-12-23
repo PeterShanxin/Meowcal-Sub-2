@@ -53,7 +53,7 @@ export function engineInstallProgress(message: string): string {
     return progress;
   }
   const interruption =
-    /^(?:Model|Runtime|Acceleration|Recognition pack) download (waiting for data|reconnecting|trying another source)\.$/.exec(
+    /^(?:Model|Runtime|Acceleration|Recognition pack|Matching runtime|Subtitle matching model) download (waiting for data|reconnecting|trying another source)\.$/.exec(
       message,
     );
   if (interruption) {

@@ -1,4 +1,11 @@
 import { type AppUpdateCheck, tauri } from "../hooks/use-tauri";
+import { t } from "../i18n";
+
+export function installingLabel(percent: number | null): string {
+  return percent === null || percent >= 100
+    ? t("Installing…")
+    : t("Downloading… {percent}%", { percent });
+}
 
 export async function requestAppUpdate(
   status: AppUpdateCheck,

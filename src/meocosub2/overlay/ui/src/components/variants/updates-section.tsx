@@ -1,14 +1,16 @@
 import type { JSX } from "react";
 import { useState } from "react";
 import { type AppUpdateCheck, tauri } from "../../hooks/use-tauri";
+import { useUpdatePercent } from "../../hooks/use-update-percent";
 import { localizeError, localizeMessage, t } from "../../i18n";
-import { requestAppUpdate } from "../../lib/app-updates";
+import { installingLabel, requestAppUpdate } from "../../lib/app-updates";
 
 export function UpdatesSection(): JSX.Element {
   const [status, setStatus] = useState<AppUpdateCheck | null>(null);
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const percent = useUpdatePercent(installing);
 
   const check = async (): Promise<void> => {
     setChecking(true);
@@ -84,7 +86,7 @@ export function UpdatesSection(): JSX.Element {
               : status.portableUpdateVersion
                 ? t("Open GitHub Releases")
                 : installing
-                  ? t("Installing…")
+                  ? installingLabel(percent)
                   : t("Install update")}
           </button>
         )}

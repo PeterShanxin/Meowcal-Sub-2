@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AppUpdateCheck } from "../hooks/use-tauri";
-import { requestAppUpdate } from "./app-updates";
+import { installingLabel, requestAppUpdate } from "./app-updates";
 
 const current: AppUpdateCheck = {
   enabled: true,
@@ -12,6 +12,12 @@ const current: AppUpdateCheck = {
 };
 
 describe("update actions", () => {
+  it("shows the download percentage until the package is complete", () => {
+    expect(installingLabel(null)).toBe("Installing…");
+    expect(installingLabel(43)).toBe("Downloading… 43%");
+    expect(installingLabel(100)).toBe("Installing…");
+  });
+
   it("opens the Store only when a Store package update is available", async () => {
     const actions = {
       openPortableUpdate: vi.fn(async () => undefined),

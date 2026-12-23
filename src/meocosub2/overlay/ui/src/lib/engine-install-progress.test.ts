@@ -64,6 +64,12 @@ describe("HY-MT download progress", () => {
       "正在改用备用下载源…",
     ],
     [
+      "Subtitle matching model download trying another source.",
+      "Trying a backup download source…",
+      "正在改用备用下载源…",
+    ],
+    ["Matching runtime download reconnecting.", "Reconnecting…", "正在重新连接…"],
+    [
       "Automatic trial: 2/4",
       "Testing translation performance · trial 2 of 4",
       "正在测试翻译性能 · 第 2/4 次",

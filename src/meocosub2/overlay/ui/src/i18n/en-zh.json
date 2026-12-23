@@ -58,6 +58,7 @@
   "Meowcal Sub 2 v{version} is available": "妙影2 v{version} 已发布",
   "Install the signed update and restart the app. Your settings and downloads stay in place.": "安装已签名的更新并重启应用。你的设置和已下载的文件都会保留。",
   "Installing…": "正在安装…",
+  "Downloading… {percent}%": "正在下载… {percent}%",
   "Install update": "安装更新",
   "Later": "稍后",
   "Stop sync": "停止同步",

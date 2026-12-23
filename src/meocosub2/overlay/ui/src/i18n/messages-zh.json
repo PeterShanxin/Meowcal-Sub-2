@@ -22,6 +22,8 @@
   "An update is already being installed.": "已有更新正在安装。",
   "Updates are unavailable for this build.": "此版本无法更新。",
   "No update is available.": "没有可用的更新。",
+  "Could not download the update. Check your connection, then try again to continue.": "更新没有下载完。请检查网络后重试，会从中断处继续。",
+  "The downloaded update failed its integrity check. Try again to download it again.": "下载的更新未通过完整性校验。请重试，应用会重新下载。",
   "Available version changed to {version}; check again before installing.": "可用版本已变为 {version}，请重新检查后再安装。",
   "Select a source subtitle first, or choose on-screen OCR when no file matches.": "请先选择原文字幕；没有匹配的文件时，可以改用屏幕文字识别。",
   "Meowcal's backend is not responding. It may still be starting up.": "妙影2 的后台没有响应，可能仍在启动。",

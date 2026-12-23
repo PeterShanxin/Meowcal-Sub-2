@@ -1,13 +1,15 @@
 import { type JSX, useEffect, useState } from "react";
 import { type AppUpdateCheck, isTauri, tauri } from "../hooks/use-tauri";
+import { useUpdatePercent } from "../hooks/use-update-percent";
 import { localizeError, t } from "../i18n";
-import { requestAppUpdate } from "../lib/app-updates";
+import { installingLabel, requestAppUpdate } from "../lib/app-updates";
 
 export function UpdatePrompt({ visible }: { visible: boolean }): JSX.Element | null {
   const [status, setStatus] = useState<AppUpdateCheck | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const percent = useUpdatePercent(installing);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -87,7 +89,7 @@ export function UpdatePrompt({ visible }: { visible: boolean }): JSX.Element | n
             : portable
               ? t("Open GitHub Releases")
               : installing
-                ? t("Installing…")
+                ? installingLabel(percent)
                 : t("Install update")}
         </button>
         <button type="button" disabled={installing} onClick={() => setDismissed(true)}>
