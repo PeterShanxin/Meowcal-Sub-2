@@ -165,6 +165,21 @@ rustup component add rustfmt clippy
 `-Stage <name>` runs part of it while iterating; `-List` names the stages. A
 full run is the authoritative result.
 
+### On Linux
+
+```bash
+bash scripts/verify-linux.sh
+```
+
+A cloud agent without Windows runs this before it opens or updates a PR. It
+covers the Python, browser, studio and Rust checks that do not need Windows;
+`Verify Linux` runs it on every PR that changes more than prose. State which
+stages passed and that the Windows result is still open. The developer guide
+lists the [prerequisites, the stages and what stays Windows-only](developer-guide.md#linux-checks).
+
+A test that needs Windows skips with its reason. Do not replace a native call
+with a mock to make it pass on Linux.
+
 ### Dependency updates
 
 [`.github/dependabot.yml`](../.github/dependabot.yml) opens monthly grouped

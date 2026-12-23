@@ -18,4 +18,7 @@ One command answers whether a checkout is ready for review:
 .\scripts\verify.ps1
 ```
 
+Without Windows, run the [Linux checks](docs/developer-guide.md#linux-checks)
+with `bash scripts/verify-linux.sh`.
+
 Keep this file a short entrypoint. Shared repository rules belong in the guide.

@@ -4,7 +4,8 @@ Describe the problem and the resulting behavior. Link the issue if there is one.
 
 ## Verification
 
-Record the `scripts/verify.ps1` result and relevant manual Windows checks.
+Record the `scripts/verify.ps1` result and relevant manual Windows checks. If you
+only ran `scripts/verify-linux.sh`, name its stages and say that Windows is open.
 State any checks that were not run and why.
 
 ## Contribution terms
