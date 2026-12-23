@@ -131,6 +131,7 @@ Later changes record these measured limits:
 | `overlay/ui/src/app.tsx` | 1731 | 1732 | synchronize the result cursor when a native result button receives keyboard focus |
 | `overlay/ui/src/components/palette.tsx` | 1543 | 1592 | use native result buttons with selected/expanded states, preserve focus across tabs, keep unavailable rows non-activating, and return keyboard activation to search |
 | `overlay/ui/src/styles/theme.css` | 705 | 719 | preserve result layout for native buttons and show keyboard focus outlines |
+| `timeline.py` | 522 | 595 | learn the player's speed from clock moves |
 | `matcher.py` | 553 | 531 | share cue formatting with the target presentation owner |
 | `overlay/controller.py` | 2066 | 2060 | retain target tracks and use their coverage for prefill |
 | `sync.py` | 760 | 798 | resolve and schedule independent target cues while keeping source confirmation separate from plate changes |

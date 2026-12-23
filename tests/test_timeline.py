@@ -481,3 +481,65 @@ def test_agreement_is_judged_on_position_rather_than_on_the_line_number() -> Non
     drifted = 600_000 + 4_000 + AGREEING_OFFSET_MS + 1
     assert not read(timeline, drifted, 11, score=70.0, now=4.0)
     assert not timeline.anchored
+
+
+def test_the_clock_learns_a_faster_playback_speed() -> None:
+    timeline = anchored_at(600_000)
+    # At 1.5x, each ten seconds of wall time covers fifteen of the file.
+    assert read(timeline, 615_000, 20, score=95.0, now=10.0)
+    assert timeline.rate == 1.0
+    assert read(timeline, 630_000, 30, score=95.0, now=20.0)
+    assert timeline.rate == 1.5
+    assert timeline.predicted_ms(now=22.0) == 633_000
+
+
+def test_one_misplaced_line_does_not_change_the_speed() -> None:
+    timeline = anchored_at(600_000)
+    assert read(timeline, 615_000, 20, score=95.0, now=10.0)
+    assert read(timeline, 625_000, 30, score=95.0, now=20.0)
+    assert timeline.rate == 1.0
+
+
+def test_speed_is_measured_across_lines_closer_than_the_minimum_span() -> None:
+    timeline = anchored_at(600_000)
+    # A line every five seconds of wall time at 1.5x.
+    for step in range(1, 5):
+        assert read(timeline, 600_000 + step * 7_500, 10 + step, score=95.0, now=step * 5.0)
+    assert timeline.rate == 1.5
+
+
+def test_two_skips_far_apart_do_not_set_a_speed() -> None:
+    timeline = anchored_at(600_000)
+    # The viewer skips five seconds twice, ninety seconds apart, at 1x.
+    assert read(timeline, 625_000 + 5_000, 11, score=95.0, now=25.0)
+    assert read(timeline, 640_000 + 5_000, 12, score=95.0, now=40.0)
+    assert read(timeline, 730_000 + 10_000, 13, score=95.0, now=130.0)
+    assert timeline.rate == 1.0
+
+
+def test_a_wrong_line_cannot_confirm_its_own_speed() -> None:
+    timeline = anchored_at(600_000)
+    # A line twelve seconds ahead is matched at 12 s, then the next one at 14 s
+    # measures the same move again from the same starting point.
+    assert read(timeline, 624_000, 50, score=95.0, now=12.0)
+    assert read(timeline, 626_000, 51, score=95.0, now=14.0)
+    assert timeline.rate == 1.0
+
+
+def test_a_span_with_an_assumed_pause_does_not_measure_speed() -> None:
+    timeline = anchored_at(600_000)
+    for second in range(1, 11):
+        timeline.saw_same_cue(now=float(second))
+    # The cue was held ten seconds without motion; four were assumed to be a pause.
+    assert read(timeline, 612_000, 11, score=95.0, now=12.0)
+    assert read(timeline, 624_000, 12, score=95.0, now=20.0)
+    assert timeline.rate == 1.0
+
+
+def test_a_learned_speed_survives_a_seek() -> None:
+    timeline = anchored_at(600_000)
+    read(timeline, 615_000, 20, score=95.0, now=10.0)
+    read(timeline, 630_000, 30, score=95.0, now=20.0)
+    assert not read(timeline, 900_000, 200, score=95.0, now=21.0)
+    assert read(timeline, 903_000, 202, score=95.0, now=23.0)
+    assert timeline.rate == 1.5

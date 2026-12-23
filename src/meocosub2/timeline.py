@@ -14,6 +14,7 @@ position says which of them is the one on screen.
 from __future__ import annotations
 
 import logging
+from collections import deque
 from time import monotonic
 
 from meocosub2.playback_state import PlaybackState, TimelineStatus
@@ -53,6 +54,15 @@ MAX_PLAYBACK_SAMPLE_GAP_S = 5.0
 # Window discovery/screenshot/audio delivery may cross the next capture boundary.
 # Only an explicitly in-flight capture receives this bounded processing margin.
 CAPTURE_DELIVERY_GRACE_S = 1.0
+# Speeds players offer. A measured speed snaps to the nearest within tolerance.
+PLAYBACK_RATES = (0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0)
+RATE_TOLERANCE = 0.04
+# Speed is measured over at least this much playing time. Shorter spans leave
+# OCR and file timing noise larger than the difference between two speeds.
+RATE_MIN_SPAN_S = 8.0
+# A second measurement must agree within this much playing time of the first.
+# A seek also moves the clock, but two seeks rarely imply one speed so soon.
+RATE_CONFIRM_WITHIN_S = 30.0
 # The longest a single subtitle is assumed to genuinely stay on screen. Past
 # this the viewer has paused, and the clock should not run on without them.
 CUE_HOLD_S = 6.0
@@ -67,7 +77,14 @@ class PlaybackTimeline:
 
     def __init__(self, *, require_confirmation: bool = False) -> None:
         self._require_confirmation = require_confirmation
+        # The viewer's playback speed outlives a seek or a lost anchor.
+        self._rate = 1.0
         self.reset()
+
+    @property
+    def rate(self) -> float:
+        """The playback speed the clock advances at."""
+        return self._rate
 
     @property
     def anchored(self) -> bool:
@@ -96,7 +113,8 @@ class PlaybackTimeline:
         if self._anchor_ms is None:
             return None
         stopped_s = 0.0 if self._stopped_since is None else max(0.0, now - self._stopped_since)
-        return int(self._anchor_ms + (now - self._anchor_at - self._paused_s - stopped_s) * 1000)
+        playing_s = now - self._anchor_at - self._paused_s - stopped_s
+        return int(self._anchor_ms + playing_s * 1000 * self._rate)
 
     def _held_ms(self, now: float) -> int | None:
         """Where the clock stood when this cue, or its last motion, appeared.
@@ -269,7 +287,7 @@ class PlaybackTimeline:
             and self._uncertain_since is not None
             and self._visible_cue_end_ms is not None
         ):
-            self._paused_s += max(0, running - (self._visible_cue_end_ms - 1)) / 1000
+            self._paused_s += max(0, running - (self._visible_cue_end_ms - 1)) / 1000 / self._rate
         self._visible_cue_end_ms = None
 
     def accepts(
@@ -302,7 +320,7 @@ class PlaybackTimeline:
         # Where this match puts the video, relative to the wall clock. Two
         # matches of the same playback imply nearly the same distance however
         # far apart they are, which is what makes them comparable at all.
-        offset_ms = line_start_ms - int(at * 1000)
+        offset_ms = line_start_ms - int(at * 1000 * self._rate)
         strong = confident or score >= SEEK_SCORE
         if line_start_ms == self._anchor_ms and at == self._anchor_at:
             # A cleaner reread corroborates this cue without moving its onset.
@@ -393,11 +411,61 @@ class PlaybackTimeline:
             and abs(offset_ms - pending) <= AGREEING_OFFSET_MS
         )
 
+    def _measure_rate(self, line_start_ms: int, drift: int | None) -> None:
+        """Learn the playback speed from where the clock had to move.
+
+        At 1.5x the clock falls half a second behind every second, so moves
+        spread over enough playing time say how fast the video plays. Spans
+        that include an assumed or observed pause are not measured, because the
+        pause's length is a guess. A new speed needs a second measurement soon
+        after the first, because a seek also moves the clock.
+        """
+        if drift is None or self._anchor_ms is None or self._paused_s or self._stopped_since:
+            self._marks.clear()
+            self._rate_candidate = None
+        else:
+            playing_s = (line_start_ms - drift - self._anchor_ms) / 1000 / self._rate
+            self._played_s += playing_s
+            base = next(
+                (
+                    mark
+                    for mark in reversed(self._marks)
+                    if self._played_s - mark[1] >= RATE_MIN_SPAN_S
+                ),
+                None,
+            )
+            if base is not None:
+                measured = (line_start_ms - base[0]) / 1000 / (self._played_s - base[1])
+                self._consider_rate(measured, since=base[1])
+        self._marks.append((line_start_ms, self._played_s))
+
+    def _consider_rate(self, measured: float, since: float) -> None:
+        candidate = self._rate_candidate
+        if candidate is not None and since < candidate[1]:
+            # Measured over the same move that named the candidate: one wrong
+            # line would confirm itself.
+            return
+        nearest = min(PLAYBACK_RATES, key=lambda rate: abs(rate - measured))
+        if abs(nearest - measured) > RATE_TOLERANCE * nearest or nearest == self._rate:
+            self._rate_candidate = None
+            return
+        if (
+            candidate is not None
+            and candidate[0] == nearest
+            and self._played_s - candidate[1] <= RATE_CONFIRM_WITHIN_S
+        ):
+            logger.debug("Timeline playback rate %.2f -> %.2f", self._rate, nearest)
+            self._rate = nearest
+            self._rate_candidate = None
+        else:
+            self._rate_candidate = nearest, self._played_s
+
     def _anchor(
         self, line_start_ms: int, line_index: int, at: float, drift: int | None, *, strong: bool
     ) -> None:
+        self._measure_rate(line_start_ms, drift)
         if strong:
-            self._strong_match = line_start_ms - int(at * 1000), line_index, at
+            self._strong_match = line_start_ms - int(at * 1000 * self._rate), line_index, at
         self._visible_cue_end_ms = None
         self._anchor_ms = line_start_ms
         self._anchor_at = at
@@ -493,6 +561,11 @@ class PlaybackTimeline:
                 self._remember_pending(*corroboration)
 
     def reset(self) -> None:
+        # Clock moves since the clock was last placed from nothing, as file
+        # positions and the playing seconds they were reached at.
+        self._marks: deque[tuple[int, float]] = deque(maxlen=8)
+        self._played_s = 0.0
+        self._rate_candidate: tuple[float, float] | None = None
         self._anchor_ms: int | None = None
         self._anchor_at = 0.0
         self._supported_at = 0.0
