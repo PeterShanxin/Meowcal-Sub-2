@@ -191,7 +191,9 @@ class PlaybackTimeline:
         self._pending_freeze_until = None
         if state is PlaybackState.STOPPED:
             if self._stopped_since is None:
-                self._stopped_since = transition
+                # A pause dated before the last resume would be charged twice.
+                resumed = self._last_completed_stop[1] if self._last_completed_stop else transition
+                self._stopped_since = max(transition, resumed)
             return
         if self._stopped_since is not None:
             self._last_completed_stop = self._stopped_since, transition

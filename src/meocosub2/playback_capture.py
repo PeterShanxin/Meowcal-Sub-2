@@ -10,6 +10,7 @@ from time import monotonic
 from PIL import Image
 
 from meocosub2.audio_observation import AudioObservation, ambient_audio, player_audio
+from meocosub2.media_observation import window_playing
 from meocosub2.playback_observation import PlaybackObserver
 from meocosub2.player_window import (
     PlayerWindow,
@@ -19,9 +20,11 @@ from meocosub2.player_window import (
 )
 from meocosub2.timeline import PlaybackState
 from meocosub2.windows_audio import read_audio_sessions
+from meocosub2.windows_media import read_media
 
 AUDIO_POLL_S = 0.5
 AUDIO_TIMEOUT_S = 0.25
+MEDIA_TIMEOUT_S = 0.25
 
 
 class PlaybackCaptureError(RuntimeError):
@@ -32,9 +35,11 @@ class PlaybackCapture:
     def __init__(self, observer: PlaybackObserver | None = None) -> None:
         self._observer = observer or PlaybackObserver()
         self._audio_lock = threading.Lock()
+        self._media_lock = threading.Lock()
         self._sampled_at = -float("inf")
         self._owner: PlayerWindow | VisualContext | None = None
         self._audio: AudioObservation | None = None
+        self._playing: bool | None = None
         self._selected_region: tuple[int, ...] | None = None
 
     @property
@@ -54,6 +59,7 @@ class PlaybackCapture:
         self._observer.reset()
         self._owner = None
         self._audio = None
+        self._playing = None
         self._sampled_at = -float("inf")
         self._selected_region = None
 
@@ -74,17 +80,39 @@ class PlaybackCapture:
         finally:
             self._audio_lock.release()
 
+    def _sample_playing(self, window: int) -> bool | None:
+        if not self._media_lock.acquire(blocking=False):
+            return None
+        try:
+            media = read_media(window)
+            return window_playing(*media) if media is not None else None
+        finally:
+            self._media_lock.release()
+
+    async def _read_playing(self, owner: PlayerWindow | VisualContext | None) -> bool | None:
+        # A desktop player already owns its sound; only a shared window needs this.
+        if not isinstance(owner, VisualContext):
+            return None
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(self._sample_playing, owner.window), MEDIA_TIMEOUT_S
+            )
+        except TimeoutError:
+            return None
+
     async def _read_audio(
         self, owner: PlayerWindow | VisualContext | None, now: float
     ) -> AudioObservation | None:
         if owner != self._owner:
             self._audio = None
+            self._playing = None
             self._sampled_at = -float("inf")
         self._owner = owner
         if owner is None:
             return None
         if now - self._sampled_at >= AUDIO_POLL_S:
             self._sampled_at = now
+            self._playing = await self._read_playing(owner)
             try:
                 self._audio = await asyncio.wait_for(
                     asyncio.to_thread(
@@ -120,7 +148,12 @@ class PlaybackCapture:
         image = await asyncio.to_thread(grab, observed_region)
         audio = await self._read_audio(owner, monotonic())
         state = self._observer.observe(
-            image, observed_region, at, audio, owner.process_id if owner else None
+            image,
+            observed_region,
+            at,
+            audio,
+            owner.process_id if owner else None,
+            playing=self._playing,
         )
         if owner is not None:
             x, y, width, height = region

@@ -75,6 +75,7 @@ Recorded ceiling changes and their reasons:
 | `aggregator.py` | 1468 | 1481 | retain provider title aliases independently of movie identity, resolve missing IDs only from an unambiguous title/year identity, and preserve discovery of yearless ASSRT members |
 | `sync.py` | 938 | 965 | route capture and overlay callbacks to the ordered OCR fallback only when no file track is present |
 | `sync.py` | 941 | 983 | match changed rereads against the file, retain strong cue support, discard rejected-read caches, preserve the onset through a first failed read, and timestamp similar new cues from their own capture |
+| `timeline.py` | 520 | 522 | Date a pause no earlier than the last resume, so one pause is never charged twice. |
 | `timeline.py` | 455 | 524 | bound visible-cue support to its interval, settle it before motion resumes, preserve its onset, retain recent strong corroboration through brief ambiguity, distinguish initial lock from recovery, and withhold the old scene while confirming a seek |
 | `timeline.py` | 399 | 407 | apply observed freeze/resume onset without accumulating confirmation delay, and retain a confirmed pause through source OCR reanchors |
 | `timeline.py` | 407 | 418 | preserve a reliable pending freeze through supported sparse capture intervals with a five-second lease, withdrawing it on unavailable evidence and resetting it on reanchor |

@@ -355,9 +355,13 @@ replaces the controls with the warning text; select it again to return to the
 controls. After **Stop sync**, the warning stays on the prepared-session screen
 until a later search, preparation, subtitle save, start, or error replaces it.
 
-When following a file, the app uses picture changes and audio activity it can
-attribute to the player to infer whether playback continues. A confirmed pause
-holds the current subtitle or blank interval. After a seek, the app may need
+When following a file, the app uses picture changes, sound, and the playing or
+paused state that your browser reports to Windows to tell whether playback
+continues. Subtitles therefore keep time through a still picture with sound or a
+black scene, and stop when you pause. A pause holds the current subtitle or blank
+interval. A private or InPrivate window hides the video's name, so the app has
+only picture and sound there: music from another app can keep subtitles moving
+for up to 15 seconds after the first pause, and then they return to the right line. After a seek, the app may need
 two different cues in sequence to confirm the new position. If it loses the
 position, it clears the old line. With the local engine installed, live OCR
 translations can appear while the app finds its place again.

@@ -35,6 +35,7 @@ class PlayerWindow:
 class VisualContext:
     process_id: int
     region: tuple[int, int, int, int]
+    window: int = 0
 
 
 def contains(outer: tuple[int, ...], inner: tuple[int, ...]) -> bool:
@@ -173,7 +174,7 @@ def context_region(client: tuple[int, ...], selected: tuple[int, ...]) -> tuple[
 
 
 def find_visual_context(region: tuple[int, ...]) -> VisualContext | None:
-    """Window geometry supplies nearby pixels, never browser transport state."""
+    """Window geometry supplies nearby pixels and the window that owns them."""
     if os.name != "nt" or len(region) != 4 or min(region[2:]) <= 0:
         return None
     user = _api()
@@ -211,6 +212,6 @@ def find_visual_context(region: tuple[int, ...]) -> VisualContext | None:
             return None
         pid = wintypes.DWORD()
         user.GetWindowThreadProcessId(window, ctypes.byref(pid))
-        return VisualContext(pid.value, observed)
+        return VisualContext(pid.value, observed, window)
     finally:
         user.SetThreadDpiAwarenessContext(previous)

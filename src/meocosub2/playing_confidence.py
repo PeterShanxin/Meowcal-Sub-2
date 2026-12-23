@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 from meocosub2.audio_observation import AudioObservation
+from meocosub2.sound_trust import MIN_TRUST, SoundTrust
 from meocosub2.subtitle_gate import normalize
 from meocosub2.timeline import MAX_PLAYBACK_SAMPLE_GAP_S, UNCERTAIN_GRACE_S, PlaybackState
 
@@ -27,6 +28,8 @@ class PlayingConfidence:
     Image motion has already required distributed consecutive changes. Text
     changes require consecutive matching reads. Recent strong evidence decays
     over the measured image window; separate entry/exit scores resist flicker.
+    Sound counts in full when its player is known and in part, by earned trust,
+    when it is not. The player's own report of playing or paused is an input too.
     A separate two-second freeze heuristic holds an existing clock. It is not
     a calibrated pause probability: silent static content can also trigger it.
     """
@@ -36,7 +39,14 @@ class PlayingConfidence:
 
     def reset(self) -> None:
         self._at: float | None = None
-        self._features = [False] * 6
+        self._features: list[float] = [False] * 6
+        self._sound = SoundTrust()
+        self._sound_weight = 0.0
+        self._sound_owned = False
+        # Sound with no known owner is what currently keeps the clock running.
+        self._carried = False
+        self._playing: bool | None = None
+        self._played_at = -float("inf")
         self._previous_text: str | None = None
         self._stable_text: str | None = None
         self._text_at = -float("inf")
@@ -67,6 +77,7 @@ class PlayingConfidence:
         *,
         still_since: float | None = None,
         motion_since: float | None = None,
+        playing: bool | None = None,
     ) -> PlaybackState:
         if self._at is not None and (at <= self._at or at - self._at > MAX_PLAYBACK_SAMPLE_GAP_S):
             self.reset()
@@ -78,12 +89,16 @@ class PlayingConfidence:
             audio is not None and audio.running and audio.peak is not None and audio.peak > 0.001
         )
         silent = audio is not None and audio.peak is not None and audio.peak <= 0.001
+        self._playing = playing
+        if playing:
+            self._played_at = at
+        self._sound_weight = self._weigh_sound(audible, motion, at)
         fresh_text = at - self._text_at <= EVIDENCE_WINDOW_S
         changed = at - self._changed_at <= EVIDENCE_WINDOW_S
         self._features = [
             motion,
             changed,
-            audible and (motion or changed or (audio is not None and audio.attributed)),
+            self._sound_feature(audible, motion or changed),
             silent,
             fresh_text and self._stable_text is not None,
             still,
@@ -102,14 +117,30 @@ class PlayingConfidence:
         self._previous_text, self._text_at = current, at
         self._features[1] = at - self._changed_at <= EVIDENCE_WINDOW_S
         self._features[4] = stable
-        if self._audio is not None and not self._audio.attributed:
-            self._features[2] = (
-                self._audio.peak is not None
-                and self._audio.running
-                and self._audio.peak > 0.001
-                and (self._features[0] or self._features[1])
-            )
+        self._features[2] = self._sound_feature(
+            self._sound.audible_since is not None, bool(self._features[0] or self._features[1])
+        )
         return self._judge(at)
+
+    def _weigh_sound(self, audible: bool, motion: bool, at: float) -> float:
+        # A playing report over a picture that froze and fell silent together may
+        # hide a stall: a page that publishes its own position never shows one.
+        frozen = self._still_since is not None and self._sound.heard and not audible
+        reported = bool(self._playing) and not frozen
+        owned = audible and self._audio is not None and self._audio.attributed
+        changed = at - self._changed_at <= EVIDENCE_WINDOW_S
+        self._sound.observe(at, audible, motion, reported or changed, self._stopped_since)
+        self._sound_owned = self._playing is not False and (reported or owned)
+        if self._playing is False:
+            return 0.0
+        if self._sound_owned:
+            return 1.0
+        return self._sound.value if audible else 0.0
+
+    def _sound_feature(self, audible: bool, progressing: bool) -> float:
+        if self._playing is not False and audible and progressing:
+            return 1.0
+        return self._sound_weight
 
     def _judge(self, at: float) -> PlaybackState:
         logit = COEFFICIENTS[0] + sum(
@@ -122,6 +153,7 @@ class PlayingConfidence:
             and self._audio.running
             and self._audio.peak is not None
             and self._audio.peak > 0.001
+            and self._sound_weight < MIN_TRUST
         )
         if weak_sound and not self._features[0]:
             # A changing overlay and unrelated sound can coincide on a paused
@@ -133,7 +165,7 @@ class PlayingConfidence:
             self._supported_at, self._supported_score = at, score
         retained = max(0.0, 1 - (at - self._supported_at) / EVIDENCE_WINDOW_S)
         self.confidence = score + max(0.0, self._supported_score - score) * retained
-        trusted_sound = self._audio is not None and self._audio.attributed and self._features[2]
+        trusted_sound = self._sound_weight >= MIN_TRUST
         ambiguous = (
             self._features[5]
             and self._features[4]
@@ -157,12 +189,15 @@ class PlayingConfidence:
         # OCR can correct a seek while stopped, but only independent image or
         # attributed sound resumes the player. A new source cue can be a seek
         # on a paused frame, so it must not release an already confirmed stop.
+        learned = trusted_sound and not self._sound_owned
+        if learned and self._stopped_since is not None:
+            # One notification must not restart a paused video.
+            since = self._sound.audible_since
+            trusted_sound = since is not None and at >= since + FREEZE_CONFIRM_S
         if self._features[0] or trusted_sound:
-            self._stopped_since = None
-            self._unqualified_since = None
-            self._quiet_since = None
-            self.state_since = self._motion_since if self._features[0] else at
-            return PlaybackState.ADVANCING if self._advancing else PlaybackState.UNCERTAIN
+            return self._progress(at)
+        if self._playing is False:
+            return self._reported_pause(at)
         if self._stopped_since is not None:
             if self._still_since is not None or self._features[5]:
                 self._unqualified_since = None
@@ -175,8 +210,9 @@ class PlayingConfidence:
                 return PlaybackState.INVALIDATED
             self.state_since = None
             return PlaybackState.UNCERTAIN
-        if self._quiet_since is None:
+        if self._quiet_since is None or (self._carried and self._sound.audible_since is None):
             self._quiet_since = at
+        self._carried = False
         if self._still_since is not None or self._features[5]:
             onset = max(
                 self._quiet_since,
@@ -189,3 +225,31 @@ class PlayingConfidence:
         else:
             self.state_since = None
         return PlaybackState.ADVANCING if self._advancing else PlaybackState.UNCERTAIN
+
+    def _progress(self, at: float) -> PlaybackState:
+        self.state_since = at
+        if self._features[0]:
+            self.state_since = self._motion_since
+            self._quiet_since = None
+        elif self._sound_owned:
+            self._quiet_since = None
+        elif self._stopped_since is not None:
+            self.state_since = self._sound.audible_since
+            self._quiet_since = at
+        elif self._quiet_since is None:
+            # Remember when the picture stopped: if the sound outlasts its trust,
+            # it is someone else's and the pause began there.
+            self._quiet_since = at
+        self._carried = not self._features[0] and not self._sound_owned
+        self._stopped_since = None
+        self._unqualified_since = None
+        return PlaybackState.ADVANCING if self._advancing else PlaybackState.UNCERTAIN
+
+    def _reported_pause(self, at: float) -> PlaybackState:
+        if self._stopped_since is None:
+            # Reports are polled, so the picture can show the pause first.
+            seen = at if self._still_since is None else self._still_since
+            self._stopped_since = max(seen, self._played_at - EVIDENCE_WINDOW_S)
+        self._unqualified_since = None
+        self.state_since = self._stopped_since
+        return PlaybackState.STOPPED
