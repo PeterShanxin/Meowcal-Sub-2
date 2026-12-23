@@ -231,9 +231,9 @@ def run(pw):
         move((video[0] + 60, video[1] + 60), 0.5); gone = time.time()
         t = until(lambda: seen_rect(main) is None, 3); check("moving away closes them", t is not None, t)
         # crossing
-        user.SetCursorPos(cx, p[1] - 60); time.sleep(0.8); opened = False
+        user.SetCursorPos(cx, p[1] - 60); time.sleep(0.8); seen = False
         for y in range(p[1] - 60, p[3] + 70, 18): user.SetCursorPos(cx, y); time.sleep(0.008)
-        opened = until(opened, 0.8); check("crossing the plate quickly does not open them", opened is None, opened)
+        quick = until(opened, 0.8); check("crossing the plate quickly does not open them", quick is None, quick)
         user.SetCursorPos(80, 200)
         # model line
         say("今晚的船票已经卖完了。", "translated"); time.sleep(0.6); shot("provisional", video)

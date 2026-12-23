@@ -61,3 +61,16 @@ jobs:
           cd repo; git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
           mkdir -p shots; cp -r "$RUNNER_TEMP"/out/* shots/; git add shots; git commit -qm "temp: pictures"
           for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/158-evidence && git push -q origin HEAD:tmp/158-evidence && break; sleep 4; done
+  real:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: repo }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: python -m pip install -q -e "repo[dev]" pillow
+      - shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { $_ }
+          python repo/evidence/real.py repo "$env:RUNNER_TEMP/out/real"
