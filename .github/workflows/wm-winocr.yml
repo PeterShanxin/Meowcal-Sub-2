@@ -7,9 +7,9 @@ permissions:
   contents: read
 jobs:
   record:
-    strategy: { fail-fast: false, matrix: { zh: [false, true] } }
+    strategy: { fail-fast: false, matrix: { zh: [true] } }
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 50
     env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1" }
     steps:
       - uses: actions/checkout@v7
@@ -20,7 +20,7 @@ jobs:
       - name: Chinese reader
         if: matrix.zh
         shell: pwsh
-        timeout-minutes: 15
+        timeout-minutes: 30
         continue-on-error: true
         run: Get-WindowsCapability -Online -Name 'Language.OCR*zh-CN*' | Where-Object State -ne Installed | Add-WindowsCapability -Online
       - name: Record

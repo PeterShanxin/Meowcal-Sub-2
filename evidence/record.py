@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from meocosub2 import capture, native_ocr
 F="C:\\Windows\\Fonts\\"
 LANG={'en':('en-US',F+'arialbd.ttf',["We have to leave before dark.","I thought you were already gone.","Where did you hide the letter?","Nobody told me about the meeting.","The last train left an hour ago.","No."]),
- 'zh':('zh-CN',F+'msyhbd.ttc',["我们必须在天黑之前离开","我还以为你早就已经走了","你到底把那封信藏在哪里","没有人告诉我今天要开会","最后一班火车一小时前开走了","不行"])}
+ 'zh':('zh-Hans-CN',F+'msyhbd.ttc',["我们必须在天黑之前离开","我还以为你早就已经走了","你到底把那封信藏在哪里","没有人告诉我今天要开会","最后一班火车一小时前开走了","不行"])}
 COL={'white':(255,255,255),'yellow':(255,221,0)}
 W,H=1440,220
 def bg(kind,t):
@@ -32,7 +32,7 @@ MARKS={'none':None,'inline':('SkyView TV',24,1330,112),'corner':('SkyView TV',30
 async def main():
     langs=native_ocr.available_languages(); print('readers',langs)
     out={}; t0=time.time(); n=0
-    for l,(tag,font,cues) in LANG.items():
+    for l,(tag,font,cues) in list(LANG.items())[1:]:
         if tag not in langs: print('no',tag); continue
         raw_first=capture._should_try_raw_first(tag)
         for c in COL:
