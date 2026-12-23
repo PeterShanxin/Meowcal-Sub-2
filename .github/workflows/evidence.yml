@@ -7,8 +7,9 @@ permissions:
   actions: read
 jobs:
   dirty:
+    strategy: { fail-fast: false, matrix: { stage: [setup, python, typescript, rust, smoke] } }
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 15
     env: { CARGO_BUILD_JOBS: "1", GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v7
@@ -42,13 +43,11 @@ jobs:
           npm --prefix src/meocosub2/overlay/ui ci
           python -m playwright install chromium
           "AFTER INSTALL"; git status --porcelain
-      - name: Verify, looking at the tree while it runs
+      - name: One stage
+        shell: pwsh
+        timeout-minutes: 9
+        run: pwsh -File .\scripts\verify.ps1 -Stage ${{ matrix.stage }}
+      - if: always()
         shell: pwsh
         run: |
-          $root = (Get-Location).Path
-          $watch = Start-Job { param($r) $old = ''; while ($true) { $s = (git -C $r --no-optional-locks status --porcelain) -join '; '; if ($s -ne $old) { "$(Get-Date -Format HH:mm:ss) TREE [$s]"; $old = $s }; Start-Sleep 1 } } -ArgumentList $root
-          pwsh -File .\scripts\verify.ps1 | ForEach-Object { if ($_ -match '^(--|==)|FAILED|Ready') { "$(Get-Date -Format HH:mm:ss) $_" } }
-          Start-Sleep 3
-          Receive-Job $watch; Stop-Job $watch
-          "AFTER VERIFY"; git status --porcelain; git diff | Select-Object -First 200
-          exit 0
+          "AFTER ${{ matrix.stage }}"; git status --porcelain; git diff | Select-Object -First 120; exit 0
