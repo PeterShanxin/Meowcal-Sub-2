@@ -71,11 +71,20 @@ def build_prompt(
     source_language: str,
     target_language: str,
     context_lines: list[str] | None = None,
+    names: list[tuple[str, str]] | None = None,
 ) -> str:
     source = _truncate(collapse_whitespace(text), MAX_SOURCE_CHARS)
     label = _label(source_language, target_language)
     context = _clip_context(list(context_lines or []), MAX_CONTEXT_CHARS)
 
+    if names:
+        # HY-MT's own terminology template, which exists only in Chinese here:
+        # the name table covers Chinese and English alone.
+        terms = "\n".join(f"{name} 翻译成 {rendering}" for name, rendering in names)
+        return (
+            f"参考下面的翻译：\n{terms}\n\n"
+            f"将以下文本翻译为{label}，注意只需要输出翻译后的结果，不要额外解释：\n{source}"
+        )
     if _template_is_chinese(source_language, target_language):
         if context:
             return (

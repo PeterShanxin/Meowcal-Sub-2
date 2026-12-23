@@ -1758,7 +1758,7 @@ class GuiController:
             """Share one engine startup across simultaneous subtitle requests."""
             async with opening:
                 if not opened:
-                    opened.append(await open_live_translator(config))
+                    opened.append(await open_live_translator(config, runtime))
             return opened[0][1]
 
         try:
@@ -1791,7 +1791,7 @@ class GuiController:
             await self._set_error(str(exc))
         finally:
             if opened:
-                await opened[0][0].close()
+                await opened[0][1].close()
             if self._sync_task is asyncio.current_task():
                 self._sync_task = None
 
