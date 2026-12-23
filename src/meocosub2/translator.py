@@ -338,6 +338,7 @@ class TranslationClient:
         target_language: str,
         context_lines: list[str] | None = None,
         pairs: list[tuple[str, str]] | None = None,
+        names: list[tuple[str, str]] | None = None,
     ) -> str:
         """Translate one line, optionally in the voice a paired file already uses.
 
@@ -356,19 +357,22 @@ class TranslationClient:
         prompt = (
             build_paired_prompt(text, source_language, target_language, pairs)
             if pairs
-            else build_prompt(text, source_language, target_language, context)
+            else build_prompt(text, source_language, target_language, context, names)
         )
         raw_completion = await self._complete(prompt)
         translated = drop_restated_context(sanitize_output(raw_completion), context)
 
-        if context and echoes_context(translated, context):
-            # Handing back the context is what this model does when the read is
-            # too damaged to translate, and the answer it hands back is the line
-            # already on screen. Asked again with nothing to copy, it either
+        if context and (
+            echoes_context(translated, context)
+            or not is_usable_translation(text, translated, target_language)
+        ):
+            # When a read is too damaged to translate, this model hands back one
+            # context line or all of them, and dropping the restated lines then
+            # leaves nothing. Asked again with nothing to copy, it either
             # translates the read or fails in a way the checks below catch - and
             # either beats a plate that stays blank for the rest of the session,
             # because the context only advances when a line gets through.
-            logger.debug("Echoed context for %r, retrying without it", text[:40])
+            logger.debug("No usable answer for %r, retrying without context", text[:40])
             raw_completion = await self._complete(
                 build_prompt(text, source_language, target_language, None)
             )

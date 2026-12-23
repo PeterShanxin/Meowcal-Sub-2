@@ -758,7 +758,7 @@ async def test_direct_translation_returns_to_a_recent_cue_after_a_seek() -> None
     first, following = "Let us walk home together.", "The cat is waiting by the window."
     translations = {first: "让我们一起回家吧。", following: "猫正在窗边等待。"}
     client = MagicMock()
-    client.translate = AsyncMock(side_effect=lambda text, *_: translations[text])
+    client.translate = AsyncMock(side_effect=lambda text, *_, **__: translations[text])
     session = DirectTranslationSession(
         [], config(), translator_factory(LiveTranslator(client, "en", "zh"))
     )
