@@ -1,16 +1,15 @@
-import { type JSX, useEffect, useState } from "react";
+import { type JSX, useEffect, useState, useSyncExternalStore } from "react";
 import { type AppUpdateCheck, isTauri, tauri } from "../hooks/use-tauri";
-import { useUpdatePercent } from "../hooks/use-update-percent";
 import { localizeError, t } from "../i18n";
-import { installingLabel, requestAppUpdate } from "../lib/app-updates";
-import "./update-actions.css";
+import { updateInstall } from "../lib/app-updates";
+import { UpdateProgress } from "./update-progress";
 
 export function UpdatePrompt({ visible }: { visible: boolean }): JSX.Element | null {
-  const [status, setStatus] = useState<AppUpdateCheck | null>(null);
-  const [dismissed, setDismissed] = useState(false);
-  const [installing, setInstalling] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const percent = useUpdatePercent(installing);
+  const [found, setFound] = useState<AppUpdateCheck | null>(null);
+  const { update, installing, percent, error } = useSyncExternalStore(
+    updateInstall.subscribe,
+    updateInstall.get,
+  );
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -19,7 +18,7 @@ export function UpdatePrompt({ visible }: { visible: boolean }): JSX.Element | n
       void tauri
         .checkAppUpdate(true)
         .then((result) => {
-          if (!cancelled) setStatus(result);
+          if (!cancelled) setFound(result);
         })
         .catch(() => undefined);
     }, 2000);
@@ -29,9 +28,9 @@ export function UpdatePrompt({ visible }: { visible: boolean }): JSX.Element | n
     };
   }, []);
 
+  const status = update ?? found;
   if (
     !visible ||
-    dismissed ||
     !status ||
     !(status.storeUpdateAvailable || status.portableUpdateVersion || status.availableVersion)
   )
@@ -39,17 +38,12 @@ export function UpdatePrompt({ visible }: { visible: boolean }): JSX.Element | n
   const store = status.storeUpdateAvailable;
   const portable = status.portableUpdateVersion;
 
+  const dismiss = (): void => {
+    setFound(null);
+    updateInstall.clear();
+  };
   const install = async (): Promise<void> => {
-    setInstalling(true);
-    setError(null);
-    try {
-      await requestAppUpdate(status);
-      if (store || portable) setDismissed(true);
-    } catch (caught: unknown) {
-      setError(String(caught));
-    } finally {
-      setInstalling(false);
-    }
+    if ((await updateInstall.start(status)) && (store || portable)) dismiss();
   };
 
   return (
@@ -83,30 +77,30 @@ export function UpdatePrompt({ visible }: { visible: boolean }): JSX.Element | n
         </p>
       )}
       {error && <p style={{ color: "var(--danger-text)", fontSize: 12 }}>{localizeError(error)}</p>}
-      <div
-        className="acceleration-actions update-actions"
-        style={{ marginTop: store || portable ? 12 : 0 }}
-      >
-        <button
-          type="button"
-          className="acceleration-primary"
-          data-downloading={percent === null ? undefined : ""}
-          style={percent === null ? undefined : { backgroundSize: `${percent}% 100%` }}
-          disabled={installing}
-          onClick={() => void install()}
+      {installing && !store && !portable ? (
+        <UpdateProgress percent={percent} />
+      ) : (
+        <div
+          className="acceleration-actions"
+          style={{ justifyContent: "flex-start", marginTop: store || portable ? 12 : 0 }}
         >
-          {store
-            ? t("Open Microsoft Store")
-            : portable
-              ? t("Open GitHub Releases")
-              : installing
-                ? installingLabel(percent)
+          <button
+            type="button"
+            className="acceleration-primary"
+            disabled={installing}
+            onClick={() => void install()}
+          >
+            {store
+              ? t("Open Microsoft Store")
+              : portable
+                ? t("Open GitHub Releases")
                 : t("Install update")}
-        </button>
-        <button type="button" disabled={installing} onClick={() => setDismissed(true)}>
-          {t("Later")}
-        </button>
-      </div>
+          </button>
+          <button type="button" disabled={installing} onClick={dismiss}>
+            {t("Later")}
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

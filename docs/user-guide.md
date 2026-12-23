@@ -32,8 +32,8 @@ executable; translation models are installed separately through Settings.
 All editions check at most once a day when you open the app. To check
 again, go to **Settings → Updates → Check for updates**. The Store edition
 checks Microsoft Store and opens its listing for available updates. Signed
-GitHub installer releases offer **Install update** in the app. The button shows
-the download percentage. If the download stops, choose **Install update** again
+GitHub installer releases offer **Install update** in the app. A progress
+bar replaces the buttons during the download. If the download stops, choose **Install update** again
 without closing the app to continue it. Portable copies
 open the GitHub release page when a newer ZIP for your PC is available.
 Download and extract that ZIP yourself; the app does not replace any files. GitHub releases v0.1.0 and v0.2.0 need a one-time
