@@ -70,14 +70,19 @@ export function UpdatesSection(): JSX.Element {
                   : localizeMessage(status.reason ?? "")}
         </p>
       )}
-      {error && <p style={{ margin: 0, color: "var(--danger-text)" }}>{localizeError(error)}</p>}
-      <div style={{ display: "flex", gap: 10 }}>
+      {error && (
+        <p style={{ margin: 0, fontSize: 13, color: "var(--danger-text)" }}>
+          {localizeError(error)}
+        </p>
+      )}
+      <div className="acceleration-actions" style={{ justifyContent: "flex-start", marginTop: 0 }}>
         <button type="button" disabled={checking || installing} onClick={() => void check()}>
           {checking ? t("Checking…") : t("Check for updates")}
         </button>
         {status && available && (
           <button
             type="button"
+            className="acceleration-primary"
             disabled={checking || installing}
             onClick={() => void install(status)}
           >

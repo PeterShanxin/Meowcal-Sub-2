@@ -82,8 +82,16 @@ export function UpdatePrompt({ visible }: { visible: boolean }): JSX.Element | n
         </p>
       )}
       {error && <p style={{ color: "var(--danger-text)", fontSize: 12 }}>{localizeError(error)}</p>}
-      <div style={{ display: "flex", gap: 8, marginTop: store || portable ? 12 : 0 }}>
-        <button type="button" disabled={installing} onClick={() => void install()}>
+      <div
+        className="acceleration-actions"
+        style={{ justifyContent: "flex-start", marginTop: store || portable ? 12 : 0 }}
+      >
+        <button
+          type="button"
+          className="acceleration-primary"
+          disabled={installing}
+          onClick={() => void install()}
+        >
           {store
             ? t("Open Microsoft Store")
             : portable
