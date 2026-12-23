@@ -212,7 +212,7 @@ def test_a_timing_offset_survives_a_save_and_a_load(tmp_path: Path) -> None:
     assert load_config(path).sync_bias_ms == -400
 
 
-def test_a_timing_offset_is_held_to_what_the_dock_can_ask_for() -> None:
+def test_a_timing_offset_is_held_to_what_the_live_controls_can_ask_for() -> None:
     # Every way in goes through the same normaliser, so a hand-edited config
     # cannot put the plate somewhere no button could reach.
     assert normalize_sync_bias_ms(9000) == MAX_SYNC_BIAS_MS

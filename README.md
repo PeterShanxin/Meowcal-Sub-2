@@ -32,7 +32,7 @@ it can translate locally through [Meowcal Core](docs/MEOWCAL_CORE.md).
 - Fill untranslated gaps in partially translated subtitles before playback.
   In v0.4.0, you can start watching with only a source file while the local
   engine translates the rest. The finished target follows the current playback position.
-  Adjust subtitle timing from the live dock while watching.
+  Adjust subtitle timing from the live controls while watching.
 - Automatically order subtitle cues and remove exact duplicates during preparation;
   original files stay intact.
 - Edit SRT/WebVTT text and timing before sync, preview drift corrections, and use
@@ -93,7 +93,7 @@ download quotas apply.
 Open **Settings** to configure a source and the language pair. Search for a
 title, choose source and target subtitles, then choose **Start OCR and sync**.
 Drag a box around the player's subtitles and choose **Confirm**. Choose
-**Stop sync** in the live dock when you are done.
+**Stop sync** in the live controls when you are done.
 
 Local translation uses Tencent HY-MT1.5 through Meowcal Core. Settings offers a
 one-time download of about **1.1 GB**, plus the runtime. Sub 1 does not need to

@@ -48,6 +48,7 @@ def command_grants(
         ("main", "open_area_selector", True),
         ("main", "enter_live_mode", True),
         ("main", "exit_live_mode", True),
+        ("main", "peek_live_controls", True),
         ("main", "stop_translation", True),
         ("main", "get_api_base", True),
         ("main", "check_app_update", True),
@@ -62,7 +63,7 @@ def command_grants(
         ("selector", "get_selector_backdrop", False),
         ("selector", "selector_display_count", False),
         ("selector", "switch_area_selector", False),
-        ("overlay", "set_overlay_height", True),
+        ("overlay", "fit_overlay", True),
     ],
 )
 def test_window_can_perform_its_actions_without_granting_other_windows_or_origins(

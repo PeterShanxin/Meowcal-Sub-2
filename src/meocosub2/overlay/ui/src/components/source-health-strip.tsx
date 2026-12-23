@@ -23,7 +23,6 @@ export function SourceHealthStrip({
   const translationWarning = notices[0].id === "translation-warning";
   return (
     <div className="source-health-strip" data-compact={compact} aria-live="polite">
-      <span className="source-health-dot" aria-hidden />
       <span className="source-health-text" title={notices[0].detail || notices[0].label}>
         {notices[0].detail || notices[0].label}
       </span>
