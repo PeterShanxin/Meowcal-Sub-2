@@ -277,6 +277,27 @@ def test_a_dismissed_failure_is_neither_an_empty_answer_nor_forgotten(sites, tmp
             expect(page.get_by_text("the search did not finish")).to_be_visible()
 
 
+def test_setting_up_a_site_again_searches_for_the_newest_title(sites, tmp_path):
+    with _studio(_server(tmp_path, subdl_api_key=KEYS["subdl"]), 1280, 800) as page:
+        _search(page, "Harbour Lights")
+        expect(page.get_by_role("heading", name="No titles found for")).to_be_visible()
+        page.get_by_role("button", name="Open settings").click()
+        settings = page.get_by_role("dialog", name="Settings")
+        settings.get_by_role("button", name="SubDL Recommended").click()
+        settings.get_by_label("SubDL key").fill("")
+        settings.get_by_role("button", name="Save changes").click()
+        expect(settings.get_by_text("Settings saved.")).to_be_visible()
+        page.keyboard.press("Escape")
+
+        _search(page, TITLE)
+        page.get_by_role("button", name="Set up a subtitle site").click()
+        settings.get_by_label("SubDL key").fill(KEYS["subdl"])
+        settings.get_by_label("SubDL key").press("Enter")
+        expect(settings.get_by_text("Your key works.")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator(".work-row")).to_contain_text(TITLE)
+
+
 def test_a_key_saved_while_watching_starts_no_search(sites, tmp_path):
     server = _server(tmp_path, subdl_api_key=KEYS["subdl"])
     with _studio(server, 1280, 800) as page:

@@ -19,11 +19,16 @@ class CheckKeyBody(BaseModel):
 
 
 router = APIRouter()
+# A corrected key can be answered before the one it replaced.
+_newest_check: dict[str, object] = {}
 
 
 @router.post("/api/sources/check")
 async def check_source_key(body: CheckKeyBody) -> dict[str, dict[str, str] | None]:
+    this_check = _newest_check[body.site] = object()
     failure = await check_key(body.site, body.key)
+    if _newest_check[body.site] is not this_check:
+        return {"failure": failure.payload() if failure else None}
     if failure is None:
         # The site just answered, so the next search must not skip it.
         provider_availability.record_success(body.site)

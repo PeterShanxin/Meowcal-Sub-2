@@ -1344,7 +1344,7 @@ export function App(): JSX.Element {
   // The backend forgets its catalog with the sites it came from. A running session
   // keeps its files, and nothing may search beside it.
   useSitesChange(() => {
-    const title = lastSearchedQuery.current || waitingTitle;
+    const title = waitingTitle || lastSearchedQuery.current;
     if (running) lastSearchedQuery.current = "";
     else if (title) {
       const { query: typed, tab: step } = store.get();

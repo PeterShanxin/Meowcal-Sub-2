@@ -19,6 +19,7 @@ from meocosub2 import engine
 from meocosub2.config import AppConfig, load_config
 from meocosub2.errors import OpenSubtitlesError
 from meocosub2.opensubtitles.client import OpenSubtitlesClient
+from meocosub2.overlay import source_setup
 from meocosub2.overlay.server import OverlayServer
 from meocosub2.subtitle_sources import SubtitleSearchAggregator, assrt, subdl
 from meocosub2.subtitle_sources.aggregator import provider_availability
@@ -422,6 +423,33 @@ def test_the_studio_checks_a_key_and_reads_what_failed(sites, tmp_path, monkeypa
         assert search().status_code == 200
         assert client.post("/api/sources/check", json=check | {"site": "x"}).status_code == 422
         assert client.get("/api/state").json()["warning_message"] == ""
+
+
+def test_the_answer_for_a_replaced_key_changes_nothing(monkeypatch):
+    refusal = explain("subdl", "SubDL", SiteAnswerError("refused", "key"), "old")
+    answers = {"old": asyncio.Event(), "new": asyncio.Event()}
+
+    async def answer(_site, key):
+        await answers[key].wait()
+        return refusal if key == "old" else None
+
+    monkeypatch.setattr(source_setup, "check_key", answer)
+
+    async def check_both():
+        checks = []
+        for key in answers:
+            body = source_setup.CheckKeyBody(site="subdl", key=key)
+            checks.append(asyncio.create_task(source_setup.check_source_key(body)))
+            await asyncio.sleep(0)
+        for key, check in zip(("new", "old"), reversed(checks), strict=True):
+            answers[key].set()
+            await check
+        return [check.result()["failure"] for check in checks]
+
+    old, new = asyncio.run(check_both())
+    assert old == refusal.payload()
+    assert new is None
+    assert recent_failures == {}
 
 
 @pytest.mark.parametrize(
