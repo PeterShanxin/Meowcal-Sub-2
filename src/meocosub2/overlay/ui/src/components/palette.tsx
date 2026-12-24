@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, JSX, RefObject } from "react";
+import type { CSSProperties, JSX, ReactNode, RefObject } from "react";
 import type {
   PaletteTabId,
   Phase,
@@ -9,7 +9,8 @@ import type {
   WorkItem,
   WorkSeasonItem,
 } from "../lib/types";
-import { localizeError, localizeMessage, t } from "../i18n";
+import { useScreenTranslationLabel } from "../hooks/use-screen-translation";
+import { localizeMessage, t } from "../i18n";
 import { LanguagePicker } from "./language-picker";
 import { DisclosureChevron, InfoChipRow, Kbd, PaletteTabs } from "./primitives";
 import { episodeHydrateKey, seasonHydrateKey } from "../state/mappers";
@@ -62,12 +63,12 @@ interface PaletteProps {
   searchStatusMessage: string | null;
   hydrating: string[];
   emptyLookups: string[];
-  errorMessage: string | null;
-  /** The last title searched for, so an empty list can say it was searched. */
-  searchedQuery: string;
-  onRepair?: () => void;
-  onRetrySearch: (() => void) | null;
-  onDismissError: () => void;
+  /** What failed, above the list. */
+  notice: ReactNode;
+  /** What to mention below what was found. */
+  remarks: ReactNode;
+  /** What to do next while there is no title to pick. */
+  emptyTitles: ReactNode;
   preparing: boolean;
   preparingReplacement: boolean;
   onChangeLang: (type: "source" | "target", code: string) => void;
@@ -116,11 +117,9 @@ export function Palette(props: PaletteProps): JSX.Element {
     searchStatusMessage,
     hydrating,
     emptyLookups,
-    errorMessage,
-    searchedQuery,
-    onRetrySearch,
-    onRepair,
-    onDismissError,
+    notice,
+    remarks,
+    emptyTitles,
     preparing,
     preparingReplacement,
     onChangeLang,
@@ -236,20 +235,23 @@ export function Palette(props: PaletteProps): JSX.Element {
       : tab === "source"
         ? "target"
         : "start";
+  const translateLabel = useScreenTranslationLabel();
   const primaryLabel = preparing
     ? t("Preparing")
     : translateScreen
-      ? t("Translate on-screen subtitles")
+      ? translateLabel
       : stage === "source"
         ? t("Select source subtitle")
         : stage === "target"
-          ? t("Select target subtitle")
+          ? sourceLabel
+            ? t("Select target subtitle")
+            : t("Pick the source for timing, then the translation")
           : t("Start OCR and sync");
   const primaryEnabled =
     !preparing &&
     (!!translateScreen || stage === "source" || (stage === "target" ? !!sourceLabel : canStart));
   const startHint = preparing
-    ? t("Downloading the subtitles you picked…")
+    ? t("Getting ready to start…")
     : stage === "source"
       ? t("The subtitles burned into the picture")
       : stage === "target"
@@ -259,6 +261,10 @@ export function Palette(props: PaletteProps): JSX.Element {
         : canStart
           ? t("Draw the on-screen subtitle area, then sync starts")
           : t("Pick a target subtitle first");
+
+  // Every step waits for a title, so while there is none they all say how to get one.
+  const pickFirst =
+    totalWorksCount > 0 ? <EmptyTab hint={t("Pick a title (and episode) first")} /> : emptyTitles;
 
   return (
     <div
@@ -353,14 +359,7 @@ export function Palette(props: PaletteProps): JSX.Element {
 
       <PaletteTabs tabs={tabs} active={tab} onChange={(id) => onTabChange(id as PaletteTabId)} />
 
-      {errorMessage && (
-        <ErrorBar
-          message={errorMessage}
-          onRetry={onRetrySearch}
-          onRepair={onRepair}
-          onDismiss={onDismissError}
-        />
-      )}
+      {notice}
 
       {tab === "titles" && totalWorksCount > 0 && (
         <TitleFilters
@@ -414,14 +413,12 @@ export function Palette(props: PaletteProps): JSX.Element {
                 searchStatusMessage={searchStatusMessage}
                 hydrating={hydrating}
                 emptyLookups={emptyLookups}
-                emptyHint={
-                  totalWorksCount > 0
-                    ? t("No titles match these filters")
-                    : errorMessage
-                      ? t("No results — the search did not finish")
-                      : searchedQuery
-                        ? t("No titles found for “{query}”", { query: searchedQuery })
-                        : undefined
+                empty={
+                  totalWorksCount > 0 ? (
+                    <EmptyTab hint={t("No titles match these filters")} />
+                  ) : (
+                    emptyTitles
+                  )
                 }
               />
             </div>
@@ -436,11 +433,11 @@ export function Palette(props: PaletteProps): JSX.Element {
               onPick={onPickSource}
             />
           ) : (
-            <EmptyTab hint={t("Pick a title (and episode) first")} />
+            pickFirst
           ))}
         {tab === "target" &&
           (!hasSelectedEpisode ? (
-            <EmptyTab hint={t("Pick a title (and episode) first")} />
+            pickFirst
           ) : inspectingSource ? (
             // The chosen source may answer itself, and only reading it says so.
             // Offering the list before the answer lands would invite a choice
@@ -455,6 +452,8 @@ export function Palette(props: PaletteProps): JSX.Element {
             />
           ))}
       </div>
+
+      {tab === "titles" && totalWorksCount > 0 && remarks}
 
       <div
         style={{
@@ -477,7 +476,7 @@ export function Palette(props: PaletteProps): JSX.Element {
           <span>{t("Select")}</span>
         </span>
         <div style={{ flex: 1 }} />
-        {hasSelectedEpisode || canStart || translateScreen ? (
+        {hasSelectedEpisode || canStart || translateScreen || preparing ? (
           <>
             {sourceLabel && (
               <PickedChip
@@ -515,48 +514,9 @@ export function Palette(props: PaletteProps): JSX.Element {
             </button>
           </>
         ) : (
-          <span>{t("Pick a title to continue")}</span>
+          totalWorksCount > 0 && <span>{t("Pick a title to continue")}</span>
         )}
       </div>
-    </div>
-  );
-}
-
-/** The one place a failed action says so; without it every failure was silent. */
-function ErrorBar({
-  message,
-  onRetry,
-  onDismiss,
-  onRepair,
-}: {
-  message: string;
-  onRetry: (() => void) | null;
-  onRepair?: () => void;
-  onDismiss: () => void;
-}): JSX.Element {
-  return (
-    <div className="palette-error" role="alert">
-      <span className="palette-error-mark" aria-hidden>
-        !
-      </span>
-      <span className="palette-error-text">{localizeError(message)}</span>
-      {(onRepair || onRetry) && (
-        <button
-          className="palette-error-action"
-          type="button"
-          onClick={onRepair ?? onRetry ?? undefined}
-        >
-          {onRepair ? t("Check & Repair") : t("Try again")}
-        </button>
-      )}
-      <button
-        className="palette-error-dismiss"
-        type="button"
-        onClick={onDismiss}
-        aria-label={t("Dismiss this message")}
-      >
-        ×
-      </button>
     </div>
   );
 }
@@ -831,7 +791,7 @@ function WorkList({
   searchStatusMessage,
   hydrating,
   emptyLookups,
-  emptyHint,
+  empty,
 }: {
   items: WorkItem[];
   selectedWorkId: string | null;
@@ -853,7 +813,7 @@ function WorkList({
   searchStatusMessage: string | null;
   hydrating: string[];
   emptyLookups: string[];
-  emptyHint?: string;
+  empty: ReactNode;
 }): JSX.Element {
   if (items.length === 0) {
     if (searching) {
@@ -868,7 +828,7 @@ function WorkList({
         </div>
       );
     }
-    return <EmptyTab hint={emptyHint ?? t("Type a title and press ↵ to search")} />;
+    return <>{empty}</>;
   }
 
   const busy = new Set(hydrating);
@@ -1457,7 +1417,7 @@ const Row = forwardRef<HTMLButtonElement, RowProps>(function Row(
   );
 });
 
-function EmptyTab({ hint }: { hint: string }): JSX.Element {
+export function EmptyTab({ hint }: { hint: string }): JSX.Element {
   return (
     <div
       style={{

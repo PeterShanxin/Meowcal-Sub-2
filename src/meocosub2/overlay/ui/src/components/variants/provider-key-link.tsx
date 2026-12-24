@@ -19,26 +19,15 @@ export function ProviderKeyLink({ provider }: { provider: keyof typeof providers
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={
-          provider === "assrt"
-            ? t("Get token from {provider}", { provider: name })
-            : t("Get API key from {provider}", { provider: name })
-        }
         onClick={(event) => {
           if (!isTauri()) return;
           event.preventDefault();
           setFailed(false);
           void tauri.openSubtitleProviderHelp(provider).catch(() => setFailed(true));
         }}
-        style={{
-          display: "inline-block",
-          marginTop: 6,
-          color: "var(--accent-hex)",
-          fontSize: 12,
-          textUnderlineOffset: 2,
-        }}
+        style={{ color: "var(--accent-hex)", fontSize: 13, textUnderlineOffset: 2 }}
       >
-        {provider === "assrt" ? t("Get token") : t("Get API key")} <span aria-hidden>↗</span>
+        {t("Open the key page at {provider}", { provider: name })} <span aria-hidden>↗</span>
       </a>
       {failed && (
         <div role="status" style={{ color: "var(--danger-text)", marginTop: 4, fontSize: 11 }}>

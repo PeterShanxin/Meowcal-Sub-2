@@ -7,6 +7,7 @@ import type {
   SourceInspection,
 } from "../lib/types";
 import { accessToken } from "../lib/session";
+import type { SiteId } from "../lib/subtitle-sites";
 
 export class ComponentError extends Error {
   readonly component: "translation" | "ocr";
@@ -46,8 +47,8 @@ async function request<T>(
   if (!res.ok) {
     let detail: string;
     try {
-      const j = (await res.json()) as { detail?: string };
-      detail = j?.detail ?? "";
+      const j = (await res.json()) as { detail?: unknown };
+      detail = typeof j?.detail === "string" ? j.detail : "";
     } catch {
       detail = await res.text().catch(() => "");
     }
@@ -83,6 +84,26 @@ export interface HydrateSeasonResponse {
   results: BackendSnapshot["search_results"];
   matches: BackendSnapshot["search_matches"];
   works: BackendSnapshot["search_works"];
+}
+
+export interface SourceFailure {
+  site: SiteId;
+  kind:
+    | "key"
+    | "limit"
+    | "busy"
+    | "offline"
+    | "timeout"
+    | "outage"
+    | "blocked"
+    | "unreadable"
+    | "short"
+    | "missing"
+    | "damaged"
+    | "disk";
+  message: string;
+  /** The original error, for a report. */
+  detail: string;
 }
 
 export type RepairComponent = "translation" | "acceleration" | "ocr" | "matching";
@@ -158,6 +179,10 @@ export const api = {
   // caller changing one setting sends that setting rather than the whole file.
   putConfig: (payload: Partial<BackendSnapshot["config"]>) =>
     request<BackendSnapshot["config"]>("PUT", "/api/config", payload),
+  /** Asks a subtitle site whether it accepts this key. No download is used up. */
+  checkSourceKey: (site: SiteId, key: string) =>
+    request<{ failure: SourceFailure | null }>("POST", "/api/sources/check", { site, key }),
+  getSourceFailures: () => request<SourceFailure[]>("GET", "/api/sources/failures"),
   getLanguages: () => request<LanguagesPayload>("GET", "/api/languages"),
   getEngineStatus: () => request<EngineStatus>("GET", "/api/engine/status"),
   checkRepair: (
