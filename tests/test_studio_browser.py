@@ -91,7 +91,7 @@ def _studio(app, width, height, locale="en-US"):
 def no_engine(monkeypatch):
     monkeypatch.setattr(
         "meocosub2.overlay.controller.engine.status",
-        lambda: engine.EngineStatus("needsSetup", "Local translation needs setup."),
+        lambda: engine.EngineStatus("idle", "Local translation is ready."),
     )
     monkeypatch.setattr("meocosub2.overlay.controller.engine.ensure_ready", AsyncMock())
 

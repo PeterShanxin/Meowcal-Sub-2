@@ -223,6 +223,10 @@ catalog when searching reduced the controller from 2,114 to 2,110 lines.
 Moving the live controls to their own shell module reduced `main.rs` from 1,183
 to 1,051 lines and `overlay_window.rs` from 443 to 334.
 
+Subtitle site setup moved to `components/source-setup`, and the controls that
+every settings section shares moved to `settings-controls.tsx`. This reduced
+Settings from 1,355 to 1,068 lines and the palette from 1,484 to 1,444.
+
 ## Lint budgets
 
 | Tool | Budget | State |

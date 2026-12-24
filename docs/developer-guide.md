@@ -287,8 +287,8 @@ a shell rebuild.
 
 1. **Search.** The studio posts the query and the language pair. The aggregator
    asks each enabled provider at the same time and publishes an interim catalog
-   when each provider finishes. A disabled or unconfigured provider adds a
-   warning, not results.
+   when each provider finishes. A provider that is off or has no key is not
+   asked. With none to ask, the studio shows the two ways to start instead.
 2. **Language parsing.** Each adapter maps its own language data to internal
    codes: `zh` is Simplified Chinese and `zht` is Traditional Chinese.
    OpenSubtitles uses `zh-cn`/`zh-tw` on the wire. SubDL buckets are normalized
@@ -401,6 +401,34 @@ another member.
 Downloads are written under `%USERPROFILE%\.cache\meowcal-sub-2`. An empty
 provider answer means that the provider returned nothing for that query. It does
 not prove that no subtitle exists.
+
+### Subtitle site setup and failures
+
+`POST /api/sources/check` asks one site whether it accepts a key. Each check is
+the cheapest request that needs one and never a download: a title lookup at
+OpenSubtitles and SubDL, the quota call at ASSRT. No site reports the downloads
+left in that answer, so the studio says that the check cannot see them. Saving a
+new key runs the check.
+
+`subtitle_sources/failures.py` turns whatever a provider raised into one of a few
+kinds, and each kind has one sentence that names the site, whose problem it is
+and what to do. Add a new situation there, with its sentence in
+`messages-zh.json`. The aggregator raises `SourcesFailedError` when nothing was
+found and a site failed; when another site has results, the same sentences are
+warnings. `GET /api/sources/failures` returns the original error of each site's
+last failure for the studio's technical details. Keys are removed from it.
+
+A download is checked before it is used. A web page, a damaged archive or a file
+without any subtitle timing is deleted, so the next attempt asks the site again.
+Whether the rest of the file can be read is left to the loader. A search that
+the viewer starts asks every configured site, also one that recent lookups
+skipped because it could not be reached.
+
+`tests/subtitle_sites.py` stands in for the three sites on their own wire
+formats. `tests/test_first_search.py` runs every failure through each provider.
+
+Translating the screen needs no site. When the translation engine is not installed
+yet, the studio downloads it first and prepares the session once it is there.
 
 ### Playback timing and presentation
 
