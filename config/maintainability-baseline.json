@@ -18,7 +18,7 @@
     "src/meocosub2/subtitle_sources/aggregator.py": 1481,
     "src/meocosub2/subtitle_sources/subdl.py": 649,
     "src/meocosub2/sync.py": 998,
-    "src/meocosub2/timeline.py": 608
+    "src/meocosub2/timeline.py": 611
   },
   "lintBudgets": {
     "ruff": 0,

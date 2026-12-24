@@ -271,9 +271,11 @@ class PlaybackTimeline:
         now = monotonic()
         self._expire_stale_anchor(now)
         at = now if seen_at is None else min(now, seen_at)
-        if self._anchor_ms is None or end_ms <= self._anchor_ms or now - at > UNCERTAIN_GRACE_S:
+        if self._anchor_ms is None or end_ms <= self._confirmed_ms or now - at > UNCERTAIN_GRACE_S:
             return
-        self._visible_cue_end_ms = end_ms if self._has_activity_evidence else self._anchor_ms + 1
+        # Without motion the clock holds where it was last placed or confirmed,
+        # which a late read can put past the anchored line's start.
+        self._visible_cue_end_ms = end_ms if self._has_activity_evidence else self._confirmed_ms + 1
         self._supported_at = at
         if self._uncertain_since is not None:
             self._uncertain_since = at
@@ -439,6 +441,7 @@ class PlaybackTimeline:
             and len(self._capture_gaps) > 2
             and gap > LATE_CAPTURE_INTERVALS * median(self._capture_gaps)
             and predicted <= start_ms + int(gap * 1000)
+            and (end_ms is None or predicted <= end_ms)
         )
 
     def _corroborate(self, line_index: int, at: float, predicted: int, *, strong: bool) -> None:
@@ -446,7 +449,7 @@ class PlaybackTimeline:
         if strong:
             self._strong_match = predicted - int(at * 1000), line_index, at
         self._supported_at = max(self._supported_at, at)
-        self._identity_ms = predicted
+        self._confirmed_ms = predicted
         self._uncertain_since = None
         self._pending_freeze_until = None
         self._misses = 0
@@ -482,7 +485,7 @@ class PlaybackTimeline:
         self._anchor_ms = line_start_ms
         self._clock_line = line_index
         self._clock_line_unbroken = True
-        self._identity_ms = line_start_ms
+        self._confirmed_ms = line_start_ms
         self._anchor_at = at
         self._supported_at = at
         self._uncertain_since = None
@@ -549,7 +552,7 @@ class PlaybackTimeline:
         identity_overdue = (
             self._has_activity_evidence
             and running is not None
-            and running - self._identity_ms > ACTIVITY_IDENTITY_MAX_S * 1000
+            and running - self._confirmed_ms > ACTIVITY_IDENTITY_MAX_S * 1000
         )
         if (
             ambiguous
@@ -579,7 +582,7 @@ class PlaybackTimeline:
         self._anchor_ms: int | None = None
         self._clock_line: int | None = None
         self._clock_line_unbroken = False
-        self._identity_ms = 0
+        self._confirmed_ms = 0
         self._anchor_at = 0.0
         self._supported_at = 0.0
         self._has_activity_evidence = False

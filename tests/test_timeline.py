@@ -576,3 +576,31 @@ def test_a_line_kept_after_a_stall_is_kept_when_read_again() -> None:
     timeline.saw_new_cue(now=3.5)
     assert timeline.accepts(602_000, 11, score=95.0, now=3.5, line_end_ms=605_000)
     assert timeline.predicted_ms(now=3.5) == 603_500
+
+
+def test_a_stalled_read_of_a_line_that_already_ended_moves_the_clock() -> None:
+    timeline = anchored_at(600_000)
+    captured(timeline, 0.0, 0.25, 0.5, 0.75, 1.0, 3.0)
+    timeline.saw_new_cue(now=3.0)
+    # The clock says 603 000, but the line it matched ended at 602 500.
+    assert timeline.accepts(602_000, 11, score=95.0, now=3.0, line_end_ms=602_500)
+    assert timeline.predicted_ms(now=3.0) == 602_000
+
+
+def test_a_repeat_of_a_line_kept_after_a_stall_holds_the_kept_position(monkeypatch) -> None:
+    import meocosub2.timeline as module
+
+    now = 0.0
+    monkeypatch.setattr(module, "monotonic", lambda: now)
+    timeline = anchored_at(600_000)
+    captured(timeline, 0.0, 0.25, 0.5, 0.75, 1.0, 3.0)
+    now = 3.0
+    timeline.saw_new_cue(now=now)
+    assert timeline.accepts(602_000, 11, score=95.0, now=now, line_end_ms=605_000)
+    # No motion has been seen, so a repeat of the line holds the clock where the
+    # late read confirmed it, not at the previous line's start.
+    now = 3.25
+    timeline.observe_playback(PlaybackState.UNCERTAIN, now)
+    timeline.saw_same_cue(now)
+    timeline.confirm_visible_cue(605_000, now)
+    assert timeline.position_ms(now) == 603_000
