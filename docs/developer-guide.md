@@ -432,6 +432,17 @@ still owns presentation and silence.
 The search window does not authorize a weak clock correction beyond 2 seconds.
 Such corrections need different cues observed within 15 seconds whose playback
 offsets agree within 2 seconds; repeated reads of one cue cannot confirm a jump.
+The clock advances at the player's speed. Each clock move measures the speed
+from the latest earlier move at least 8 seconds of playing time before it,
+however closely matches arrive, counted since the clock was last placed from
+nothing. A span that includes an assumed or observed pause is not measured, and
+only strong matches measure. A measurement within 4% of a player speed (0.5x to
+3x) names that speed. A second measurement of the same speed sets it if it
+starts at or after that move and ends within 30 seconds of playing time, so a
+single seek or wrong line cannot. The speed outlives seeks and lost anchors, and
+offsets compared for recovery and the wait for the next line boundary are
+measured at that speed. At 0.5x the clock can run past the 8-second search
+window behind it before a measurement, and then the anchor is dropped instead.
 Whole-file seeks additionally require strong text or text/semantic agreement.
 Equal text scores within the search window prefer the occurrence nearest the
 position when the current cue was captured. Pause, motion, and audio evidence
