@@ -411,14 +411,15 @@ class PlaybackTimeline:
             and abs(offset_ms - pending) <= AGREEING_OFFSET_MS
         )
 
-    def _measure_rate(self, line_start_ms: int, drift: int | None) -> None:
+    def _measure_rate(self, line_start_ms: int, drift: int | None, strong: bool) -> None:
         """Learn the playback speed from where the clock had to move.
 
         At 1.5x the clock falls half a second behind every second, so moves
         spread over enough playing time say how fast the video plays. Spans
         that include an assumed or observed pause are not measured, because the
         pause's length is a guess. A new speed needs a second measurement soon
-        after the first, because a seek also moves the clock.
+        after the first, because a seek also moves the clock. Only strong
+        matches measure: a weak one may be a similar line elsewhere.
         """
         if drift is None or self._anchor_ms is None or self._paused_s or self._stopped_since:
             self._marks.clear()
@@ -426,6 +427,9 @@ class PlaybackTimeline:
         else:
             playing_s = (line_start_ms - drift - self._anchor_ms) / 1000 / self._rate
             self._played_s += playing_s
+            if not strong:
+                # Weak evidence moves the clock but does not measure the speed.
+                return
             base = next(
                 (
                     mark
@@ -463,7 +467,7 @@ class PlaybackTimeline:
     def _anchor(
         self, line_start_ms: int, line_index: int, at: float, drift: int | None, *, strong: bool
     ) -> None:
-        self._measure_rate(line_start_ms, drift)
+        self._measure_rate(line_start_ms, drift, strong)
         if strong:
             self._strong_match = line_start_ms - int(at * 1000 * self._rate), line_index, at
         self._visible_cue_end_ms = None

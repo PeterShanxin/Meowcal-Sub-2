@@ -543,3 +543,16 @@ def test_a_learned_speed_survives_a_seek() -> None:
     assert not read(timeline, 900_000, 200, score=95.0, now=21.0)
     assert read(timeline, 903_000, 202, score=95.0, now=23.0)
     assert timeline.rate == 1.5
+
+
+def test_weak_matches_move_the_clock_but_do_not_measure_speed() -> None:
+    def follow(score: float) -> float:
+        timeline = anchored_at(600_000)
+        # At 1.25x a line every five seconds lands 1.25 s ahead of the clock,
+        # close enough for a weak match to move it.
+        for step in range(1, 7):
+            assert read(timeline, 600_000 + step * 6_250, 10 + step, score=score, now=step * 5.0)
+        return timeline.rate
+
+    assert follow(95.0) == 1.25
+    assert follow(80.0) == 1.0
