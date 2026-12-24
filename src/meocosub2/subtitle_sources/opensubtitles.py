@@ -92,6 +92,7 @@ class OpenSubtitlesProvider:
                 },
             )
             for item in catalog.results
+            if item.file_id
         ]
         return ProviderSearchCatalog(matches=matches, results=results, warnings=catalog.warnings)
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import replace
@@ -15,8 +14,17 @@ from meocosub2.config import AppConfig
 from meocosub2.errors import SubtitleSourceError
 from meocosub2.event_log import event_correlation, log_event
 from meocosub2.subtitle_sources.assrt import AssrtProvider
+from meocosub2.subtitle_sources.failures import (
+    SourceFailure,
+    SourcesFailedError,
+    check_downloaded_file,
+    explain,
+    recent_failures,
+    safe_detail,
+)
 from meocosub2.subtitle_sources.opensubtitles import OpenSubtitlesProvider
 from meocosub2.subtitle_sources.season_skeleton import build_season_skeleton
+from meocosub2.subtitle_sources.site_keys import saved_key
 from meocosub2.subtitle_sources.subdl import SubdlProvider
 from meocosub2.subtitle_sources.tmdb import TMDbClient, TMDbSeries, poster_url_from_path
 from meocosub2.subtitle_sources.types import (
@@ -53,6 +61,9 @@ from meocosub2.subtitle_sources.utils import (
 #: unresponsive source used to hold the whole search open, so the user waited on
 #: the slowest provider even when the others had already answered.
 PROVIDER_SEARCH_DEADLINE_S = 20.0
+
+#: The same limit for one file. The viewer is watching a spinner meanwhile.
+PROVIDER_DOWNLOAD_DEADLINE_S = 45.0
 
 #: Failures to connect at all before a provider is left out of the next searches.
 CONNECT_FAILURES_BEFORE_SKIP = 2
@@ -105,16 +116,6 @@ class ProviderAvailability:
 provider_availability = ProviderAvailability()
 
 
-class ProviderUnreachable(Exception):
-    """Raised in place of dialling a provider that is in its skip window.
-
-    The label is added by the warning formatter, so it is left out here.
-    """
-
-    def __init__(self) -> None:
-        super().__init__("could not be reached.")
-
-
 PROVIDER_CHIP_LABELS = {
     "opensubtitles": "OpenSubtitles",
     "subdl": "SubDL",
@@ -157,9 +158,9 @@ class SubtitleSearchAggregator:
         tmdb_client: TMDbClient | None = None,
     ) -> None:
         self.config = config
-        # A source the user switched off is not dialled at all. Left in, it
-        # returned an empty catalog that read as an answer, so the progress line
-        # credited it and the search spent a request slot to learn nothing.
+        # A source that is switched off or has no key is not dialled at all. Left
+        # in, it returned an empty catalog that read as an answer, so the progress
+        # line credited it and the viewer was told about sites they never chose.
         self.providers: tuple[SubtitleSourceProvider, ...] = tuple(
             provider
             for provider in (
@@ -167,7 +168,7 @@ class SubtitleSearchAggregator:
                 AssrtProvider(config),
                 OpenSubtitlesProvider(config),
             )
-            if provider.enabled
+            if provider.enabled and saved_key(config, provider.provider_code)
         )
         if tmdb_client is None and config.tmdb_api_key and config.tmdb_merge_enabled:
             tmdb_client = TMDbClient(config.tmdb_api_key)
@@ -185,6 +186,11 @@ class SubtitleSearchAggregator:
     ) -> AggregatedSearchCatalog:
         clean_title, query_year = split_query_year(query)
         dispatch_query = _rewrite_query_alias(clean_title or query)
+        if on_provider_update is not None:
+            # The viewer pressed Search, so a site that was unreachable gets another
+            # chance. Only the lookups behind their browsing keep skipping it.
+            provider_availability.reset()
+            recent_failures.clear()
         started = time.perf_counter()
         log_event(
             "aggregator.search.start",
@@ -204,19 +210,20 @@ class SubtitleSearchAggregator:
                 for provider in self.providers
             }
             catalogs_by_provider: dict[str, ProviderSearchCatalog] = {}
-            errors: list[str] = []
+            failures: list[SourceFailure] = []
             settled_codes: list[str] = []
             pending = set(tasks)
             try:
                 while pending:
                     done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
                     for task in done:
-                        provider = tasks[task]
-                        try:
-                            catalogs_by_provider[provider.provider_code] = task.result()
-                        except Exception as exc:
-                            errors.append(_provider_error_warning(provider.provider_label, exc))
-                        settled_codes.append(provider.provider_code)
+                        code, label = tasks[task].provider_code, tasks[task].provider_label
+                        error = task.exception() or task.result().error
+                        if not task.exception():
+                            catalogs_by_provider[code] = task.result()
+                        if isinstance(error, Exception):
+                            failures.append(self._record_failure(code, label, error))
+                        settled_codes.append(code)
                         if on_provider_update is not None:
                             ordered = [
                                 catalogs_by_provider[p.provider_code]
@@ -248,14 +255,8 @@ class SubtitleSearchAggregator:
 
         if not catalogs:
             if not self.providers:
-                raise SubtitleSourceError(
-                    "Every subtitle source is switched off. Turn one on in Settings."
-                )
-            # The per-provider reasons are the only thing the user can act on, so
-            # they travel with the failure rather than collapsing into a summary.
-            raise SubtitleSourceError(
-                " ".join(errors) if errors else "All subtitle sources failed."
-            )
+                raise SubtitleSourceError("Set up a subtitle site in Settings first.")
+            raise SourcesFailedError(failures)
 
         merge_started = time.perf_counter()
         aggregated = self._merge_catalogs(catalogs, languages, query_year, dispatch_query)
@@ -269,9 +270,9 @@ class SubtitleSearchAggregator:
             works=len(aggregated.works),
         )
         aggregated.warnings.extend(warnings)
-        if not aggregated.results and errors:
-            raise SubtitleSourceError(" ".join(errors))
-        aggregated.warnings.extend(errors)
+        if not aggregated.results and failures:
+            raise SourcesFailedError(failures)
+        aggregated.warnings.extend(str(failure) for failure in failures)
         works_are_ranked = False
         if self._tmdb_client is not None and self._tmdb_client.enabled and aggregated.works:
             tmdb_started = time.perf_counter()
@@ -314,7 +315,7 @@ class SubtitleSearchAggregator:
             matches=len(aggregated.matches),
             works=len(aggregated.works),
             warnings=len(aggregated.warnings),
-            errors=len(errors),
+            errors=len(failures),
         )
         return aggregated
 
@@ -339,7 +340,7 @@ class SubtitleSearchAggregator:
                 correlation_id=correlation_id,
                 provider=provider.provider_code,
             )
-            raise ProviderUnreachable
+            raise httpx.ConnectError("Skipped after repeated connection failures.")
 
         started = time.perf_counter()
         log_event(
@@ -364,7 +365,7 @@ class SubtitleSearchAggregator:
                 provider=provider.provider_code,
                 duration_ms=round((time.perf_counter() - started) * 1000),
                 error_type=type(exc).__name__,
-                error=str(exc),
+                error=safe_detail(exc, saved_key(self.config, provider.provider_code)),
             )
             raise
         log_event(
@@ -380,9 +381,35 @@ class SubtitleSearchAggregator:
         provider_availability.record_success(provider.provider_code)
         return catalog
 
+    def _record_failure(
+        self, site: str, label: str, error: Exception, *, downloading: bool = False
+    ) -> SourceFailure:
+        key = saved_key(self.config, site)
+        recent_failures[site] = explain(site, label, error, key, downloading=downloading)
+        return recent_failures[site]
+
     async def download(self, result: AggregatedSubtitleResult) -> Path:
         provider = next(item for item in self.providers if item.provider_code == result.provider)
-        return await provider.download(result.provider_result)
+        started = time.perf_counter()
+        try:
+            path = await asyncio.wait_for(
+                provider.download(result.provider_result), PROVIDER_DOWNLOAD_DEADLINE_S
+            )
+            return check_downloaded_file(path)
+        except Exception as exc:
+            label = result.provider_label
+            failure = self._record_failure(result.provider, label, exc, downloading=True)
+            log_event(
+                "provider.download.error",
+                layer="backend",
+                level="error",
+                provider=result.provider,
+                duration_ms=round((time.perf_counter() - started) * 1000),
+                kind=failure.kind,
+                error_type=type(exc).__name__,
+                error=failure.detail,
+            )
+            raise failure from exc
 
     def downloads_remaining(self, provider_code: str) -> int | None:
         """What a metered provider last said was left of its download allowance.
@@ -1430,33 +1457,6 @@ def _humanize_downloads(count: int) -> str:
 
 def _rewrite_query_alias(query: str) -> str:
     return QUERY_ALIASES.get(canonical_title(query), query)
-
-
-def _provider_error_warning(provider_label: str, exc: Exception) -> str:
-    response = getattr(exc, "response", None)
-    status_code = getattr(response, "status_code", None)
-    if isinstance(status_code, int) and status_code in {401, 403}:
-        return f"{provider_label}: authentication failed (HTTP {status_code}). Check the saved API key or token."
-    message = _redact_secret_query_values(str(exc)) or _wordless_failure(exc)
-    return f"{provider_label}: {message}"
-
-
-def _wordless_failure(exc: Exception) -> str:
-    """What to say for the timeouts httpx and asyncio raise with an empty message."""
-    if isinstance(exc, httpx.ConnectTimeout | httpx.ConnectError):
-        return "could not be reached."
-    if isinstance(exc, TimeoutError | httpx.TimeoutException):
-        return "took too long to answer."
-    return f"failed ({type(exc).__name__})."
-
-
-def _redact_secret_query_values(message: str) -> str:
-    return re.sub(
-        r"([?&](?:api[_-]?key|token|apikey)=)[^&\s'\"<>]+",
-        r"\1[redacted]",
-        message,
-        flags=re.IGNORECASE,
-    )
 
 
 def _is_generic_tmdb_query(query: str) -> bool:

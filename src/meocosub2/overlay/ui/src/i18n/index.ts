@@ -137,8 +137,9 @@ function translateSentence(text: string): string | null {
 export function localizeMessage(message: string): string {
   const text = message.trim();
   if (locale === "en" || !text || translations.has(text)) return message;
-  const whole = translateSentence(text);
-  if (whole !== null) return whole;
+  if (Object.hasOwn(messageCatalog, text)) return messageCatalog[text];
+  // Sentence by sentence before whole templates: a value matches any text, so the
+  // template of the last sentence would take the ones before it for its value.
   const translated: string[] = [];
   let pending = "";
   for (const sentence of text.split(/(?<=[.!?;])\s+/)) {
@@ -149,7 +150,7 @@ export function localizeMessage(message: string): string {
       pending = "";
     }
   }
-  return pending ? message : translated.join("");
+  return pending ? (translateSentence(text) ?? message) : translated.join("");
 }
 
 /** A failure for the viewer: catalogued text, or the backend's wording as a detail. */

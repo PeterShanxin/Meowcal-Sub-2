@@ -45,9 +45,9 @@ describe("interface language", () => {
   });
 
   it("fills named values in either language", () => {
-    expect(t("{count} sources", { count: 3 })).toBe("3 sources");
+    expect(t("Subtitle sites: {count}", { count: 3 })).toBe("Subtitle sites: 3");
     setUiLanguage("zh-CN");
-    expect(t("{count} sources", { count: 3 })).toBe("3 个来源");
+    expect(t("Subtitle sites: {count}", { count: 3 })).toBe("字幕网站：3");
   });
 });
 
@@ -60,7 +60,9 @@ describe("backend messages", () => {
   it("translate whole, by template, and inside a template's values", () => {
     setUiLanguage("zh-CN");
     expect(localizeMessage("Session prepared.")).toBe("会话已准备好。");
-    expect(localizeMessage("SubDL: could not be reached.")).toBe("SubDL：无法连接。");
+    expect(localizeMessage("Meowcal cannot read the file from SubDL. Pick another one.")).toBe(
+      "无法读取来自 SubDL 的文件，请选择其他字幕。",
+    );
     expect(localizeMessage("Export blocked: Cue 4 has an empty body.")).toBe(
       "无法导出：第 4 条字幕没有文字。",
     );
@@ -73,6 +75,11 @@ describe("backend messages", () => {
         "PP-OCRv6 is unavailable. Using Windows OCR. ASSRT is disabled, so Chinese subtitle coverage may be thin.",
       ),
     ).toBe("PP-OCRv6 不可用，改用 Windows OCR。ASSRT 已停用，中文字幕可能较少。");
+    expect(
+      localizeMessage(
+        "SubDL is taking too long to answer. Try again in a few minutes. ASSRT has a problem on its side, not on yours. Try again later.",
+      ),
+    ).toBe("SubDL 长时间没有回应，请几分钟后重试。ASSRT 服务异常，与你的设置无关，请稍后重试。");
     const mixed = "Session prepared. Something nobody catalogued.";
     expect(localizeMessage(mixed)).toBe(mixed);
   });
