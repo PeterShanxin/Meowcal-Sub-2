@@ -452,13 +452,14 @@ translations never calibrate it. Calibration requires at least two anchors and a
 nearest-rank P90 absolute residual of at most 200 ms around the median. With
 fewer than two shared anchors, the cue edges calibrate the offset: the start and
 end of an even sample of up to 200 target cues and the nearby source edges vote
-for the gap between them, and the busiest gaps are refined to the median gap of
-the edges they line up within 200 ms. Shared anchors that disagree with each
-other are not overruled this way. The best offset counts only if it lines up at
-least half of the sampled edges and at least twice as many as any offset more
-than 1 second away, including fixed probes at ±1.5 and ±3 seconds, so dense or
-regular timing does not pass. When zero lines up at least 95% as many edges, the
-offset stays zero. Files with fewer than 20 cues, a rate difference, or
+for the gap between them, and the busiest gaps, at most one per second of
+offset, are refined to the median gap of the edges they line up within 200 ms.
+Shared anchors that disagree with each other are not overruled this way. The
+best offset counts only if it lines up at least half of the sampled edges and at
+least twice as many as any offset more than 1 second away, including zero and
+fixed probes at ±1.5 and ±3 seconds, so dense or regular timing does not pass.
+When zero lines up at least 95% as many edges, the offset stays zero. Files with
+fewer than 20 cues, a rate difference, a shift in only part of the file, or
 unrelated timing leave the files on one clock (zero offset), and the prepared
 card marks target timing unverified. This also applies when multiple automatic
 source candidates include an uncorroborated pair. Mismatched releases without

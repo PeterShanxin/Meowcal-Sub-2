@@ -430,6 +430,22 @@ def test_unrelated_timing_leaves_the_clock_unverified() -> None:
     assert track.offset_corroborated is False
 
 
+def test_a_pair_shifted_only_in_part_keeps_one_clock() -> None:
+    # Most cues moved by 2.4 s and the rest did not: no single offset fits.
+    timing = irregular_dialogue(100)
+    source = [line(i, start, end, f"源{i}") for i, (start, end) in enumerate(timing)]
+    target = [
+        line(i, start + shift, end + shift, f"t{i}")
+        for i, (start, end) in enumerate(timing)
+        for shift in [2_400 if i < 60 else 0]
+    ]
+
+    track = PresentationTrack(source, target)
+
+    assert track.offset_ms == 0
+    assert track.offset_corroborated is False
+
+
 def test_shared_text_that_disagrees_is_not_overruled_by_cue_edges() -> None:
     timing = irregular_dialogue()
     shared = {3: 0, 20: 5_000, 40: -4_000}

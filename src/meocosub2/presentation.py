@@ -57,6 +57,7 @@ _RHYTHM_SAME_CLOCK = 0.95
 # voting with its nearest source edges inside the search span.
 _RHYTHM_SAMPLED_CUES = 200
 _RHYTHM_NEIGHBOURS = 64
+_RHYTHM_PEAKS = 3
 
 
 class _CueIntervals:
@@ -207,11 +208,10 @@ def _rhythm_offset_ms(
         high = min(bisect_right(source, edge + _RHYTHM_SEARCH_MS), middle + _RHYTHM_NEIGHBOURS // 2)
         for other in source[low:high]:
             votes[(edge - other) // _RHYTHM_BIN_MS] += 1
-    busiest = sorted(votes, key=lambda bin_: -(votes[bin_ - 1] + votes[bin_] + votes[bin_ + 1]))[:3]
     found = sorted(
         (
             _edge_support(source, target, bin_ * _RHYTHM_BIN_MS + _RHYTHM_BIN_MS // 2)
-            for bin_ in busiest
+            for bin_ in _distinct_peaks(votes)
         ),
         reverse=True,
     )
@@ -221,12 +221,27 @@ def _rhythm_offset_ms(
     # Dense or regular timing lines up nearly as well anywhere. Probing clearly
     # different offsets, not only the busiest ones, keeps that from passing.
     probes = [_lined_up(source, target, offset + step) for step in _RHYTHM_PROBES_MS]
+    if abs(offset) > _RHYTHM_DISTINCT_MS:
+        # Part of the pair may still share one clock.
+        probes.append(_lined_up(source, target, 0))
     rivals = [count for count, other in found[1:] if abs(other - offset) > _RHYTHM_DISTINCT_MS]
     rival = max(probes + rivals)
     if support < _RHYTHM_MIN_SHARE * len(target) or support < _RHYTHM_MIN_LEAD * rival:
         return None
     # Files on one clock land a few ms off zero; that is noise, not an offset.
     return 0 if _lined_up(source, target, 0) >= _RHYTHM_SAME_CLOCK * support else offset
+
+
+def _distinct_peaks(votes: Counter[int]) -> list[int]:
+    """The busiest vote bins, at most one per stretch of clearly different offsets."""
+    ranked = sorted(votes, key=lambda bin_: -(votes[bin_ - 1] + votes[bin_] + votes[bin_ + 1]))
+    peaks: list[int] = []
+    for bin_ in ranked:
+        if all(abs(bin_ - peak) * _RHYTHM_BIN_MS > _RHYTHM_DISTINCT_MS for peak in peaks):
+            peaks.append(bin_)
+            if len(peaks) == _RHYTHM_PEAKS:
+                break
+    return peaks
 
 
 def _edge_support(source: list[int], target: list[int], offset: int) -> tuple[int, int]:
