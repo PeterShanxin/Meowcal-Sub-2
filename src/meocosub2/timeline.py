@@ -240,7 +240,7 @@ class PlaybackTimeline:
 
     def clear_cue(self) -> None:
         """A blank region ends the cue hold without discarding playback timing."""
-        self._anchor_cue_unbroken = False
+        self._clock_line_unbroken = False
         self._release_visible_cue(monotonic())
         self._cue_since = None
         self._cue_started_ms = None
@@ -358,6 +358,13 @@ class PlaybackTimeline:
             self._remember_pending(offset_ms, line_index, at)
             return False
 
+        if not self._require_confirmation and self._inside_anchored_line(
+            line_start_ms, line_end_ms, line_index, predicted
+        ):
+            # Checked before the agreement window: a long line is read again
+            # well past its start, where the window would call it a miss.
+            self._corroborate(line_index, at, predicted, strong=strong)
+            return True
         in_window = predicted - WINDOW_BACK_MS <= line_start_ms <= predicted + WINDOW_FORWARD_MS
         if abs(line_start_ms - predicted) <= AGREEING_OFFSET_MS or (
             in_window and strong and not self._require_confirmation
@@ -398,6 +405,16 @@ class PlaybackTimeline:
             self._remember_pending(offset_ms, line_index, at)
         return False
 
+    def _inside_anchored_line(
+        self, start_ms: int, end_ms: int | None, line_index: int, predicted: int
+    ) -> bool:
+        return (
+            line_index == self._clock_line
+            and self._clock_line_unbroken
+            and end_ms is not None
+            and start_ms <= predicted <= end_ms
+        )
+
     def _explains(
         self, start_ms: int, end_ms: int | None, line_index: int, predicted: int, at: float
     ) -> bool:
@@ -413,12 +430,7 @@ class PlaybackTimeline:
         """
         if predicted < start_ms:
             return False
-        if (
-            line_index == self._anchor_index
-            and self._anchor_cue_unbroken
-            and end_ms is not None
-            and predicted <= end_ms
-        ):
+        if self._inside_anchored_line(start_ms, end_ms, line_index, predicted):
             return True
         gap = self._cue_capture_gap_s
         return (
@@ -440,6 +452,11 @@ class PlaybackTimeline:
         self._misses = 0
         self._pending_offset_ms = None
         self._recovering = False
+        if line_index != self._clock_line:
+            # A late first read confirmed a new line: later reads of it, while
+            # it stays on screen, are judged against this line.
+            self._clock_line = line_index
+            self._clock_line_unbroken = True
 
     def _remember_pending(self, offset_ms: int, line_index: int, at: float) -> None:
         self._pending_offset_ms = offset_ms
@@ -463,8 +480,8 @@ class PlaybackTimeline:
             self._strong_match = line_start_ms - int(at * 1000), line_index, at
         self._visible_cue_end_ms = None
         self._anchor_ms = line_start_ms
-        self._anchor_index = line_index
-        self._anchor_cue_unbroken = True
+        self._clock_line = line_index
+        self._clock_line_unbroken = True
         self._identity_ms = line_start_ms
         self._anchor_at = at
         self._supported_at = at
@@ -560,8 +577,8 @@ class PlaybackTimeline:
 
     def reset(self) -> None:
         self._anchor_ms: int | None = None
-        self._anchor_index: int | None = None
-        self._anchor_cue_unbroken = False
+        self._clock_line: int | None = None
+        self._clock_line_unbroken = False
         self._identity_ms = 0
         self._anchor_at = 0.0
         self._supported_at = 0.0

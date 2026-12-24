@@ -554,3 +554,25 @@ def test_a_kept_clock_still_renews_its_subtitle_identity() -> None:
         timeline.observe_playback(PlaybackState.ADVANCING, now=second)
     # Five minutes past the anchored line, but two after the line that agreed.
     assert timeline.position_ms(now=320.0) == 920_000
+
+
+def test_a_long_line_read_late_in_its_run_is_not_a_miss() -> None:
+    timeline = anchored_at(600_000)
+    # A six-second line, read weakly again four seconds in: outside the
+    # two-second agreement window from its start, but the clock is inside it.
+    for second in (2.0, 3.0, 4.0, 5.0):
+        timeline.saw_new_cue(now=second)
+        assert timeline.accepts(600_000, 10, score=70.0, now=second, line_end_ms=606_000)
+    assert timeline.anchored
+    assert timeline.predicted_ms(now=5.0) == 605_000
+
+
+def test_a_line_kept_after_a_stall_is_kept_when_read_again() -> None:
+    timeline = anchored_at(600_000)
+    captured(timeline, 0.0, 0.25, 0.5, 0.75, 1.0, 3.0)
+    timeline.saw_new_cue(now=3.0)
+    assert timeline.accepts(602_000, 11, score=95.0, now=3.0, line_end_ms=605_000)
+    # A cleaner read of the same line, still on screen.
+    timeline.saw_new_cue(now=3.5)
+    assert timeline.accepts(602_000, 11, score=95.0, now=3.5, line_end_ms=605_000)
+    assert timeline.predicted_ms(now=3.5) == 603_500
