@@ -21,12 +21,15 @@ from meocosub2.http_timeouts import provider_timeout
 from meocosub2.languages import subtitle_code
 from meocosub2.opensubtitles.types import FeatureCandidate, SearchCatalog, SearchResult
 from meocosub2.subtitle_sources.cache_paths import contained_path, subtitle_file_name
+from meocosub2.subtitle_sources.failures import require_file
 from meocosub2.titleutil import canonical_title
 
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://api.opensubtitles.com/api/v1"
 MAX_RETRIES = 3
+# The longest wait between two attempts that the viewer spends in front of a spinner.
+MAX_RETRY_WAIT_S = 5
 MAX_QUERY_VARIANTS = 6
 MAX_FEATURES_PER_QUERY = 25
 MAX_FEATURES_TO_RESOLVE = 15
@@ -63,10 +66,13 @@ class SearchIntent:
     episode: int | None = None
 
 
-class _SearchHTTPError(OpenSubtitlesError):
-    def __init__(self, message: str, status_code: int) -> None:
+class _StatusError(OpenSubtitlesError):
+    """An error status. The body in the response tells a refusal from a network filter."""
+
+    def __init__(self, message: str, response: httpx.Response) -> None:
         super().__init__(message)
-        self.status_code = status_code
+        self.status_code = response.status_code
+        self.response = response
 
 
 class _OpenSubtitlesOrgAliasParser(HTMLParser):
@@ -104,6 +110,8 @@ class OpenSubtitlesClient:
         # What the provider last said was left of the day's download allowance,
         # None until a download has asked. A cached file never asks.
         self.downloads_remaining: int | None = None
+        # Set when a request gave up on being let in. One search sends dozens.
+        self._rate_limited = False
         self._client = httpx.AsyncClient(
             base_url=BASE_URL,
             headers={
@@ -151,16 +159,13 @@ class OpenSubtitlesClient:
                 continue
             if response.status_code != 429:
                 return response
-            if attempt >= MAX_RETRIES:
-                raise OpenSubtitlesError("OpenSubtitles rate limit exceeded")
-
-            retry_after = response.headers.get("Retry-After")
-            retry_delay = 0
-            if retry_after:
-                try:
-                    retry_delay = int(retry_after)
-                except ValueError:
-                    retry_delay = 0
+            retry_after = response.headers.get("Retry-After", "")
+            retry_delay = int(retry_after) if retry_after.isdecimal() else 0
+            # A long wait is for the viewer to decide on. And after the first request gave
+            # up, the rest of a search would only wait for the same answer.
+            if self._rate_limited or attempt >= MAX_RETRIES or retry_delay > MAX_RETRY_WAIT_S:
+                self._rate_limited = True
+                raise _StatusError("OpenSubtitles rate limit exceeded", response)
             await asyncio.sleep(max(retry_delay, 2**attempt))
 
         raise OpenSubtitlesError("OpenSubtitles request failed")
@@ -245,9 +250,7 @@ class OpenSubtitlesClient:
     async def get_download_link(self, file_id: int) -> tuple[str, int]:
         response = await self._request("POST", "/download", json={"file_id": file_id})
         if response.status_code != 200:
-            raise OpenSubtitlesError(
-                f"OpenSubtitles download lookup failed: {response.status_code}"
-            )
+            raise _StatusError("OpenSubtitles refused the download", response)
 
         payload = response.json()
         link = payload.get("link")
@@ -273,7 +276,7 @@ class OpenSubtitlesClient:
             timeout=provider_timeout(30.0), follow_redirects=True
         ) as client:
             response = await client.get(link)
-            response.raise_for_status()
+            require_file(response)
             destination.write_bytes(response.content)
         return destination
 
@@ -287,7 +290,7 @@ class OpenSubtitlesClient:
         collected: dict[str, SearchResult] = {}
         matched_features: dict[int, FeatureCandidate] = {}
         warnings: list[str] = []
-        server_errors: list[_SearchHTTPError] = []
+        server_errors: list[_StatusError] = []
         ranked_features = await self._collect_ranked_features(
             intent, queries, feature_hint_alias=feature_hint_alias
         )
@@ -307,7 +310,7 @@ class OpenSubtitlesClient:
         for feature, feature_results in zip(candidates, all_feature_results, strict=True):
             if isinstance(feature_results, BaseException):
                 if (
-                    isinstance(feature_results, _SearchHTTPError)
+                    isinstance(feature_results, _StatusError)
                     and 500 <= feature_results.status_code < 600
                 ):
                     server_errors.append(feature_results)
@@ -329,7 +332,7 @@ class OpenSubtitlesClient:
                     direct_results = await self._search_direct_subtitles(
                         intent, languages, query_variant
                     )
-                except _SearchHTTPError as exc:
+                except _StatusError as exc:
                     if not collected or not 500 <= exc.status_code < 600:
                         raise
                     server_errors.append(exc)
@@ -369,16 +372,15 @@ class OpenSubtitlesClient:
 
             response = await self._request("GET", "/features", params=params)
             if response.status_code != 200:
-                raise _SearchHTTPError(
-                    f"OpenSubtitles feature search failed: {response.status_code}",
-                    response.status_code,
+                raise _StatusError(
+                    f"OpenSubtitles feature search failed: {response.status_code}", response
                 )
 
             payload = response.json()
             logger.debug(
                 "OS /features query=%r → %d features", query_variant, len(payload.get("data", []))
             )
-            for item in payload.get("data", [])[:MAX_FEATURES_PER_QUERY]:
+            for item in payload["data"][:MAX_FEATURES_PER_QUERY]:
                 feature = self._parse_feature(item)
                 score = self._score_feature(intent, feature, query_index)
                 if hint_alias:
@@ -491,11 +493,9 @@ class OpenSubtitlesClient:
             paged["page"] = str(page)
             response = await self._request("GET", "/subtitles", params=paged)
             if response.status_code != 200:
-                raise _SearchHTTPError(
-                    f"OpenSubtitles search failed: {response.status_code}", response.status_code
-                )
+                raise _StatusError(f"OpenSubtitles search failed: {response.status_code}", response)
             payload = response.json()
-            data = payload.get("data", [])
+            data = payload["data"]
             if not isinstance(data, list) or not data:
                 break
             for item in data:

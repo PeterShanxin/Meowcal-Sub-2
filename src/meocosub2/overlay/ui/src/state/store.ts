@@ -43,6 +43,12 @@ export interface UIState {
   liveLines: LiveLine[];
   lastSubtitle: string;
   error: string | null;
+  /** The backend keeps its last error. This one has been dealt with, so it stays away. */
+  dismissedError: string;
+  /** Repeats what `error` is about. Null when repeating it is not the answer. */
+  retry: (() => void) | null;
+  /** The viewer chose the on-screen translation, and it is still being downloaded. */
+  awaitingEngine: boolean;
   wsConnected: boolean;
 }
 
@@ -70,6 +76,9 @@ const initial: UIState = {
   liveLines: [],
   lastSubtitle: "",
   error: null,
+  dismissedError: "",
+  retry: null,
+  awaitingEngine: false,
   wsConnected: false,
 };
 
@@ -153,6 +162,7 @@ class Store {
       sourceInspection: null,
       inspectingSource: false,
       cursorIndex: -1,
+      awaitingEngine: false,
       manualView: null,
     });
   };

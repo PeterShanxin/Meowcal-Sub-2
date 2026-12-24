@@ -24,7 +24,17 @@ import { LanguagePicker } from "../language-picker";
 import { useStore } from "../../state/store";
 import { Kbd } from "../primitives";
 import { chooseDraftLanguage, useSettingsDraft } from "./settings-draft";
-import { ProviderKeyLink } from "./provider-key-link";
+import { useKeyChecks } from "../../hooks/use-key-checks";
+import {
+  looksLikeKey,
+  SITE_IDS,
+  SITE_NAMES,
+  type SiteId,
+  siteKey,
+  withSite,
+} from "../../lib/subtitle-sites";
+import { SourcesSection } from "../source-setup/sources-section";
+import { Field, Heading, inputStyle, NumberInput, TextInput, Toggle } from "./settings-controls";
 import type { AssetRepair } from "../../hooks/use-asset-repair";
 import { RepairSection } from "./repair-section";
 import { UpdatesSection } from "./updates-section";
@@ -40,6 +50,14 @@ type SectionId =
   | "repair"
   | "debug";
 
+/** Where an opening of the settings leads. Each visit starts there afresh. */
+export interface SettingsPlace {
+  visit: number;
+  section?: SectionId;
+  /** The site whose key is in question. */
+  site?: SiteId;
+}
+
 interface Section {
   id: SectionId;
   label: string;
@@ -47,7 +65,7 @@ interface Section {
 
 const sections = (): Section[] => [
   { id: "appearance", label: t("Appearance") },
-  { id: "sources", label: t("Subtitle sources") },
+  { id: "sources", label: t("Subtitle sites") },
   { id: "capture", label: t("Capture") },
   { id: "overlay", label: t("Overlay style") },
   { id: "translate", label: t("Translation") },
@@ -75,9 +93,12 @@ export function SettingsView({
   engine,
   onInstallEngine,
   repair,
-  preferredSection,
+  place,
   refreshEngine,
   syncing,
+  searchTitle,
+  onSearch,
+  onTranslateScreen,
 }: {
   initialConfig: BackendConfig;
   onClose: () => void;
@@ -85,12 +106,21 @@ export function SettingsView({
   engine: EngineStatus | null;
   onInstallEngine: () => void;
   repair: AssetRepair;
-  preferredSection?: SectionId;
+  place: SettingsPlace;
   refreshEngine: () => Promise<void>;
   syncing: boolean;
+  searchTitle: string;
+  onSearch: (title: string) => void;
+  onTranslateScreen: (() => void) | null;
 }): JSX.Element {
   const [section, setSection] = useState<SectionId>("sources");
   const { draft, setDraft, dirty, setDirty } = useSettingsDraft(initialConfig);
+  const { checks, checkKey, forgetCheck, noteCheck, recallRefusals } = useKeyChecks();
+  const isInUse = useRef((_site: SiteId): boolean => false);
+  isInUse.current = (site) => {
+    const key = siteKey(draft, site);
+    return key !== "" && key === siteKey(initialConfig, site);
+  };
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<{
     kind: "ok" | "error";
@@ -101,13 +131,15 @@ export function SettingsView({
   );
   const backdropRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const closeTimerRef = useRef<number | null>(null);
   const previousFocusRef = useRef<Element | null>(null);
 
   useEffect(() => {
     if (open) {
-      if (preferredSection) setSection(preferredSection);
+      if (place.section) setSection(place.section);
+      void recallRefusals((site) => isInUse.current(site));
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
@@ -127,7 +159,7 @@ export function SettingsView({
         return current;
       });
     }
-  }, [open, preferredSection]);
+  }, [open, place, recallRefusals]);
 
   useEffect(() => {
     const el = backdropRef.current;
@@ -146,7 +178,12 @@ export function SettingsView({
 
     if (motionState === "open") {
       previousFocusRef.current = document.activeElement;
-      closeButtonRef.current?.focus({ preventScroll: true });
+      // Whoever came for one section starts in it, not in front of the whole menu.
+      const inSection = place.section
+        ? (contentRef.current?.querySelector<HTMLElement>("[data-start-here]") ??
+          contentRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR))
+        : null;
+      (inSection ?? closeButtonRef.current)?.focus({ preventScroll: true });
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -194,12 +231,14 @@ export function SettingsView({
       // for the "closing" invocation's cleanup, not the "open" one.
       if (motionState === "closing") {
         const previousFocus = previousFocusRef.current;
-        if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
-          previousFocus.focus({ preventScroll: true });
-        }
+        const back =
+          previousFocus instanceof HTMLElement && previousFocus.isConnected
+            ? previousFocus
+            : document.querySelector<HTMLElement>("[data-palette]");
+        back?.focus({ preventScroll: true });
       }
     };
-  }, [motionState, onClose]);
+  }, [motionState, onClose, place]);
 
   useEffect(() => {
     return () => {
@@ -210,21 +249,51 @@ export function SettingsView({
   }, []);
 
   const update = (patch: (c: BackendConfig) => BackendConfig): void => {
-    setDraft((prev) => patch(prev));
+    const next = patch(draft);
+    for (const site of SITE_IDS) {
+      if (siteKey(next, site) !== siteKey(draft, site)) forgetCheck(site);
+    }
+    setDraft(next);
     setDirty(true);
   };
 
-  const save = async (): Promise<void> => {
+  const save = async (siteToCheck?: SiteId): Promise<void> => {
+    const newKeys = SITE_IDS.filter(
+      (site) => site === siteToCheck || siteKey(draft, site) !== siteKey(initialConfig, site),
+    );
+    const wrong = newKeys.filter(
+      (site) => siteKey(draft, site) && !looksLikeKey(siteKey(draft, site)),
+    );
+    if (wrong.length > 0) {
+      const reason = t("This is not a key. Copy only the key, nothing around it.");
+      for (const site of wrong) noteCheck(site, { state: "unsaved", reason });
+      // The card of another site may be closed.
+      const elsewhere = wrong
+        .filter((site) => site !== siteToCheck)
+        .map((site) => SITE_NAMES[site]);
+      if (elsewhere.length > 0) {
+        setBanner({ kind: "error", text: `${elsewhere.join(", ")}: ${reason}` });
+      }
+      return;
+    }
     setSaving(true);
     setBanner(null);
     try {
-      const next = await api.putConfig(draft);
+      const next = await api.putConfig(
+        // Whoever checks a key wants to use its site.
+        siteToCheck ? withSite(draft, siteToCheck, { enabled: true }) : draft,
+      );
       setDraft(next);
       setDirty(false);
-      setBanner({ kind: "ok", text: t("Settings saved.") });
+      if (!siteToCheck) setBanner({ kind: "ok", text: t("Settings saved.") });
+      for (const site of newKeys) {
+        const key = siteKey(next, site);
+        if (key) void checkKey(site, key);
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? localizeError(err.message) : t("Save failed");
       setBanner({ kind: "error", text: msg });
+      if (siteToCheck) noteCheck(siteToCheck, { state: "unsaved", reason: msg });
     } finally {
       setSaving(false);
     }
@@ -354,6 +423,7 @@ export function SettingsView({
           }}
         >
           <div
+            ref={contentRef}
             style={{
               flex: 1,
               overflow: "auto",
@@ -379,7 +449,27 @@ export function SettingsView({
               </div>
             )}
             {section === "appearance" && <AppearanceSection />}
-            {section === "sources" && <SourcesSection draft={draft} update={update} />}
+            {section === "sources" && (
+              <SourcesSection
+                key={place.visit}
+                site={place.site}
+                draft={draft}
+                update={update}
+                savedConfig={initialConfig}
+                checks={checks}
+                onSaveAndCheck={(site) => void save(site)}
+                searchTitle={searchTitle}
+                onSearch={syncing ? null : onSearch}
+                onTranslateScreen={
+                  syncing || !onTranslateScreen
+                    ? null
+                    : () => {
+                        onClose();
+                        onTranslateScreen();
+                      }
+                }
+              />
+            )}
             {section === "capture" && <CaptureSection draft={draft} update={update} />}
             {section === "overlay" && <OverlaySection draft={draft} update={update} />}
             {section === "translate" && (
@@ -421,7 +511,8 @@ export function SettingsView({
             <button
               type="button"
               onClick={() => {
-                setDraft(initialConfig);
+                update(() => initialConfig);
+                void recallRefusals((site) => isInUse.current(site));
                 setDirty(false);
                 setBanner(null);
               }}
@@ -457,7 +548,7 @@ export function SettingsView({
               </button>
               <button
                 type="button"
-                onClick={save}
+                onClick={() => void save()}
                 disabled={!dirty || saving}
                 style={{
                   padding: "10px 16px",
@@ -499,387 +590,9 @@ function CloseIcon(): JSX.Element {
   );
 }
 
-function Heading({ eyebrow, title }: { eyebrow: string; title: string }): JSX.Element {
-  return (
-    <>
-      <div
-        style={{
-          fontSize: 11,
-          letterSpacing: 1.8,
-          color: "var(--text-label)",
-          fontWeight: 700,
-          textTransform: "uppercase",
-        }}
-      >
-        {eyebrow}
-      </div>
-      <h2
-        style={{
-          margin: "6px 0 22px",
-          fontSize: 24,
-          fontWeight: 500,
-          letterSpacing: -0.4,
-          color: "var(--text-heading)",
-        }}
-      >
-        {title}
-      </h2>
-    </>
-  );
-}
-
-function Field({
-  label,
-  children,
-  hint,
-}: {
-  label: string;
-  children: React.ReactNode;
-  hint?: string;
-}): JSX.Element {
-  return (
-    <div>
-      <div
-        style={{
-          fontSize: 11,
-          color: "var(--text-label)",
-          letterSpacing: 0.4,
-          textTransform: "uppercase",
-          fontWeight: 700,
-          marginBottom: 6,
-        }}
-      >
-        {label}
-      </div>
-      {children}
-      {hint && <div style={{ fontSize: 11, color: "var(--text-label)", marginTop: 4 }}>{hint}</div>}
-    </div>
-  );
-}
-
-const inputStyle = {
-  width: "100%",
-  padding: "10px 12px",
-  borderRadius: 8,
-  background: "rgba(255,255,255,0.03)",
-  border: "1px solid rgba(255,255,255,0.06)",
-  color: "var(--text-heading)",
-  fontSize: 13,
-  fontFamily: "var(--font-mono)",
-  outline: "none",
-};
-
-function TextInput({
-  value,
-  onChange,
-  placeholder,
-  type,
-  readOnly,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  type?: string;
-  readOnly?: boolean;
-}): JSX.Element {
-  return (
-    <input
-      type={type ?? "text"}
-      readOnly={readOnly}
-      value={value}
-      placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
-      style={inputStyle}
-    />
-  );
-}
-
-function NumberInput({
-  value,
-  onChange,
-  min,
-  max,
-  step,
-}: {
-  value: number;
-  onChange: (v: number) => void;
-  min?: number;
-  max?: number;
-  step?: number;
-}): JSX.Element {
-  return (
-    <input
-      type="number"
-      value={Number.isFinite(value) ? value : 0}
-      min={min}
-      max={max}
-      step={step}
-      onChange={(e) => onChange(Number(e.target.value))}
-      style={inputStyle}
-    />
-  );
-}
-
-function Toggle({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-}): JSX.Element {
-  return (
-    <label
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        cursor: "pointer",
-        padding: "8px 0",
-      }}
-    >
-      <span
-        style={{
-          width: 34,
-          height: 20,
-          borderRadius: 10,
-          background: checked ? "var(--accent-tint)" : "rgba(255,255,255,0.06)",
-          border: `1px solid ${checked ? "var(--accent-ring)" : "rgba(255,255,255,0.08)"}`,
-          position: "relative",
-          transition: "background 0.2s",
-        }}
-      >
-        <span
-          style={{
-            position: "absolute",
-            top: 2,
-            left: checked ? 16 : 2,
-            width: 14,
-            height: 14,
-            borderRadius: 7,
-            background: checked ? "var(--accent-hex)" : "#6a6a76",
-            transition: "left 0.2s, background 0.2s",
-          }}
-        />
-      </span>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        style={{ display: "none" }}
-      />
-      <span style={{ fontSize: 13, color: "var(--text-body)" }}>{label}</span>
-    </label>
-  );
-}
-
 interface SectionProps {
   draft: BackendConfig;
   update: (patch: (c: BackendConfig) => BackendConfig) => void;
-}
-
-function SourcesSection({ draft, update }: SectionProps): JSX.Element {
-  const os = draft.subtitleSources.opensubtitles;
-  const sd = draft.subtitleSources.subdl;
-  const as_ = draft.subtitleSources.assrt;
-  const tmdb = draft.subtitleSources.tmdb;
-  const setOs = (patch: Partial<typeof os>): void =>
-    update((c) => ({
-      ...c,
-      subtitleSources: {
-        ...c.subtitleSources,
-        opensubtitles: { ...c.subtitleSources.opensubtitles, ...patch },
-      },
-    }));
-  const setSubdl = (patch: Partial<typeof sd>): void =>
-    update((c) => ({
-      ...c,
-      subtitleSources: {
-        ...c.subtitleSources,
-        subdl: { ...c.subtitleSources.subdl, ...patch },
-      },
-    }));
-  const setTmdb = (patch: Partial<typeof tmdb>): void =>
-    update((c) => ({
-      ...c,
-      subtitleSources: {
-        ...c.subtitleSources,
-        tmdb: { ...c.subtitleSources.tmdb, ...patch },
-      },
-    }));
-  return (
-    <>
-      <Heading eyebrow={t("Subtitle sources")} title={t("Where should we fetch subtitles?")} />
-      <p style={{ color: "var(--text-body)", fontSize: 13, lineHeight: 1.5, margin: "0 0 16px" }}>
-        {t(
-          "Choose a subtitle site, get a key or token from your account, then paste it below. Enable the source and save. One source is enough to search.",
-        )}
-      </p>
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-        <div className="glass-panel" style={{ padding: 18 }}>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 10,
-            }}
-          >
-            <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-heading)" }}>
-              OpenSubtitles
-            </div>
-            <Toggle
-              checked={os.enabled}
-              onChange={(v) => setOs({ enabled: v })}
-              label={os.enabled ? t("Enabled") : t("Disabled")}
-            />
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-            <Field label={t("API key")} hint={t("Sign in and create an API consumer.")}>
-              <TextInput
-                value={os.apiKey}
-                onChange={(v) => setOs({ apiKey: v })}
-                type="password"
-                placeholder="sk-xxx"
-              />
-              <ProviderKeyLink provider="opensubtitles" />
-            </Field>
-            <Field label={t("Username")}>
-              <TextInput value={os.username} onChange={(v) => setOs({ username: v })} />
-            </Field>
-            <Field label={t("Password")}>
-              <TextInput
-                value={os.password}
-                onChange={(v) => setOs({ password: v })}
-                type="password"
-              />
-            </Field>
-            <Field label={t("Org fallback")} hint={t("Use org endpoint if primary fails")}>
-              <Toggle
-                checked={os.enableOrgFallback}
-                onChange={(v) => setOs({ enableOrgFallback: v })}
-                label={os.enableOrgFallback ? t("On") : t("Off")}
-              />
-            </Field>
-          </div>
-        </div>
-
-        <div className="glass-panel" style={{ padding: 18 }}>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-heading)" }}>SubDL</div>
-            <Toggle
-              checked={sd.enabled}
-              onChange={(v) => setSubdl({ enabled: v })}
-              label={sd.enabled ? t("Enabled") : t("Disabled")}
-            />
-          </div>
-          <div style={{ marginTop: 12 }}>
-            <Field label={t("API key")} hint={t("Generate a key in your account’s API panel.")}>
-              <TextInput
-                value={sd.apiKey}
-                onChange={(v) => setSubdl({ apiKey: v })}
-                type="password"
-                placeholder={t("SubDL API key")}
-              />
-              <ProviderKeyLink provider="subdl" />
-            </Field>
-          </div>
-        </div>
-
-        <div className="glass-panel" style={{ padding: 18 }}>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 10,
-            }}
-          >
-            <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-heading)" }}>ASSRT</div>
-            <Toggle
-              checked={as_.enabled}
-              onChange={(v) =>
-                update((c) => ({
-                  ...c,
-                  subtitleSources: {
-                    ...c.subtitleSources,
-                    assrt: { ...c.subtitleSources.assrt, enabled: v },
-                  },
-                }))
-              }
-              label={as_.enabled ? t("Enabled") : t("Disabled")}
-            />
-          </div>
-          <Field
-            label={t("Token")}
-            hint={t("Sign in and copy the API token from your account panel.")}
-          >
-            <TextInput
-              value={as_.token}
-              onChange={(v) =>
-                update((c) => ({
-                  ...c,
-                  subtitleSources: {
-                    ...c.subtitleSources,
-                    assrt: { ...c.subtitleSources.assrt, token: v },
-                  },
-                }))
-              }
-              type="password"
-            />
-            <ProviderKeyLink provider="assrt" />
-          </Field>
-        </div>
-
-        <div className="glass-panel" style={{ padding: 18 }}>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 10,
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-heading)" }}>
-                {t("TMDb cross-lingual merge")}
-              </div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
-                {t(
-                  "Collapses same show across languages (e.g. オーバーロード + Overlord) via TMDb IDs.",
-                )}
-              </div>
-            </div>
-            <Toggle
-              checked={tmdb.mergeEnabled}
-              onChange={(v) => setTmdb({ mergeEnabled: v })}
-              label={tmdb.mergeEnabled ? t("On") : t("Off")}
-            />
-          </div>
-          <Field
-            label={t("TMDb API key")}
-            hint={t("Copy your v3 API key. This is optional and does not enable subtitle search.")}
-          >
-            <TextInput
-              value={tmdb.apiKey}
-              onChange={(v) => setTmdb({ apiKey: v })}
-              type="password"
-              placeholder="tmdb-v3-key"
-            />
-            <ProviderKeyLink provider="tmdb" />
-          </Field>
-        </div>
-      </div>
-    </>
-  );
 }
 
 function CaptureSection({ draft, update }: SectionProps): JSX.Element {

@@ -2,24 +2,24 @@ import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { AccelerationNotice, AccelerationOffer } from "./components/automatic-translation";
 import { Backdrop, TopBar } from "./components/primitives";
 import { Palette, paletteWorksNavRows } from "./components/palette";
+import { PaletteNotice, SourceRemarks } from "./components/palette-notice";
 import { PrepCard, PreviewCard } from "./components/prep-card";
 import { LiveControls } from "./components/live-controls";
-import {
-  buildSourceNotices,
-  countEnabledSources,
-  SourceHealthStrip,
-} from "./components/source-health-strip";
-import { EmptyState } from "./components/variants/empty";
-import { SettingsView } from "./components/variants/settings";
+import { SourceHealthStrip } from "./components/source-health-strip";
+import { EmptyTitles } from "./components/source-setup/empty-titles";
+import { type SettingsPlace, SettingsView } from "./components/variants/settings";
 import { UpdatePrompt } from "./components/update-prompt";
 import { api, ComponentError, type StartIntent } from "./hooks/use-api";
 import { useAssetRepair } from "./hooks/use-asset-repair";
 import { useAutomaticStart } from "./hooks/use-automatic-start";
+import { beginAction, showFailure, useNotices, useSitesChange } from "./hooks/use-notices";
+import { installEngine, useScreenTranslation } from "./hooks/use-screen-translation";
+import { useViewportWidth } from "./hooks/use-viewport-width";
 import { useAppWebSocket } from "./hooks/use-ws";
 import { useKeybinds } from "./hooks/use-keybinds";
 import { isTauri, tauri } from "./hooks/use-tauri";
-import { displayName } from "./i18n/language-names";
 import { localizeError, setUiLanguage, t, useLocale } from "./i18n";
+import { readySites, type SiteId } from "./lib/subtitle-sites";
 import { store, useStore } from "./state/store";
 import {
   applyLanguageChoice,
@@ -35,7 +35,7 @@ import {
   selectionChangesPreparedWork,
   subtitleMatch,
 } from "./state/mappers";
-import type { BackendConfig, PaletteTabId, Phase, TitleMediaFilter, WorkItem } from "./lib/types";
+import type { PaletteTabId, Phase, TitleMediaFilter, WorkItem } from "./lib/types";
 
 const COMPACT_PALETTE_TOP = 56;
 
@@ -62,7 +62,8 @@ export function App(): JSX.Element {
   const engineStatus = useStore((s) => s.engine);
   const manualView = useStore((s) => s.manualView);
   const [componentError, setComponentError] = useState<ComponentError | null>(null);
-  const actionError = useStore((s) => s.error);
+  const notices = useNotices();
+  const awaitingEngine = useStore((s) => s.awaitingEngine);
   const query = useStore((s) => s.query);
   const tab = useStore((s) => s.tab);
   const sourceInspection = useStore((s) => s.sourceInspection);
@@ -89,9 +90,9 @@ export function App(): JSX.Element {
   const [preparing, setPreparing] = useState(false);
   const awaitingRegion = useRef<StartIntent | null>(null);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
-  // The first-launch screen stands in for the palette; asking for the palette
-  // is what puts it away.
-  const [firstLaunchDismissed, setFirstLaunchDismissed] = useState(false);
+  // A title searched for before there was a site to ask. Setting one up picks it up again.
+  const [waitingTitle, setWaitingTitle] = useState("");
+  const [searchFailed, setSearchFailed] = useState(false);
   // Tracks visibility through the close animation so background stays inert
   // until the modal is fully hidden (not just until showSettings goes false).
   const [settingsVisible, setSettingsVisible] = useState(false);
@@ -300,10 +301,7 @@ export function App(): JSX.Element {
 
   // --- Actions ---
 
-  const focusPalette = useCallback(() => {
-    setFirstLaunchDismissed(true);
-    inputRef.current?.focus();
-  }, []);
+  const focusPalette = useCallback(() => inputRef.current?.focus(), []);
 
   const runSearch = useCallback(async (title: string) => {
     if (!title.trim()) return;
@@ -311,6 +309,11 @@ export function App(): JSX.Element {
     const sourceLanguage = current.config?.languages.source ?? current.snapshot?.source_language;
     const targetLanguage = current.config?.languages.target ?? current.snapshot?.target_language;
     const trimmedTitle = title.trim();
+    const nobodyToAsk = !!current.config && readySites(current.config).length === 0;
+    setWaitingTitle(nobodyToAsk ? trimmedTitle : "");
+    setSearchFailed(false);
+    beginAction();
+    if (nobodyToAsk) return;
     const correlationId = clientEventId("search");
     lastSearchedQuery.current = trimmedTitle;
     selectionIntent.current += 1;
@@ -342,7 +345,6 @@ export function App(): JSX.Element {
     lookedUpEpisodes.current.clear();
     episodeLookupIntents.current.clear();
     store.set({
-      error: null,
       cursorIndex: -1,
       selectedWorkId: null,
       expandedWorkId: null,
@@ -372,7 +374,8 @@ export function App(): JSX.Element {
       );
     } catch (err) {
       if (searchEpoch.current === requestEpoch) {
-        store.set({ error: err instanceof Error ? err.message : String(err) });
+        setSearchFailed(true);
+        showFailure(err, () => void runSearch(trimmedTitle));
       }
       logClientEvent(
         "ui.search.failed",
@@ -395,15 +398,6 @@ export function App(): JSX.Element {
 
   const onQueryChange = useCallback((v: string) => {
     store.set({ query: v, cursorIndex: -1 });
-  }, []);
-
-  const retrySearch = useCallback(() => {
-    const previous = lastSearchedQuery.current || store.get().query.trim();
-    if (previous) void runSearch(previous);
-  }, [runSearch]);
-
-  const dismissError = useCallback(() => {
-    store.set({ error: null });
   }, []);
 
   const cursorForTab = useCallback(
@@ -506,6 +500,7 @@ export function App(): JSX.Element {
       selectedEpisodeMatchId: matchId,
       selectedSourceId: null,
       selectedTargetId: null,
+      awaitingEngine: false,
       sourceInspection: null,
       inspectingSource: false,
       query: "",
@@ -619,7 +614,7 @@ export function App(): JSX.Element {
         );
       } catch (err) {
         if (searchEpoch.current === requestEpoch) {
-          store.set({ error: err instanceof Error ? err.message : String(err) });
+          showFailure(err);
         }
         logClientEvent(
           "ui.season.hydrate_failed",
@@ -781,7 +776,7 @@ export function App(): JSX.Element {
           searchEpoch.current === requestEpoch &&
           selectionIntent.current === episodeLookupIntents.current.get(key)
         ) {
-          store.set({ error: err instanceof Error ? err.message : String(err) });
+          showFailure(err);
           if (fallbackMatchId) selectTitle(workId, fallbackMatchId);
         }
         logClientEvent(
@@ -851,8 +846,8 @@ export function App(): JSX.Element {
         sourceInspection: null,
         selectedTargetId: null,
         inspectingSource: false,
-        error: null,
       });
+      beginAction();
       void readChosenSource();
     },
     [readChosenSource],
@@ -862,12 +857,11 @@ export function App(): JSX.Element {
     const correlationId = clientEventId("prepare");
     const { selectedEpisodeMatchId: currentEpisode, selectedSourceId: currentSource } = store.get();
     if (id !== null && (!currentEpisode || !currentSource)) {
-      store.set({
-        error: "Select a source subtitle first, or choose on-screen OCR when no file matches.",
-      });
+      showFailure("Select a source subtitle first, or choose on-screen OCR when no file matches.");
       return;
     }
-    store.set({ selectedTargetId: id, cursorIndex: -1, error: null });
+    store.set({ selectedTargetId: id, cursorIndex: -1 });
+    beginAction();
     setPreparing(true);
     const intent = ++selectionIntent.current;
     const { mode, sourceResultId, targetResultId } = prepareSelection(
@@ -897,7 +891,7 @@ export function App(): JSX.Element {
       logClientEvent("ui.session.prepare_completed", { mode }, correlationId);
     } catch (err) {
       if (selectionIntent.current !== intent) return;
-      store.set({ error: err instanceof Error ? err.message : String(err) });
+      showFailure(err, () => void onPickTarget(id));
       setComponentError(err instanceof ComponentError ? err : null);
       logClientEvent(
         "ui.session.prepare_failed",
@@ -910,6 +904,15 @@ export function App(): JSX.Element {
       if (selectionIntent.current === intent) setPreparing(false);
     }
   }, []);
+
+  /** Watching without subtitle files, whatever was searched for or picked before. */
+  const prepareScreen = useCallback(() => {
+    lastSearchedQuery.current = "";
+    setWaitingTitle("");
+    store.set({ selectedEpisodeMatchId: null, selectedSourceId: null });
+    void onPickTarget(null);
+  }, [onPickTarget]);
+  const translateScreen = useScreenTranslation(prepareScreen);
 
   const engineRequest = useRef<Promise<void> | undefined>(undefined);
   const refreshEngine = useCallback((): Promise<void> => {
@@ -925,6 +928,7 @@ export function App(): JSX.Element {
 
   const startSync = useCallback(async (intent: StartIntent) => {
     const correlationId = clientEventId("start");
+    beginAction();
     logClientEvent(
       "ui.session.start_clicked",
       {
@@ -939,7 +943,7 @@ export function App(): JSX.Element {
       logClientEvent("ui.session.start_completed", {}, correlationId);
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
-      store.set({ error });
+      showFailure(error);
       setComponentError(err instanceof ComponentError ? err : null);
       logClientEvent("ui.session.start_failed", { error }, correlationId);
       const fresh = await api.getState().catch(() => null);
@@ -974,7 +978,7 @@ export function App(): JSX.Element {
       await tauri.openAreaSelector();
     } catch (error) {
       awaitingRegion.current = null;
-      store.set({ error: error instanceof Error ? error.message : String(error) });
+      showFailure(error);
     }
   }, [startPending, requestStart]);
 
@@ -1027,7 +1031,7 @@ export function App(): JSX.Element {
         store.set({ config: saved });
         logClientEvent("ui.sync.bias_changed", { biasMs: saved.sync.biasMs });
       } catch (err) {
-        store.set({ error: err instanceof Error ? err.message : String(err) });
+        showFailure(err);
       }
     });
   }, []);
@@ -1054,7 +1058,7 @@ export function App(): JSX.Element {
           await runSearch(previousQuery);
         }
       } catch (err) {
-        store.set({ error: err instanceof Error ? err.message : String(err) });
+        showFailure(err);
       }
     },
     [runSearch],
@@ -1079,11 +1083,6 @@ export function App(): JSX.Element {
     logClientEvent("ui.session.stop_completed", {}, correlationId);
   }, []);
 
-  const installEngine = useCallback(async (): Promise<void> => {
-    const engine = await api.installEngine().catch(() => null);
-    if (engine) store.set({ engine });
-  }, []);
-
   // The engine installs in the background and starts with the first session, so
   // the badge has to keep asking rather than trust the bootstrap snapshot.
   useEffect(() => {
@@ -1094,11 +1093,11 @@ export function App(): JSX.Element {
     return () => window.clearInterval(timer);
   }, [engineStatus?.phase, repair.working, refreshEngine]);
 
-  const [preferredSettingsSection, setPreferredSettingsSection] = useState<"sources" | "repair">();
+  const [settingsPlace, setSettingsPlace] = useState<SettingsPlace>({ visit: 0 });
   const openSettingsAt = useCallback(
-    (section?: "sources" | "repair") => {
+    (section?: SettingsPlace["section"], site?: SiteId) => {
       if (!startPending.current && store.get().config) {
-        setPreferredSettingsSection(section);
+        setSettingsPlace(({ visit }) => ({ visit: visit + 1, section, site }));
         logClientEvent("ui.settings.opened");
         store.set({ manualView: "settings" });
       }
@@ -1111,6 +1110,7 @@ export function App(): JSX.Element {
     void repair.check(false, requireTranslation);
   };
   const openSettings = useCallback(() => openSettingsAt(), [openSettingsAt]);
+  const openRefusedKey = (site: SiteId): void => openSettingsAt("sources", site);
   const closeSettings = useCallback(() => {
     logClientEvent("ui.settings.closed");
     store.set({ manualView: null });
@@ -1295,16 +1295,16 @@ export function App(): JSX.Element {
     ],
   );
 
-  /** Moves one step, or reports that the palette is at its first or last tab. */
+  /** Moves one step, or reports that there is none: at either end, or with nothing found. */
   const onCycleTab = useCallback(
     (dir: 1 | -1): boolean => {
       const order: PaletteTabId[] = ["titles", "source", "target"];
       const next = order[order.indexOf(store.get().tab) + dir];
-      if (!next) return false;
+      if (!next || (phase === "home" && !works.length)) return false;
       store.set({ tab: next, cursorIndex: cursorForTab(next) });
       return true;
     },
-    [cursorForTab],
+    [cursorForTab, phase, works.length],
   );
 
   useKeybinds({
@@ -1329,13 +1329,30 @@ export function App(): JSX.Element {
 
   // --- Render ---
 
-  const configuredSources = countEnabledSources(config);
-  const isEmpty = phase === "home" && isFirstLaunch(config) && !firstLaunchDismissed;
-  const sourceNotices = buildSourceNotices(config, snapshot?.warning_message ?? "");
-
-  // One place for both: an action that failed in the studio and a failure the
-  // backend is reporting. Neither had anywhere to appear before.
-  const paletteError = actionError ?? (snapshot?.error_message || null);
+  const configuredSources = readySites(config).length;
+  const repairFailed = (): void => openRepair(componentError?.component === "translation");
+  // Not while a search runs: its first answers may still be on the way.
+  const nothingFound = !searching && !works.length && !!lastSearchedQuery.current;
+  const running = derivePhase(snapshot, null) === "live";
+  const searchFor = (title: string): void => {
+    // Open settings stay open: they are about to say whether the key works.
+    const { manualView } = store.get();
+    store.resetSelection();
+    store.set({ query: title, manualView });
+    void runSearch(title);
+  };
+  // The backend forgets its catalog with the sites it came from. A running session
+  // keeps its files, and nothing may search beside it.
+  useSitesChange(() => {
+    const title = waitingTitle || lastSearchedQuery.current;
+    if (running) lastSearchedQuery.current = "";
+    else if (title) {
+      const { query: typed, tab: step } = store.get();
+      searchFor(title);
+      // The next title may already be in the box.
+      if (typed && step === "titles") store.set({ query: typed });
+    }
+  });
 
   const isCompact = phase === "prep" || phase === "live";
   const isIdle = phase === "home" && filteredWorks.length === 0 && sources.length === 0;
@@ -1407,19 +1424,11 @@ export function App(): JSX.Element {
             }
           />
         )}
-        {phase !== "live" && sourceNotices.length > 0 && (
+        {phase !== "live" && (
           <SourceHealthStrip
-            notices={sourceNotices}
+            warning={notices.warning}
             compact={isCompact}
-            onOpenSettings={() => openSettingsAt("sources")}
             onRepair={() => openRepair(true)}
-          />
-        )}
-        {isEmpty && !query && (
-          <EmptyState
-            sourceLabel={languageLabel(config?.languages.source)}
-            targetLabel={languageLabel(config?.languages.target)}
-            onOpenPalette={focusPalette}
           />
         )}
 
@@ -1442,7 +1451,7 @@ export function App(): JSX.Element {
                 "top 520ms cubic-bezier(.22, 1.3, .36, 1), width 280ms cubic-bezier(.2,.7,.3,1)",
             }}
           >
-            {!isCompact && !isEmpty && (
+            {!isCompact && (
               <div style={{ textAlign: "center", marginBottom: 26 }}>
                 <div
                   style={{
@@ -1470,72 +1479,83 @@ export function App(): JSX.Element {
                 </h1>
               </div>
             )}
-            {!isEmpty && (
-              <Palette
-                phase={palettePhase}
-                compact={isCompact}
-                query={query}
-                onQueryChange={onQueryChange}
-                tab={tab}
-                onTabChange={onTabChange}
-                works={filteredWorks}
-                totalWorksCount={works.length}
-                titleMediaFilter={titleMediaFilter}
-                selectedSeasonFilters={selectedSeasonFilters}
-                availableSeasonNumbers={availableSeasonNumbers}
-                onTitleMediaFilterChange={onTitleMediaFilterChange}
-                onToggleSeasonFilter={onToggleSeasonFilter}
-                onClearSeasonFilters={onClearSeasonFilters}
-                sources={sources}
-                targets={targets}
-                inspectingSource={inspectingSource}
-                selectedWorkId={selectedWorkId}
-                expandedWorkId={expandedWorkId}
-                expandedSeasonNumber={expandedSeasonNumber}
-                selectedEpisodeMatchId={selectedEpisodeMatchId}
-                selectedSourceId={selectedSourceId}
-                selectedTargetId={selectedTargetId}
-                cursorIndex={cursorIndex}
-                onCursorChange={(index) => store.set({ cursorIndex: index })}
-                onToggleExpandWork={onToggleExpandWork}
-                onToggleExpandSeason={onToggleExpandSeason}
-                onPickWork={onPickWork}
-                onPickEpisode={onPickEpisode}
-                onHydrateEpisode={(workId, season, episode) =>
-                  void onHydrateEpisode(workId, season, episode)
-                }
-                onPickSource={onPickSource}
-                onPickTarget={(id) => void onPickTarget(id)}
-                onTranslateScreen={
-                  config &&
-                  !searching &&
-                  !works.length &&
-                  (!configuredSources || lastSearchedQuery.current)
-                    ? () => void onPickTarget(null)
-                    : null
-                }
-                onPrimary={() => void onPrimaryConfirm()}
-                inputRef={inputRef}
-                sourceLang={sourceLang}
-                targetLang={targetLang}
-                searching={searching}
-                searchStatusMessage={searchStatusMessage}
-                hydrating={hydrating}
-                emptyLookups={emptyLookups}
-                errorMessage={paletteError}
-                onRepair={
-                  componentError && componentError.message === paletteError
-                    ? () => openRepair(componentError.component === "translation")
-                    : undefined
-                }
-                searchedQuery={lastSearchedQuery.current}
-                onRetrySearch={lastSearchedQuery.current || query.trim() ? retrySearch : null}
-                onDismissError={dismissError}
-                preparing={preparing}
-                preparingReplacement={preparingReplacement}
-                onChangeLang={(type, code) => void onChangeLang(type, code)}
-              />
-            )}
+            <Palette
+              phase={palettePhase}
+              compact={isCompact}
+              query={query}
+              onQueryChange={onQueryChange}
+              tab={tab}
+              onTabChange={onTabChange}
+              works={filteredWorks}
+              totalWorksCount={works.length}
+              titleMediaFilter={titleMediaFilter}
+              selectedSeasonFilters={selectedSeasonFilters}
+              availableSeasonNumbers={availableSeasonNumbers}
+              onTitleMediaFilterChange={onTitleMediaFilterChange}
+              onToggleSeasonFilter={onToggleSeasonFilter}
+              onClearSeasonFilters={onClearSeasonFilters}
+              sources={sources}
+              targets={targets}
+              inspectingSource={inspectingSource}
+              selectedWorkId={selectedWorkId}
+              expandedWorkId={expandedWorkId}
+              expandedSeasonNumber={expandedSeasonNumber}
+              selectedEpisodeMatchId={selectedEpisodeMatchId}
+              selectedSourceId={selectedSourceId}
+              selectedTargetId={selectedTargetId}
+              cursorIndex={cursorIndex}
+              onCursorChange={(index) => store.set({ cursorIndex: index })}
+              onToggleExpandWork={onToggleExpandWork}
+              onToggleExpandSeason={onToggleExpandSeason}
+              onPickWork={onPickWork}
+              onPickEpisode={onPickEpisode}
+              onHydrateEpisode={(workId, season, episode) =>
+                void onHydrateEpisode(workId, season, episode)
+              }
+              onPickSource={onPickSource}
+              onPickTarget={(id) => void onPickTarget(id)}
+              onTranslateScreen={configuredSources && nothingFound ? translateScreen : null}
+              onPrimary={() => void onPrimaryConfirm()}
+              inputRef={inputRef}
+              sourceLang={sourceLang}
+              targetLang={targetLang}
+              searching={searching}
+              searchStatusMessage={searchStatusMessage}
+              hydrating={hydrating}
+              emptyLookups={emptyLookups}
+              notice={
+                <PaletteNotice
+                  message={notices.error}
+                  failures={notices.failures}
+                  onRepair={componentError?.message === notices.error ? repairFailed : null}
+                  onRetry={notices.retry}
+                  onCheckKey={openRefusedKey}
+                  onTranslateScreen={nothingFound ? null : translateScreen}
+                />
+              }
+              remarks={
+                works.length > 0 && (
+                  <SourceRemarks failures={notices.remarks} onCheckKey={openRefusedKey} />
+                )
+              }
+              emptyTitles={
+                <EmptyTitles
+                  waitingTitle={waitingTitle}
+                  searchedTitle={nothingFound ? lastSearchedQuery.current : ""}
+                  failed={searchFailed}
+                  preparing={preparing}
+                  onSearch={(title) => {
+                    searchFor(title);
+                    focusPalette();
+                  }}
+                  onTranslateScreen={translateScreen}
+                  onOpenSites={() => openSettingsAt("sources")}
+                />
+              }
+              preparing={preparing || awaitingEngine}
+              preparingReplacement={preparingReplacement}
+              onChangeLang={(type, code) => void onChangeLang(type, code)}
+            />
           </div>
         )}
 
@@ -1589,7 +1609,7 @@ export function App(): JSX.Element {
       {config && (
         <SettingsView
           initialConfig={config}
-          preferredSection={preferredSettingsSection}
+          place={settingsPlace}
           repair={repair}
           onClose={closeSettings}
           open={showSettings}
@@ -1597,6 +1617,14 @@ export function App(): JSX.Element {
           onInstallEngine={() => void installEngine()}
           refreshEngine={refreshEngine}
           syncing={snapshot?.status === "running"}
+          searchTitle={query.trim() || waitingTitle}
+          // The backend lets a search that is still running report into the session.
+          onTranslateScreen={searching ? null : translateScreen}
+          onSearch={(title) => {
+            closeSettings();
+            // Saving the key has already searched for a title that was waiting for it.
+            if (!running && (title !== lastSearchedQuery.current || searchFailed)) searchFor(title);
+          }}
         />
       )}
 
@@ -1637,20 +1665,6 @@ export function App(): JSX.Element {
       )}
     </div>
   );
-}
-
-function isFirstLaunch(config: BackendConfig | null): boolean {
-  if (!config) return false;
-  const region = config.capture.region;
-  return region[2] === 0 && region[3] === 0;
-}
-
-function languageLabel(code: string | undefined): string {
-  if (!code) return "—";
-  const catalog = store.get().languages;
-  const choice =
-    catalog?.targets.find((o) => o.code === code) ?? catalog?.sources.find((o) => o.code === code);
-  return choice ? displayName(choice.tag, choice.label) : code;
 }
 
 function collectSeasonNumbers(works: WorkItem[]): number[] {
@@ -1713,18 +1727,4 @@ function isSpecialWork(work: WorkItem): boolean {
     return true;
   }
   return /\b(ova|oad|ona|special|specials)\b/i.test(work.title);
-}
-
-function useViewportWidth(): number {
-  const [width, setWidth] = useState(() =>
-    typeof window === "undefined" ? 1024 : window.innerWidth,
-  );
-
-  useEffect(() => {
-    const onResize = (): void => setWidth(window.innerWidth);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
-  return width;
 }

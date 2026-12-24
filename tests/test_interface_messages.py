@@ -38,6 +38,7 @@ VIEWER_FACING = (
     "subtitle_sources/aggregator.py",
     "subtitle_sources/assrt.py",
     "subtitle_sources/cache_paths.py",
+    "subtitle_sources/failures.py",
     "subtitle_sources/subdl.py",
     "subtitle_sources/utils.py",
 )
@@ -50,7 +51,7 @@ MESSAGE_ARGUMENTS = {
     "EngineStatus": 1,
     "OcrResolution": 2,
 }
-MESSAGE_FUNCTIONS = re.compile(r"_message$|_warning$|^_wordless_failure$")
+MESSAGE_FUNCTIONS = re.compile(r"_message$|_warning$")
 
 
 def _template(node: ast.AST) -> list[str]:

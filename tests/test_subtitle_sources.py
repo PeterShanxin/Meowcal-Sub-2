@@ -11,6 +11,7 @@ from meocosub2.errors import SubtitleSourceError
 from meocosub2.languages import expand_search_languages
 from meocosub2.subtitle_sources.aggregator import SubtitleSearchAggregator
 from meocosub2.subtitle_sources.assrt import AssrtProvider
+from meocosub2.subtitle_sources.failures import recent_failures
 from meocosub2.subtitle_sources.subdl import SubdlProvider
 from meocosub2.subtitle_sources.types import (
     AggregatedWork,
@@ -378,7 +379,7 @@ async def test_subdl_download_writes_raw_unpacked_subtitle(monkeypatch, tmp_path
 @pytest.mark.asyncio
 async def test_subdl_download_keeps_bad_zip_failures_for_packs(monkeypatch, tmp_path) -> None:
     class FakeResponse:
-        content = b"<html>not a zip</html>"
+        content = b"PK\x03\x04 only the start of an archive"
         status_code = 200
 
         def raise_for_status(self) -> None:
@@ -703,9 +704,8 @@ async def test_subdl_search_keeps_matches_when_one_detail_fetch_is_forbidden(mon
     assert [match.title for match in catalog.matches] == ["From", "From: Blocked"]
     assert len(catalog.results) == 1
     assert catalog.results[0].episode == 1
-    assert catalog.warnings == [
-        "SubDL: authentication failed (HTTP 403). Check the saved API key or token."
-    ]
+    # The key opened the other title, so this one's refusal is not worth a warning.
+    assert catalog.warnings == []
 
 
 @pytest.mark.asyncio
@@ -755,7 +755,7 @@ async def test_subdl_search_suppresses_non_auth_detail_misses_when_results_survi
 
 
 @pytest.mark.asyncio
-async def test_subdl_search_returns_safe_warning_when_root_fetch_forbidden(monkeypatch) -> None:
+async def test_subdl_search_fails_when_root_fetch_forbidden(monkeypatch) -> None:
     provider = SubdlProvider(AppConfig(subdl_api_key="subdl-key"))
     request = httpx.Request(
         "GET", "https://api.subdl.com/api/v1/subtitles?api_key=subdl-key&film_name=from"
@@ -771,13 +771,8 @@ async def test_subdl_search_returns_safe_warning_when_root_fetch_forbidden(monke
 
     monkeypatch.setattr(provider, "_fetch_api", fake_fetch_api)
 
-    catalog = await provider.search_catalog("from", "en")
-
-    assert catalog.matches == []
-    assert catalog.results == []
-    assert catalog.warnings == [
-        "SubDL: authentication failed (HTTP 403). Check the saved API key or token."
-    ]
+    with pytest.raises(httpx.HTTPStatusError):
+        await provider.search_catalog("from", "en")
 
 
 @pytest.mark.asyncio
@@ -861,6 +856,7 @@ def test_subdl_unpack_uses_pack_season_when_file_season_is_zero() -> None:
                 "id": 10,
                 "name": "Silo Season 1 Pack.zip",
                 "season": 1,
+                "url": "/subtitle/10.zip",
                 "unpack_files": [
                     {
                         "file_n_id": "truth",
@@ -1600,7 +1596,7 @@ async def test_aggregator_returns_partial_results_when_one_provider_fails() -> N
     catalog = await aggregator.search_catalog("Movie", "en")
 
     assert len(catalog.results) == 1
-    assert "ASSRT: boom" in catalog.warnings
+    assert [warning for warning in catalog.warnings if "ASSRT" in warning]
 
 
 @pytest.mark.asyncio
@@ -1640,8 +1636,9 @@ async def test_aggregator_redacts_provider_error_secrets() -> None:
 
     catalog = await aggregator.search_catalog("Movie", "en")
 
-    assert any("api_key=[redacted]" in warning for warning in catalog.warnings)
-    assert all("secret-value" not in warning for warning in catalog.warnings)
+    detail = recent_failures["subdl"].detail
+    assert "api_key=[redacted]" in detail
+    assert "secret-value" not in detail + " ".join(catalog.warnings)
 
 
 @pytest.mark.asyncio
@@ -1684,11 +1681,9 @@ async def test_aggregator_turns_provider_auth_status_into_safe_warning() -> None
 
     catalog = await aggregator.search_catalog("Movie", "en")
 
-    assert (
-        "SubDL: authentication failed (HTTP 403). Check the saved API key or token."
-        in catalog.warnings
-    )
-    assert all("secret-value" not in warning for warning in catalog.warnings)
+    assert recent_failures["subdl"].kind == "key"
+    assert catalog.warnings == [str(recent_failures["subdl"])]
+    assert "secret-value" not in recent_failures["subdl"].detail + catalog.warnings[0]
 
 
 @pytest.mark.asyncio
@@ -2038,28 +2033,29 @@ async def test_a_hanging_provider_does_not_hold_back_the_ones_that_answered(monk
 async def test_every_provider_failing_reports_which_ones_and_why() -> None:
     aggregator = SubtitleSearchAggregator(AppConfig())
     aggregator.providers = (
-        FakeProvider("subdl", "SubDL", error=RuntimeError("429 Too Many Requests")),
-        FakeProvider("assrt", "ASSRT", error=RuntimeError("connection refused")),
+        FakeProvider("subdl", "SubDL", error=TimeoutError()),
+        FakeProvider("assrt", "ASSRT", error=httpx.ConnectError("connection refused")),
     )
 
     with pytest.raises(SubtitleSourceError) as excinfo:
         await aggregator.search_catalog("Rick and Morty", "en")
 
     message = str(excinfo.value)
-    assert "SubDL" in message and "429" in message
-    assert "ASSRT" in message and "connection refused" in message
+    assert "SubDL is taking too long to answer." in message
+    assert "Could not connect to ASSRT." in message
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("error", "expected"),
     [
-        (httpx.ConnectTimeout(""), "could not be reached"),
-        (TimeoutError(), "took too long"),
-        (httpx.ReadTimeout(""), "took too long"),
+        (httpx.ConnectTimeout(""), "Could not connect to ASSRT."),
+        (TimeoutError(), "ASSRT is taking too long to answer."),
+        (httpx.ReadTimeout(""), "ASSRT is taking too long to answer."),
     ],
 )
 async def test_a_wordless_provider_failure_still_says_what_happened(error, expected) -> None:
+    aggregator_module.provider_availability.reset()
     aggregator = SubtitleSearchAggregator(AppConfig())
     aggregator.providers = (
         FakeProvider("subdl", "SubDL", _catalog_with_one_result("subdl", "SubDL")),
@@ -2068,8 +2064,7 @@ async def test_a_wordless_provider_failure_still_says_what_happened(error, expec
 
     catalog = await aggregator.search_catalog("Rick and Morty", "en")
 
-    warning = next(w for w in catalog.warnings if w.startswith("ASSRT"))
-    assert expected in warning
+    assert expected in catalog.warnings[0]
 
 
 class ConnectFailingProvider(FakeProvider):
@@ -2112,7 +2107,7 @@ async def test_a_skipped_provider_still_tells_the_user_it_is_missing() -> None:
     for _ in range(3):
         catalog = await aggregator.search_catalog("Rick and Morty", "en")
 
-    assert "ASSRT: could not be reached." in catalog.warnings
+    assert "Could not connect to ASSRT." in catalog.warnings[0]
 
 
 @pytest.mark.asyncio
@@ -2360,7 +2355,12 @@ def test_a_source_switched_off_is_never_dialled() -> None:
     spent one of the account's request slots to be told nothing.
     """
     aggregator = SubtitleSearchAggregator(
-        AppConfig(assrt_enabled=False, subdl_enabled=True, opensubtitles_enabled=True)
+        AppConfig(
+            assrt_enabled=False,
+            assrt_token="saved",
+            subdl_api_key="saved",
+            opensubtitles_api_key="saved",
+        )
     )
     codes = [provider.provider_code for provider in aggregator.providers]
     assert "assrt" not in codes
@@ -2368,14 +2368,12 @@ def test_a_source_switched_off_is_never_dialled() -> None:
 
 
 @pytest.mark.asyncio
-async def test_switching_every_source_off_says_so_rather_than_reporting_failure() -> None:
-    aggregator = SubtitleSearchAggregator(
-        AppConfig(assrt_enabled=False, subdl_enabled=False, opensubtitles_enabled=False)
-    )
+async def test_searching_without_a_usable_source_says_to_set_one_up() -> None:
+    aggregator = SubtitleSearchAggregator(AppConfig(assrt_token="saved", assrt_enabled=False))
     assert aggregator.providers == ()
     with pytest.raises(SubtitleSourceError) as excinfo:
         await aggregator.search_catalog("Rick and Morty", "en")
-    assert "switched off" in str(excinfo.value)
+    assert str(excinfo.value) == "Set up a subtitle site in Settings first."
 
 
 @pytest.mark.parametrize("cancel_parent", [True, False])

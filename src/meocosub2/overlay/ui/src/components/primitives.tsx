@@ -240,7 +240,7 @@ export function TopBar({
           ·
         </span>
         <span className="top-bar-detail">
-          {sourcesCount === 1 ? t("1 source") : t("{count} sources", { count: sourcesCount })}
+          {t("Subtitle sites: {count}", { count: sourcesCount })}
         </span>
         {!wsConnected && (
           <span role="status" style={{ color: "var(--accent-text)" }}>
@@ -370,7 +370,7 @@ export function PaletteTabs({
         style={{
           fontSize: 12,
           color: "var(--text-dim)",
-          display: "flex",
+          display: tabs.some(({ count }) => count > 0) ? "flex" : "none",
           alignItems: "center",
           gap: 6,
         }}

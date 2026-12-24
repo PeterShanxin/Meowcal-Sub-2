@@ -18,11 +18,13 @@ from meocosub2.config import AppConfig
 from meocosub2.errors import SubtitleSourceError
 from meocosub2.event_log import log_event
 from meocosub2.http_timeouts import provider_timeout
+from meocosub2.subtitle_sources.answers import error_body, subdl_refusal
 from meocosub2.subtitle_sources.cache_paths import (
     contained_path,
     safe_segment,
     subtitle_file_name,
 )
+from meocosub2.subtitle_sources.failures import SiteAnswerError, require_file
 from meocosub2.subtitle_sources.types import (
     ProviderCapabilities,
     ProviderSearchCatalog,
@@ -48,6 +50,26 @@ MAX_TITLES = 5
 MAX_SUBTITLES = 40
 MAX_PARALLEL_SEASON_FETCHES = 4
 MAX_REASONABLE_EPISODE = 999
+
+
+def read_answer(response: httpx.Response) -> dict[str, object]:
+    """The payload of an answer, or an error that says why SubDL refused.
+
+    A refusal can also arrive with HTTP 200 and `status` false.
+    """
+    refusal = str(error_body(response).get("error", "")) if response.status_code < 500 else ""
+    if not refusal:
+        response.raise_for_status()
+        payload = response.json()
+        if payload["status"]:
+            return payload
+        refusal = str(payload.get("error"))
+    # An unknown title is refused too, which is an answer all the same.
+    if "can't find" in refusal.casefold():
+        return {"results": [], "subtitles": []}
+    if not (kind := subdl_refusal(refusal)):
+        response.raise_for_status()
+    raise SiteAnswerError(f"SubDL refused the request: {refusal}", kind or "outage")
 
 
 class SubdlProvider:
@@ -80,30 +102,23 @@ class SubdlProvider:
             if episode_query and episode_query.group("episode")
             else None
         )
-        warnings: list[str] = []
         async with httpx.AsyncClient(
             timeout=provider_timeout(30.0),
             follow_redirects=True,
             headers={"Accept": "application/json"},
         ) as client:
-            try:
-                page = await self._fetch_api(
-                    client,
-                    {
-                        "film_name": title_query,
-                        "languages": self._to_api_languages(requested_languages),
-                        "subs_per_page": "30",
-                        "comment": "1",
-                        "releases": "1",
-                        "unpack": "1",
-                    },
-                )
-            except Exception as exc:
-                warning = self._provider_warning_for_error(exc)
-                if warning:
-                    return ProviderSearchCatalog(matches=[], results=[], warnings=[warning])
-                raise
-            items = page.get("results", [])
+            page = await self._fetch_api(
+                client,
+                {
+                    "film_name": title_query,
+                    "languages": self._to_api_languages(requested_languages),
+                    "subs_per_page": "30",
+                    "comment": "1",
+                    "releases": "1",
+                    "unpack": "1",
+                },
+            )
+            items = page["results"]
             matches: list[ProviderSubtitleMatch] = []
             results: list[ProviderSubtitleResult] = []
 
@@ -135,23 +150,19 @@ class SubdlProvider:
             collected = await asyncio.gather(
                 *(collect(item) for item in selected_items), return_exceptions=True
             )
-            deferred_warnings: list[str] = []
+            errors: list[Exception] = []
             for item_results in collected:
                 if isinstance(item_results, Exception):
-                    warning = self._provider_warning_for_error(item_results)
-                    if not warning:
-                        raise item_results
-                    if "authentication failed" in warning:
-                        if warning not in warnings:
-                            warnings.append(warning)
-                    elif warning not in deferred_warnings:
-                        deferred_warnings.append(warning)
-                    continue
-                results.extend(item_results)
-            if not results:
-                warnings.extend(item for item in deferred_warnings if item not in warnings)
+                    errors.append(item_results)
+                else:
+                    results.extend(item_results)
+            # One title's lookup failing must not cost the viewer the others.
+            if errors and not results:
+                raise errors[0]
 
-        return ProviderSearchCatalog(matches=matches, results=results, warnings=warnings)
+        return ProviderSearchCatalog(
+            matches=matches, results=results, error=errors[0] if errors else None
+        )
 
     async def download(self, result: ProviderSubtitleResult) -> Path:
         link = str(result.raw.get("link") or result.download_ref or "")
@@ -165,11 +176,11 @@ class SubdlProvider:
             headers={"User-Agent": USER_AGENT},
         ) as client:
             response = await client.get(self._download_url(link))
-            response.raise_for_status()
+            require_file(response)
             try:
                 return extract_zip_bytes(response.content, extract_dir)
             except zipfile.BadZipFile:
-                if not result.raw.get("file_n_id"):
+                if response.content.startswith(b"PK"):
                     raise
                 return self._write_raw_subtitle(response.content, extract_dir, result)
 
@@ -327,6 +338,8 @@ class SubdlProvider:
             or parent_title
         )
         link = self._normalize_download_ref(entry.get("url") or entry.get("link") or "")
+        if not link:
+            return None
         result_id = self._safe_identifier(self._api_result_key(entry, item, link, raw_title))
         releases = self._string_list(entry.get("releases"))
         subtitle_media_type = "episode" if episode or media_type == "tvshow" else "movie"
@@ -421,20 +434,7 @@ class SubdlProvider:
             duration_ms=round((time.perf_counter() - started) * 1000),
             params=safe_params,
         )
-        response.raise_for_status()
-        payload = response.json()
-        if payload.get("status") is False:
-            raise SubtitleSourceError(str(payload.get("error") or "SubDL API request failed."))
-        return payload
-
-    def _provider_warning_for_error(self, exc: Exception) -> str | None:
-        response = getattr(exc, "response", None)
-        status_code = getattr(response, "status_code", None)
-        if isinstance(status_code, int) and status_code in {401, 403}:
-            return f"SubDL: authentication failed (HTTP {status_code}). Check the saved API key or token."
-        if isinstance(exc, SubtitleSourceError):
-            return f"SubDL: {exc}"
-        return None
+        return read_answer(response)
 
     def _parse_page_subtitles(
         self,

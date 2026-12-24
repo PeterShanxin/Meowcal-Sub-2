@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { store } from "../state/store";
 import type { BackendSnapshot } from "../lib/types";
 import { withToken } from "../lib/session";
+import { showFailure } from "./use-notices";
 
 type WsMessage =
   | { type: "state"; state: BackendSnapshot }
@@ -52,7 +53,7 @@ export function useAppWebSocket(): void {
               );
               break;
             case "error":
-              store.set({ error: msg.message });
+              showFailure(msg.message);
               break;
             default:
               break;

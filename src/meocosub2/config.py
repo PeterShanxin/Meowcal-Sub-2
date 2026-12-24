@@ -155,7 +155,7 @@ def load_config(path: Path | None = None) -> AppConfig:
         ),
         opensubtitles_api_key=str(
             opensubtitles.get("api_key", legacy_opensubtitles.get("api_key", ""))
-        ),
+        ).strip(),
         opensubtitles_username=str(
             opensubtitles.get("username", legacy_opensubtitles.get("username", ""))
         ),
@@ -169,9 +169,9 @@ def load_config(path: Path | None = None) -> AppConfig:
             False,
         ),
         subdl_enabled=_coerce_bool(subdl.get("enabled", True), True),
-        subdl_api_key=str(subdl.get("api_key", "")),
+        subdl_api_key=str(subdl.get("api_key", "")).strip(),
         assrt_enabled=_coerce_bool(assrt.get("enabled", False), False),
-        assrt_token=str(assrt.get("token", "")),
+        assrt_token=str(assrt.get("token", "")).strip(),
         tmdb_api_key=str(tmdb.get("api_key", "")),
         tmdb_merge_enabled=_coerce_bool(tmdb.get("merge_enabled", True), True),
         source_language=source_language,
@@ -464,7 +464,7 @@ def config_from_payload(payload: dict[str, object], fallback: AppConfig | None =
             opensubtitles.get(
                 "apiKey", opensubtitles_legacy.get("apiKey", base.opensubtitles_api_key)
             )
-        ),
+        ).strip(),
         opensubtitles_username=str(
             opensubtitles.get(
                 "username", opensubtitles_legacy.get("username", base.opensubtitles_username)
@@ -485,9 +485,9 @@ def config_from_payload(payload: dict[str, object], fallback: AppConfig | None =
             base.opensubtitles_enable_org_fallback,
         ),
         subdl_enabled=_coerce_bool(subdl.get("enabled", base.subdl_enabled), base.subdl_enabled),
-        subdl_api_key=str(subdl.get("apiKey", base.subdl_api_key)),
+        subdl_api_key=str(subdl.get("apiKey", base.subdl_api_key)).strip(),
         assrt_enabled=_coerce_bool(assrt.get("enabled", base.assrt_enabled), base.assrt_enabled),
-        assrt_token=str(assrt.get("token", base.assrt_token)),
+        assrt_token=str(assrt.get("token", base.assrt_token)).strip(),
         tmdb_api_key=str(tmdb.get("apiKey", base.tmdb_api_key)),
         tmdb_merge_enabled=_coerce_bool(
             tmdb.get("mergeEnabled", base.tmdb_merge_enabled), base.tmdb_merge_enabled

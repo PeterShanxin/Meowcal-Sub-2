@@ -79,6 +79,8 @@ class ProviderSearchCatalog:
     matches: list[ProviderSubtitleMatch]
     results: list[ProviderSubtitleResult]
     warnings: list[str] = field(default_factory=list)
+    #: Why part of the lookups failed. The rest is here all the same.
+    error: Exception | None = None
 
 
 @dataclass

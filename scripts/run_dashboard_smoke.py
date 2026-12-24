@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -136,37 +137,32 @@ def _check_the_plate_grows_for_a_second_line(browser) -> None:
         page.close()
 
 
-def _check_subtitle_source_guidance(page) -> None:
-    sources = page.get_by_role("button", name="Open subtitle source settings")
-    sources.wait_for()
+def _check_subtitle_site_guidance(page) -> None:
     # SubDL is configured, so a missing OpenSubtitles key must not block search.
+    page.get_by_text("Subtitle sites: 1", exact=True).wait_for()
     assert page.locator('input[data-palette="true"]').is_enabled()
     dialog = page.get_by_role("dialog")
     gear = page.get_by_role("button", name="Open settings", exact=True)
     gear.click()
-    subdl = dialog.get_by_role("link", name="Get API key from SubDL")
-    subdl.wait_for()
+    key_pages = {
+        "SubDL": "https://subdl.com/panel/api",
+        "OpenSubtitles": "https://www.opensubtitles.com/en/consumers",
+        "ASSRT": "https://secure.assrt.net/usercp.php",
+    }
+    for site, url in key_pages.items():
+        link = dialog.get_by_role("link", name=f"Open the key page at {site}")
+        dialog.locator(".site-card-name", has_text=re.compile(f"^{site}$")).click()
+        link.wait_for()
+        assert link.get_attribute("href") == url
+    titles = dialog.get_by_role("link", name="Open the key page at TMDb")
+    assert titles.get_attribute("href") == "https://www.themoviedb.org/settings/api"
     dialog.get_by_role("button", name="Appearance", exact=True).click()
     page.keyboard.press("Escape")
     dialog.wait_for(state="hidden")
     gear.click()
     dialog.get_by_text("Interface size", exact=True).wait_for()
-    page.keyboard.press("Escape")
-    dialog.wait_for(state="hidden")
-    sources.click()
-    destinations = {
-        "Get API key from OpenSubtitles": "https://www.opensubtitles.com/en/consumers",
-        "Get API key from SubDL": "https://subdl.com/panel/api",
-        "Get token from ASSRT": "https://secure.assrt.net/usercp.php",
-        "Get API key from TMDb": "https://www.themoviedb.org/settings/api",
-    }
-    for name, url in destinations.items():
-        assert dialog.get_by_role("link", name=name).get_attribute("href") == url
-    dialog.get_by_role("button", name="Appearance", exact=True).click()
-    page.keyboard.press("Escape")
-    dialog.wait_for(state="hidden")
-    sources.click()
-    subdl.wait_for()
+    dialog.get_by_role("button", name="Subtitle sites", exact=True).click()
+    titles.wait_for()
 
 
 def main() -> int:
@@ -221,7 +217,7 @@ def main() -> int:
             # #search-form, #results-flow, #session-view-title) are gone.
             page.wait_for_selector("#root")
             page.wait_for_selector('input[data-palette="true"]', timeout=15000)
-            _check_subtitle_source_guidance(page)
+            _check_subtitle_site_guidance(page)
             _check_the_plate_grows_for_a_second_line(browser)
 
             browser.close()

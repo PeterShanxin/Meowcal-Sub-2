@@ -14,11 +14,13 @@ from meocosub2.config import AppConfig
 from meocosub2.errors import SubtitleSourceError
 from meocosub2.event_log import log_event
 from meocosub2.http_timeouts import provider_timeout
+from meocosub2.subtitle_sources.answers import ASSRT_REFUSALS, error_body
 from meocosub2.subtitle_sources.cache_paths import (
     contained_path,
     safe_segment,
     subtitle_file_name,
 )
+from meocosub2.subtitle_sources.failures import SiteAnswerError, require_file
 from meocosub2.subtitle_sources.types import (
     ProviderCapabilities,
     ProviderSearchCatalog,
@@ -39,6 +41,21 @@ MAX_RESULTS = 15
 YEAR_SUFFIX_PATTERN = re.compile(r"\s*[\(（]?(?:19|20|21)\d{2}[\)）]?\s*$")
 LATIN_TITLE_SEGMENT_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9'’&:.\- ]*[A-Za-z0-9)]?")
 TRAILING_SEASON_PATTERN = re.compile(r"\bS\d{1,2}\s*$", re.IGNORECASE)
+
+
+def read_answer(response: httpx.Response) -> dict[str, object]:
+    """The payload of an answer, or an error that says why ASSRT refused."""
+    payload = error_body(response)
+    if payload.get("status") not in ASSRT_REFUSALS:
+        response.raise_for_status()
+        payload = response.json()
+    status = int(payload["status"])
+    if status != 0:
+        raise SiteAnswerError(
+            f"ASSRT refused the request: {payload.get('errmsg')} ({status})",
+            ASSRT_REFUSALS.get(status, "outage"),
+        )
+    return payload
 
 
 class AssrtProvider:
@@ -67,10 +84,10 @@ class AssrtProvider:
             "/sub/search",
             {"token": self.config.assrt_token, "q": query, "cnt": MAX_RESULTS, "filelist": 1},
         )
-        subtitles = payload.get("sub", {}).get("subs", [])
+        subtitles = payload["sub"].get("subs") or []
         results: list[ProviderSubtitleResult] = []
         for item in subtitles:
-            if not isinstance(item, dict):
+            if not isinstance(item, dict) or not item.get("id"):
                 continue
             lang_block = item.get("lang") if isinstance(item.get("lang"), dict) else {}
             languages_in_pack = map_assrt_languages(
@@ -196,7 +213,7 @@ class AssrtProvider:
             timeout=provider_timeout(30.0), follow_redirects=True
         ) as client:
             response = await client.get(direct_url)
-            response.raise_for_status()
+            require_file(response)
             destination.write_bytes(response.content)
         return destination
 
@@ -216,11 +233,7 @@ class AssrtProvider:
                 duration_ms=round((time.perf_counter() - started) * 1000),
                 params={key: value for key, value in params.items() if key != "token"},
             )
-            response.raise_for_status()
-        payload = response.json()
-        if payload.get("status") not in {0, "0"}:
-            raise SubtitleSourceError(str(payload))
-        return payload
+        return read_answer(response)
 
     def _coerce_int(self, value: object) -> int | None:
         try:

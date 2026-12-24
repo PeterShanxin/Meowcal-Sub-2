@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -29,6 +30,8 @@ from meocosub2.overlay.asset_repair import repair_router, repairable_error
 from meocosub2.overlay.connections import StudioConnections
 from meocosub2.overlay.controller import GuiController
 from meocosub2.overlay.runtime_report import router as runtime_report_router
+from meocosub2.overlay.source_setup import refuse_malformed_request
+from meocosub2.overlay.source_setup import router as source_setup_router
 from meocosub2.overlay.subtitle_editor import editor_router
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -43,21 +46,16 @@ class SearchBody(BaseModel):
     correlationId: str | None = None
 
 
-class HydrateEpisodeBody(BaseModel):
-    workId: str
-    title: str
-    season: int
-    episode: int
-    clientEventId: str | None = None
-    correlationId: str | None = None
-
-
 class HydrateSeasonBody(BaseModel):
     workId: str
     title: str
     season: int
     clientEventId: str | None = None
     correlationId: str | None = None
+
+
+class HydrateEpisodeBody(HydrateSeasonBody):
+    episode: int
 
 
 class ClientLogBody(BaseModel):
@@ -123,6 +121,8 @@ class OverlayServer:
 
         self.app = FastAPI(lifespan=lifespan)
         self.app.include_router(runtime_report_router)
+        self.app.include_router(source_setup_router)
+        self.app.add_exception_handler(RequestValidationError, refuse_malformed_request)
         self.app.include_router(editor_router(self.controller))
         self.app.include_router(repair_router(self.controller))
         self.app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
