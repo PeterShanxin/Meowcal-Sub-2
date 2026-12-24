@@ -315,7 +315,8 @@ class CandidateSession:
             if track is not None and track.target_lines
             else self._matchers[self._locked].next_change_ms(position)
         )
-        return None if change is None else max(0.0, (change - position) / 1000)
+        rate = self._timeline.rate  # file time passes at the player's speed
+        return None if change is None else max(0.0, (change - position) / 1000 / rate)
 
     def line_now(self, position_ms: int | None = None) -> Resolution | None:
         """Resolve the current source clock through the chosen presentation owner.
@@ -514,7 +515,8 @@ class DirectTranslationSession:
         if self.target is None or position is None:
             return None
         change = self.target.track.next_change_ms(position)
-        return None if change is None else max(0.0, (change - position) / 1000)
+        rate = self.target.timeline.rate
+        return None if change is None else max(0.0, (change - position) / 1000 / rate)
 
     def close(self) -> None:
         return None

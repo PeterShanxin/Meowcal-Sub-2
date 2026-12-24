@@ -297,3 +297,30 @@ def test_a_delayed_match_keeps_the_pause_since_the_caption_first_appeared(
     now = 18.0
     session.observe_playback(PlaybackState.ADVANCING, now)
     assert target.timeline.position_ms() == 6000
+
+
+@pytest.mark.parametrize("path", [1, 2])
+async def test_the_wait_for_the_next_line_follows_the_learned_speed(monkeypatch, path):
+    rows = [
+        (30000, 31500, "Leave the station.", "离开车站。"),
+        (32000, 34000, "Turn left.", "向左转。"),
+        (33000, 34500, "", "北门"),
+    ]
+    session, _ = session_for(path, rows)
+    now = 10.0
+    monkeypatch.setattr(timeline, "monotonic", lambda: now)
+    monkeypatch.setattr(sync, "DISPLAY_LEAD_MS", 0)
+    for row in (0, 1):
+        session.observe_playback(PlaybackState.ADVANCING, now)
+        session.saw_new_cue(now)
+        if path == 1:
+            await session.match(rows[row][2])
+        else:
+            session.target.submit(rows[row][2], session.translate_read, asyncio.Event())
+            await session.target.worker
+        now += 2
+    now -= 2
+    clock = session._timeline if path == 1 else session.target.timeline
+    clock._rate = 2.0
+    # One second of file time before the overlapping cue, at 2x.
+    assert session.seconds_to_next_line() == 0.5

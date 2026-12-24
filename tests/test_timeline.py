@@ -556,3 +556,11 @@ def test_weak_matches_move_the_clock_but_do_not_measure_speed() -> None:
 
     assert follow(95.0) == 1.25
     assert follow(80.0) == 1.0
+
+
+def test_speed_is_learned_from_matches_closer_than_a_second() -> None:
+    timeline = anchored_at(600_000)
+    # A distinct line every half second at 1.5x, for twenty seconds.
+    for step in range(1, 41):
+        assert read(timeline, 600_000 + step * 750, 10 + step, score=95.0, now=step * 0.5)
+    assert timeline.rate == 1.5

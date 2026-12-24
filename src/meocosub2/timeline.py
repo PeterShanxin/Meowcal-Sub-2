@@ -442,6 +442,10 @@ class PlaybackTimeline:
                 measured = (line_start_ms - base[0]) / 1000 / (self._played_s - base[1])
                 self._consider_rate(measured, since=base[1])
         self._marks.append((line_start_ms, self._played_s))
+        # Kept by playing time, not count: of the marks a full span back, only
+        # the newest can be a baseline, however closely matches arrive.
+        while len(self._marks) > 1 and self._played_s - self._marks[1][1] >= RATE_MIN_SPAN_S:
+            self._marks.popleft()
 
     def _consider_rate(self, measured: float, since: float) -> None:
         candidate = self._rate_candidate
@@ -567,7 +571,7 @@ class PlaybackTimeline:
     def reset(self) -> None:
         # Clock moves since the clock was last placed from nothing, as file
         # positions and the playing seconds they were reached at.
-        self._marks: deque[tuple[int, float]] = deque(maxlen=8)
+        self._marks: deque[tuple[int, float]] = deque()
         self._played_s = 0.0
         self._rate_candidate: tuple[float, float] | None = None
         self._anchor_ms: int | None = None
