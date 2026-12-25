@@ -9,7 +9,7 @@ jobs:
       matrix:
         include:
           - { os: windows-2025, take: before, ref: 8ecf855b7af3e283af54e054f39494ee7e0eaa65 }
-          - { os: windows-2025, take: after, ref: c99fb7a59c320cc13527e2bcde8a8e379c002ffd }
+          - { os: windows-2025, take: after, ref: a78afad3fd8f4e7a55a284654ccd27d5c7762234 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -42,6 +42,7 @@ jobs:
           Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333'
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
           $env:OUT = "$env:RUNNER_TEMP\out"
+          Push-Location repo; ./scripts/fetch-meowcal-core.ps1; $env:MEOWCAL_CORE_EXE = (Get-ChildItem src-tauri -Recurse -Filter meowcal-core.exe | Where-Object Length -gt 1000 | Select-Object -First 1).FullName; Pop-Location; "core $env:MEOWCAL_CORE_EXE"
           '0 film ${{ matrix.take }}' | Set-Content tools/evidence/runs.txt; & tools/evidence/run.ps1
       - name: Keep pictures
         if: always()

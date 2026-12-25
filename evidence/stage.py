@@ -142,6 +142,8 @@ class Stage:
         # A fresh ARM64 runner still shows the first-run privacy page over everything.
         for name in ("StartMenuExperienceHost", "WWAHost", "UserOOBEBroker", "FirstLogonAnim", "msoobe", "CloudExperienceHostBroker"): subprocess.run(["taskkill", "/f", "/im", name + ".exe"], capture_output=True)
         time.sleep(1.5)
+        agent = user.FindWindowW('ConsoleWindowClass', None)
+        if agent: user.ShowWindow(wintypes.HWND(agent), 0)
         for spot in ((80, 100), (user.GetSystemMetrics(0) // 2, user.GetSystemMetrics(1) // 2)):
             pid, h = owner(spot); t = ctypes.create_unicode_buffer(200); user.GetClassNameW(wintypes.HWND(h), t, 200)
             info(f"on top at {spot}", (t.value, subprocess.run(["tasklist", "/fi", f"pid eq {pid}", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.strip()))
