@@ -16,6 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, ref: 012b79f9ca15dc71656634e87ece70ba1709eeeb, path: after }
       - uses: actions/setup-python@v7
         with: { python-version: "3.14" }
       - run: python -m pip install -q -e .
@@ -24,6 +26,10 @@ jobs:
         run: |
           ./scripts/fetch-meowcal-core.ps1 | Out-Null
           $env:MEOWCAL_CORE_EXE = (Get-ChildItem src-tauri -Recurse -Filter meowcal-core.exe | Select-Object -First 1).FullName
-          python evidence/prepare_time.py "$env:RUNNER_TEMP\work"
+          python -c "import time; from meocosub2 import engine; engine.install_engine(); [time.sleep(1) for _ in iter(lambda: engine.status().phase == 'installing', False)]; print(engine.status()); engine.shutdown()"
+          foreach ($round in 1..2) {
+            $env:PYTHONPATH = "$PWD\src"; python evidence/session_time.py before
+            $env:PYTHONPATH = "$PWD\after\src"; python evidence/session_time.py after
+          }
           Stop-Process -Name meowcal-core,llama-server -Force -ErrorAction SilentlyContinue
           exit 0
