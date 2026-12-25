@@ -55,11 +55,11 @@ def pick_switch(on):
     s.studio.get_by_role("button", name="打开设置", exact=True).first.click(); time.sleep(0.8)
     d = s.studio.get_by_role("dialog").first; d.get_by_role("button", name="字幕浮层样式", exact=True).click(); time.sleep(0.5)
     if on is not None:
-        it = d.get_by_role("switch", name="在录屏和串流中显示浮窗"); info("switch was", it.is_checked())
+        it = d.get_by_role("switch", name="在录屏和串流中显示浮窗"); info("switch was", it.is_checked()); changed = it.is_checked() != on
         if it.is_checked() != on:
             it.focus(); key(0x20) if user.GetForegroundWindow() == s.main else it.press("Space"); time.sleep(0.4)
         s.studio.screenshot(path=str(s.out / f"settings-{case}-{'on' if on else 'off'}.png"))
-        d.get_by_role("button", name="保存更改").click(); time.sleep(0.8)
+        if changed: d.get_by_role("button", name="保存更改").click(); time.sleep(0.8)
         check("the switch is saved", s.controller.config.overlay_in_screen_capture == on)
     else: s.studio.screenshot(path=str(s.out / f"settings-{case}.png"))
     s.shot(f"settings-desktop-{case}-{on}"); check("the studio itself is in a capture", affinity(s.main) == 0, hex(affinity(s.main)))
