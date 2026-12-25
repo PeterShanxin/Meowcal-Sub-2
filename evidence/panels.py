@@ -47,6 +47,7 @@ def hover(point): move(point, 0.4); t = until(s.opened, 2); time.sleep(0.4); ret
 
 
 def run(pw):
+
     s.connect(pw); user.SetCursorPos(*AWAY); studio_before = rect(s.main); strip_text = "我在旧车站等了你一整夜。"
     asked = []
     async def change(code):

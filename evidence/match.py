@@ -57,7 +57,7 @@ def run(pw):
         b = s.slider("字号"); drag(b(28), b(40), 1.5); time.sleep(1); s.shot("panel-size"); print("size", s.controller.config.overlay_font_size); check("the size is saved", 38 <= s.controller.config.overlay_font_size <= 42)
         press(s.language()); s.shot("panel-languages"); changed = time.time() - began; press("日语"); until(lambda: s.controller.config.target_language == "ja", 5); time.sleep(1.5); s.shot("panel-ja")
         check("the language is saved", s.controller.config.target_language == "ja"); move((60, 60)); click()
-        at(24); move(region_point(), 0.4); until(s.opened, 2); time.sleep(0.4); press(s.language()); back = time.time() - began; press("简体中文"); time.sleep(1.5); s.shot("panel-zh"); move((60, 60)); click()
+        at(24); move(region_point(), 0.4); until(s.opened, 2); time.sleep(0.4); press(s.language()); back = time.time() - began; press("中文（简体）"); time.sleep(1.5); s.shot("panel-zh"); move((60, 60)); click()
         at(2.6 * len(FILE) + 1.5); got = [(round(t - began, 1), x) for t, x, _ in log if x]
         ja = [x for t, x in got if x.startswith("JA")]; info("JA lines", ja); order = [next((i for i, l in enumerate(FILE) if x == "JA：" + l[:12]), None) for x in dict.fromkeys(ja)]
         check("the lines go on in the new language, in order", len(order) >= 3 and None not in order and order == list(range(order[0], order[0] + len(order))), order)
