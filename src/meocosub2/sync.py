@@ -22,7 +22,7 @@ from meocosub2.gapfill import fill_gaps
 from meocosub2.live_translation import LiveTranslator
 from meocosub2.match_status import AGREEING_LINES, MatchReport, MatchStatus
 from meocosub2.matcher import BOTH, FOLLOW_GRACE_MS, SubtitleMatcher
-from meocosub2.models import MatchResult, SourceSubtitleCandidate, SubtitleLine
+from meocosub2.models import MatchResult, SourceSubtitleCandidate, SubtitleLine, SubtitlePair
 from meocosub2.ocr_fallback import run_ocr_fallback
 from meocosub2.playback_capture import PlaybackCapture, PlaybackCaptureError
 from meocosub2.playback_observation import PlaybackObserver
@@ -117,6 +117,21 @@ class CandidateSession:
         self._confirmed_read: tuple[str, int] | None = None
         self._read_at: float | None = None
         self._cue_matched = False
+        self._answers_changed = False
+
+    def change_answers(self, pairs: dict[str, SubtitlePair]) -> None:
+        """Answer from other translations of the same source lines.
+
+        The place in the file and what matched so far stay as they are.
+        """
+        for result_id, pair in pairs.items():
+            self._matchers[result_id].subtitles = pair.source_lines
+        self._pairs = dict(pairs)
+        self._answers_changed = True
+
+    def take_changed_answers(self) -> bool:
+        changed, self._answers_changed = self._answers_changed, False
+        return changed
 
     @property
     def presentation(self) -> PresentationTrack | None:
@@ -838,11 +853,12 @@ async def run_session_loop(
         def busy() -> bool:
             return pending is not None and not pending.done()
 
-        finished: set[int] = set()
+        finished: list[list[SubtitleLine]] = []
         while True:
             following = session.followed_lines
             track = session.presentation
-            if following and track is not None and id(following) not in finished:
+            done = any(lines is following for lines in finished)
+            if following and track is not None and not done:
                 generation = session.source_translation
                 if generation is not None:
                     # A first live read must get the only engine slot before background work.
@@ -855,7 +871,7 @@ async def run_session_loop(
                         lambda current=following: session.followed_lines is current,
                     )
                     if session.followed_lines is following:
-                        finished.add(id(following))
+                        finished.append(following)
                 else:
                     outcome = await fill_gaps(
                         lambda: session.followed_lines,
@@ -866,7 +882,7 @@ async def run_session_loop(
                         answer=track.answer,
                     )
                 if outcome.completed:
-                    finished.add(id(following))
+                    finished.append(following)
                 if outcome.engine_failed:
                     diagnostics.failed("TRANSLATION_FAILED")
                     return
@@ -889,6 +905,8 @@ async def run_session_loop(
             change: LineChange | None = None
             detail: dict[str, object] = {}
             try:
+                if isinstance(session, CandidateSession) and session.take_changed_answers():
+                    await clear_plate()
                 region = read_region()
                 session.begin_capture(started)
                 image, playback = await playback_capture.capture(capture_region, region, started)

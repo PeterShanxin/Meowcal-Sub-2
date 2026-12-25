@@ -17,7 +17,7 @@ mod ui_language;
 mod updater;
 
 use backend_process::{spawn_backend, BackendProcess};
-use live_controls::{LiveControls, Request, RESELECT_PEEK, WARNING_PEEK};
+use live_controls::{LiveControls, Request, StudioBounds, RESELECT_PEEK, WARNING_PEEK};
 use live_edit::SharedPlate;
 use overlay_window::PlatePin;
 use reqwest::blocking::Client;
@@ -44,15 +44,8 @@ struct CaptureRegionPayload {
     height: i32,
 }
 
-#[derive(Clone, Copy)]
-struct MainWindowBounds {
-    position: PhysicalPosition<i32>,
-    size: PhysicalSize<u32>,
-    maximized: bool,
-}
-
 struct ShellState {
-    prev_main_bounds: Arc<Mutex<Option<MainWindowBounds>>>,
+    prev_main_bounds: Arc<Mutex<Option<StudioBounds>>>,
     /// The still the capture selector draws on, held only while it is open.
     selector_backdrop: Arc<Mutex<Option<String>>>,
     /// Where the subtitle plate is, so its page can ask for a different size
@@ -576,24 +569,11 @@ fn enter_live_mode(
     // The controls open beside the plate, so without one the studio stays as it is.
     show_subtitle_plate(&app, &shell, region, plate_position)?;
     let window = main_window(&app)?;
-    let maximized = window.is_maximized().map_err(|e| e.to_string())?;
-    if maximized {
-        window.unmaximize().map_err(|e| e.to_string())?;
-    }
-    let current_pos = window.outer_position().map_err(|e| e.to_string())?;
-    let current_size = window.inner_size().map_err(|e| e.to_string())?;
+    let bounds = live_controls::take_over(&window)?;
     *shell
         .prev_main_bounds
         .lock()
-        .map_err(|_| "prev bounds lock poisoned")? = Some(MainWindowBounds {
-        position: current_pos,
-        size: current_size,
-        maximized,
-    });
-
-    window.set_decorations(false).map_err(|e| e.to_string())?;
-    window.set_always_on_top(true).map_err(|e| e.to_string())?;
-    window.set_resizable(false).map_err(|e| e.to_string())?;
+        .map_err(|_| "prev bounds lock poisoned")? = Some(bounds);
     shell
         .live_controls
         .start(&app, &window, Arc::clone(&shell.plate))
@@ -649,44 +629,37 @@ fn peek_live_controls(shell: State<'_, ShellState>, status_width_css: Option<f64
         .request(status_width_css.map_or(warning, Request::Status));
 }
 
+/// Open a panel this high next to the live controls, or close it.
+#[tauri::command]
+fn set_live_panel(shell: State<'_, ShellState>, height_css: f64) {
+    shell.live_controls.set_panel(height_css);
+}
+
 /// Put the plate back beside the capture region.
 #[tauri::command]
 fn reset_plate_position(app: AppHandle, shell: State<'_, ShellState>) -> Result<(), String> {
     capture_region::reset_plate(&app, &shell.plate)
 }
 
+/// Make the window the studio again. `quietly` leaves it in the taskbar.
 #[tauri::command]
-fn exit_live_mode(app: AppHandle, shell: State<'_, ShellState>) -> Result<(), String> {
+fn exit_live_mode(
+    app: AppHandle,
+    shell: State<'_, ShellState>,
+    quietly: bool,
+) -> Result<(), String> {
     log_shell_event("window.live.exit_requested", serde_json::json!({}));
     shell.live_controls.stop();
     let _ = overlay_window::hide(&app);
     if let Ok(mut plate) = shell.plate.lock() {
         *plate = None;
     }
-    let window = main_window(&app)?;
-    let _ = live_controls::unclip(&window);
-    let _ = window.set_min_size(None::<PhysicalSize<u32>>);
-    window.set_always_on_top(false).map_err(|e| e.to_string())?;
-    window.set_decorations(true).map_err(|e| e.to_string())?;
-    window.set_resizable(true).map_err(|e| e.to_string())?;
-
-    let restore = shell
+    let bounds = shell
         .prev_main_bounds
         .lock()
         .map_err(|_| "prev bounds lock poisoned")?
         .take();
-    if let Some(bounds) = restore {
-        window.set_size(bounds.size).map_err(|e| e.to_string())?;
-        window
-            .set_position(bounds.position)
-            .map_err(|e| e.to_string())?;
-        if bounds.maximized {
-            window.maximize().map_err(|e| e.to_string())?;
-        }
-    }
-    // No prev bounds = app was never in live mode. Leave window where the
-    // user put it; do not re-center on every phase transition.
-    live_controls::come_in_front(&window)
+    live_controls::give_back(&main_window(&app)?, bounds, quietly)
 }
 
 #[tauri::command]
@@ -846,6 +819,7 @@ fn main() {
             exit_live_mode,
             fit_overlay,
             peek_live_controls,
+            set_live_panel,
             reset_plate_position,
             get_api_base,
             stop_translation,

@@ -28,6 +28,7 @@ from meocosub2.models import SearchRequest
 from meocosub2.overlay.asset_repair import repair_router, repairable_error
 from meocosub2.overlay.connections import StudioConnections
 from meocosub2.overlay.controller import GuiController
+from meocosub2.overlay.live_routes import live_router
 from meocosub2.overlay.runtime_report import router as runtime_report_router
 from meocosub2.overlay.subtitle_editor import editor_router
 
@@ -125,6 +126,7 @@ class OverlayServer:
         self.app.include_router(runtime_report_router)
         self.app.include_router(editor_router(self.controller))
         self.app.include_router(repair_router(self.controller))
+        self.app.include_router(live_router(self.controller, self.broadcast_app_event))
         self.app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
         @self.app.middleware("http")
@@ -156,10 +158,6 @@ class OverlayServer:
                 self._page_html("overlay.html"),
                 headers={"Cache-Control": "no-store, max-age=0"},
             )
-
-        @self.app.get("/config")
-        async def config_route() -> dict[str, object]:
-            return overlay_style_payload(self.config)
 
         @self.app.get("/api/config")
         async def api_get_config() -> dict[str, object]:

@@ -4,27 +4,30 @@
 //! is on screen. The controls open when the pointer moves over the plate or near
 //! the capture region, when the viewer brings the app forward, and for a moment
 //! when a session starts or reports a warning. While they are open the plate and
-//! the region can be dragged. When a session finds or loses its place in the
+//! the region can be dragged. The subtitle style and the language are changed in a
+//! panel that opens next to them. When a session finds or loses its place in the
 //! subtitle file, a narrower pill beside the plate says so.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
-};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WindowEvent};
+
+use tokio::sync::Notify;
 
 use crate::live_edit::{LiveEdit, SharedPlate};
-use crate::overlay_window::{cursor_position, raise_topmost, Rect};
-use crate::{capture_exclusion, log_shell_event};
+use crate::overlay_window::cursor_position;
 
+mod apply;
 mod bounds;
+mod studio;
 mod visibility;
 mod window;
-use bounds::{Part, Spots};
+use apply::{animate, edit_in_place, keep_in_place, Near};
+use bounds::{Part, Place, Spots};
+pub use studio::{give_back, take_over, StudioBounds};
 use visibility::{Seen, View, Visibility};
-use window::{clip, is_covered, restore_without_focus};
-pub use window::{come_in_front, unclip};
+use window::clip;
 
 /// How long the controls stay up after the capture selector closes.
 pub const RESELECT_PEEK: Duration = Duration::from_secs(4);
@@ -36,8 +39,6 @@ const WELCOME_PEEK: Duration = Duration::from_secs(4);
 /// Time to read one short status.
 const STATUS_PEEK: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(90);
-const FRAME: Duration = Duration::from_millis(12);
-const FRAMES: u32 = 12;
 /// Time for the page to draw what is about to be uncovered.
 const DRAW: Duration = Duration::from_millis(40);
 
@@ -61,6 +62,10 @@ pub struct LiveControls {
     /// which is how the watcher started by the previous one knows to stop.
     generation: Arc<Mutex<u64>>,
     request: Arc<Mutex<Option<Request>>>,
+    /// The height of the open panel in CSS pixels, or zero.
+    panel: Arc<Mutex<f64>>,
+    /// Ends the wait for the next poll, so that a click is answered at once.
+    wake: Arc<Notify>,
     live: Arc<AtomicBool>,
     /// The capture selector is open, and nothing else may be on screen.
     selecting: Arc<AtomicBool>,
@@ -84,6 +89,14 @@ impl LiveControls {
         }
     }
 
+    /// Open a panel this high next to the controls, or close it.
+    pub fn set_panel(&self, height_css: f64) {
+        if let Ok(mut panel) = self.panel.lock() {
+            *panel = height_css.max(0.0);
+        }
+        self.wake.notify_one();
+    }
+
     /// Clear the screen for the capture selector, or come back from it. The
     /// selector draws on a still of the screen, which must not have them in it.
     pub fn select_region(&self, app: &AppHandle, selecting: bool) {
@@ -99,6 +112,7 @@ impl LiveControls {
         self.live.store(false, Ordering::SeqCst);
         let _ = self.retire_watcher();
         self.edit.hide();
+        self.set_panel(0.0);
         if let Ok(mut slot) = self.request.lock() {
             *slot = None;
         }
@@ -139,7 +153,7 @@ impl LiveControls {
         plate: SharedPlate,
     ) -> Result<(), String> {
         let ticket = self.retire_watcher()?;
-        clip(window, Part::default())?;
+        clip(window, None)?;
         // A warning that is already waiting shows them for longer.
         if let Ok(mut slot) = self.request.lock() {
             if !matches!(*slot, Some(Request::Peek(_))) {
@@ -158,7 +172,7 @@ impl LiveControls {
 /// and never hears about it, and because webview leave events can be missed.
 async fn watch(app: AppHandle, controls: LiveControls, ticket: u64, plate: SharedPlate) {
     let mut visibility = Visibility::default();
-    let mut shown: Option<Rect> = None;
+    let mut shown: Option<Place> = None;
     let mut view = View::Closed;
     let mut uncovered = Part::default();
     let mut editing = false;
@@ -166,9 +180,15 @@ async fn watch(app: AppHandle, controls: LiveControls, ticket: u64, plate: Share
         let placed = plate.lock().ok().and_then(|plate| *plate);
         if let (Some(placed), Some(window)) = (placed, app.get_webview_window("main")) {
             let pointer = cursor_position();
+            let panel_css = controls.panel.lock().map_or(0.0, |panel| *panel);
+            let panel = (panel_css * placed.scale).round() as i32;
             let mut spots = Spots::of(&placed);
-            // They follow a plate that changes size, except out from under the pointer.
-            if let Some(at) = shown.filter(|at| pointer.is_some_and(|point| at.holds(point))) {
+            // They follow a plate that changes size, except out from under the
+            // pointer or while a panel is open.
+            if let Some(at) = shown.filter(|at| {
+                panel > 0 || pointer.is_some_and(|point| uncovered.of(*at).holds(point))
+            }) {
+                let at = if panel > 0 { at.clear_of(&placed) } else { at };
                 (spots.by_plate, spots.by_region) = (at, at);
             }
             let seen = Seen {
@@ -176,6 +196,7 @@ async fn watch(app: AppHandle, controls: LiveControls, ticket: u64, plate: Share
                 focused: window.is_focused().unwrap_or(false),
                 scale: placed.scale,
                 dragging: controls.edit.is_held(),
+                panel,
                 request: controls
                     .request
                     .lock()
@@ -204,160 +225,58 @@ async fn watch(app: AppHandle, controls: LiveControls, ticket: u64, plate: Share
             let part = match next {
                 View::Closed => uncovered.shut(),
                 View::Status(css) => Part::status(at, spots.plate, css * placed.scale),
-                View::Controls => Part::whole(at),
+                View::Controls => Part::whole(at, panel),
             };
             if view == View::Closed {
                 uncovered = part.shut();
             }
+            let moved = shown != Some(at);
             if next != View::Closed {
                 let region = placed.anchor.region_rect();
-                keep_in_place(
-                    &app,
-                    &controls,
-                    ticket,
-                    at,
-                    (spots.plate, region),
-                    uncovered,
-                );
+                let widest = Part {
+                    panel: part.panel.max(uncovered.panel),
+                    ..Part::whole(at, 0)
+                };
+                let near = Near {
+                    plate: spots.plate,
+                    region,
+                    reach: widest.of(at),
+                };
+                keep_in_place(&app, &controls, ticket, at, near, uncovered);
                 shown = Some(at);
             }
-            if (next, part) != (view, uncovered) {
-                let left_css = f64::from(part.left) / placed.scale;
-                let shape = serde_json::json!({ "view": next.name(), "leftCss": left_css });
+            if (next, part) != (view, uncovered) || (moved && next != View::Closed) {
+                let css = |pixels: i32| f64::from(pixels) / placed.scale;
+                let shape = serde_json::json!({
+                    "view": next.name(),
+                    "leftCss": css(part.left),
+                    "upward": at.upward,
+                    "panelCss": css(at.reach),
+                });
                 let _ = app.emit("live-controls-view", shape);
-                if next != View::Closed {
+                if next != View::Closed && part != uncovered {
                     tokio::time::sleep(DRAW).await;
                 }
             }
             if part != uncovered {
-                animate(&app, &controls, ticket, uncovered, part).await;
+                let at = if next == View::Closed {
+                    shown
+                } else {
+                    Some(at)
+                };
+                if let Some(at) = at {
+                    animate(&app, &controls, ticket, at, (uncovered, part)).await;
+                }
             }
             if next == View::Closed {
                 shown = None;
+                // The page closes its panel when it hears that they are gone.
+                if view != View::Closed {
+                    controls.set_panel(0.0);
+                }
             }
             (view, uncovered) = (next, part);
         }
-        tokio::time::sleep(POLL).await;
+        let _ = tokio::time::timeout(POLL, controls.wake.notified()).await;
     }
-}
-
-/// Keep what can be dragged outlined for as long as the controls are open.
-fn edit_in_place(
-    app: &AppHandle,
-    controls: &LiveControls,
-    ticket: u64,
-    plate: &SharedPlate,
-    was_open: bool,
-    open: bool,
-) {
-    if !open && !was_open {
-        return;
-    }
-    let (handle, plate) = (app.clone(), Arc::clone(plate));
-    let shared = controls.clone();
-    on_window(app, controls, ticket, "edit", move |_| {
-        if open && !shared.selecting.load(Ordering::SeqCst) {
-            shared.edit.show(&handle, &plate)
-        } else {
-            shared.edit.hide();
-            Ok(())
-        }
-    });
-}
-
-/// Change how much of the window is uncovered, a frame at a time.
-///
-/// Only the clip changes. Resizing a webview window once per frame tears it.
-async fn animate(app: &AppHandle, controls: &LiveControls, ticket: u64, from: Part, to: Part) {
-    for frame in 1..=FRAMES {
-        let part = from.toward(to, ease_out(f64::from(frame) / f64::from(FRAMES)));
-        on_window(app, controls, ticket, "clip", move |window| {
-            clip(window, part)
-        });
-        tokio::time::sleep(FRAME).await;
-    }
-}
-
-/// Quintic: almost all of the travel is immediate and the last pixels settle.
-fn ease_out(t: f64) -> f64 {
-    1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(5)
-}
-
-fn keep_in_place(
-    app: &AppHandle,
-    controls: &LiveControls,
-    ticket: u64,
-    at: Rect,
-    (plate, region): (Rect, Rect),
-    uncovered: Part,
-) {
-    on_window(app, controls, ticket, "place", move |window| {
-        restore_without_focus(window)?;
-        let size = PhysicalSize {
-            width: at.width as u32,
-            height: at.height as u32,
-        };
-        // The invisible resize frame is outside the controls the viewer sees.
-        let outer = window.outer_position().map_err(|e| e.to_string())?;
-        let inner = window.inner_position().map_err(|e| e.to_string())?;
-        if (inner.x, inner.y) != (at.x, at.y) {
-            let position = PhysicalPosition {
-                x: at.x - (inner.x - outer.x),
-                y: at.y - (inner.y - outer.y),
-            };
-            window.set_position(position).map_err(|e| e.to_string())?;
-        }
-        if window.inner_size().map_err(|e| e.to_string())? != size {
-            window
-                .set_min_size(Some(size))
-                .and_then(|()| window.set_size(size))
-                .map_err(|e| e.to_string())?;
-            // The clip keeps the old size, for example after a move to a monitor
-            // with another scale. On the way to opening, `animate` sets it.
-            if uncovered.width > 0 {
-                clip(window, uncovered)?;
-            }
-        }
-        capture_exclusion::keep_from_motion(window, at, region)?;
-        let visible = uncovered.of(at);
-        if uncovered.width == 0 || visible.overlaps(plate) || is_covered(window, visible)? {
-            raise_topmost(window)?;
-        }
-        Ok(())
-    });
-}
-
-/// Run a change on the UI thread, where the synchronous exit-live command also
-/// runs. The ticket is checked there, so a change queued before the session
-/// ended cannot reshape the studio after it.
-fn on_window(
-    app: &AppHandle,
-    controls: &LiveControls,
-    ticket: u64,
-    change: &'static str,
-    apply: impl FnOnce(&WebviewWindow) -> Result<(), String> + Send + 'static,
-) {
-    let handle = app.clone();
-    let controls = controls.clone();
-    let queued = app.run_on_main_thread(move || {
-        if !controls.is_current(ticket) {
-            return;
-        }
-        let Some(window) = handle.get_webview_window("main") else {
-            return;
-        };
-        if let Err(error) = apply(&window) {
-            log_failure(change, &error);
-        }
-    });
-    if let Err(error) = queued {
-        log_failure(change, &error.to_string());
-    }
-}
-
-fn log_failure(change: &str, error: &str) {
-    log_shell_event(
-        "live_controls.failed",
-        serde_json::json!({ "change": change, "error": error }),
-    );
 }

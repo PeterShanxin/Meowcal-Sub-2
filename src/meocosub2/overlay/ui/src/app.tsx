@@ -258,16 +258,19 @@ export function App(): JSX.Element {
   // Enter live/exit live Tauri side-effects.
   // Only call exitLiveMode when transitioning OUT of live. Calling it on
   // every phase change used to re-center the window repeatedly.
+  // Stopped next to the video, the studio waits in the taskbar.
+  const stoppedBesideVideo = useRef(false);
   const prevPhase = useRef<Phase | null>(null);
   useEffect(() => {
     const previous = prevPhase.current;
     if (phase === "live") {
+      stoppedBesideVideo.current = false;
       // Read at call time rather than from the closure: the region can be
       // re-drawn between renders, and the plate is placed against it.
       const saved = store.get().config;
       void tauri.enterLiveMode(saved?.capture.region ?? [], saved?.plate.position ?? null);
     } else if (previous === "live") {
-      void tauri.exitLiveMode();
+      void tauri.exitLiveMode(stoppedBesideVideo.current);
     }
     prevPhase.current = phase;
   }, [phase]);
@@ -1580,10 +1583,14 @@ export function App(): JSX.Element {
             warning={snapshot?.warning_message.trim() || accelerationNotice}
             biasMs={config?.sync.biasMs ?? 0}
             onAdjustBias={onAdjustBias}
-            onStop={() => void clearSession()}
+            onStop={() => {
+              stoppedBesideVideo.current = true;
+              void clearSession();
+            }}
             onSelectRegion={() => void tauri.openAreaSelector()}
             plateMoved={config?.plate.position != null}
             onResetPlate={() => void tauri.resetPlatePosition()}
+            language={languageLabel(targetLang)}
             onOpenSettings={openSettings}
           />
         )}

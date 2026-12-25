@@ -20,6 +20,11 @@ def subtitle_code(code: str) -> str:
     return entry.code if entry else code.strip().lower()
 
 
+def is_target(code: str) -> bool:
+    entry = language_catalog().find(code)
+    return entry is not None and entry.translation and entry.tag not in HELD_BACK_TARGETS
+
+
 def normalize_ocr_language(code: str) -> str:
     entry = language_catalog().find(code)
     return (entry.windows_tag if entry else None) or code.strip()
@@ -86,7 +91,7 @@ def languages_payload(installed_ocr_languages: set[str]) -> dict[str, object]:
             "label": entry.english_name,
             "aliases": entry.aliases,
         }
-        if entry.translation and entry.tag not in HELD_BACK_TARGETS:
+        if is_target(entry.tag):
             targets.append(option)
         if entry.source:
             sources.append({**option, "ocrLanguage": entry.windows_tag or entry.tag})

@@ -5,9 +5,11 @@
 The next app release candidate bundles Meowcal Core 0.3.7. This entry describes
 the candidate. The currently published Sub 2 release is v0.4.3.
 
-- While a session runs, only the subtitle strip stays on screen. The dot in the corner is gone: move the pointer to the capture region or over the strip to open the timing, region, settings and stop controls. They also show for a few seconds when a session starts. The tray's **Open App** and Alt+Tab open them too.
+- While a session runs, only the subtitle strip stays on screen. The dot in the corner is gone: move the pointer to the capture region or over the strip to open the timing, region, style, language and stop controls. They also show for a few seconds when a session starts. The tray's **Open App** and Alt+Tab open them too.
 - Move and resize the capture region while you watch: drag the frame that appears around it with the controls. Clicks inside it still reach the player.
-- Drag the subtitle strip to where you want to read it. The app remembers the place. **Reset position** or a double-click puts it back beside the region.
+- Drag the subtitle strip to where you want to read it. The app remembers the place. A double-click, or **Reset position** under **Style**, puts it back beside the region.
+- Change the subtitle style and the target language on the live controls, without going back to the app. The strip shows each style as you choose it. Another language keeps the place in the film, and uses a subtitle file for the title when there is one.
+- **Stop sync** on the live controls leaves the app in the taskbar instead of opening it over the video.
 - A short status beside the strip says when the subtitle file matches the video, with the title and episode, and when there is no match yet and AI translates the screen. It goes away by itself, and the live controls keep showing it.
 - The strip no longer carries a **SUB** or **AI** mark. Lines from the local model stay in italics and slightly dimmer.
 - Stopping a session gives the studio window back at the size it had, instead of slightly larger each time.

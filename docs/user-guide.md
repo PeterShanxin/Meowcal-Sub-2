@@ -352,7 +352,7 @@ dragged:
   the player.
 - Drag the **strip** to where you want to read it. It cannot cover the region. The
   app remembers the place for later sessions and other screens. To put the strip
-  back beside the region, choose **Reset position** or double-click the strip.
+  back beside the region, choose **Style** and then **Reset position**, or double-click the strip.
 
 Both stay on the screen they are on. To change screens, use **Region**.
 
@@ -378,12 +378,23 @@ The live controls are:
 
 - **Region** draws a new capture box without ending the session. Use it after you
   change monitors. For a small correction, drag the frame instead.
-- **Reset position** puts a strip you moved back beside the region.
-- **Settings** changes capture, language, and subtitle appearance options.
+- **Style** opens a panel with the text size, text color, background and opacity of
+  the strip. The strip shows each change at once, with a sample line when it is
+  empty. A strip you moved also has **Reset position** here. **More settings** opens
+  the app's Settings; the session keeps running.
+- **The language name** changes what the subtitles are translated into. The app
+  looks for a subtitle file in that language for the same title, and lets AI
+  translate if there is none. The old language stays until the new one is ready.
+  The app keeps its place in the source subtitles. A session without a source
+  subtitle file starts matching again in the new language. To change the source
+  language, stop sync and choose it in the app.
 - **+** shows subtitles earlier and **−** shows them later. Use small steps and
   watch the next few cues. The timing control cannot repair a file from a
   different cut of the video.
-- **Stop sync** ends the session.
+- **Stop sync** ends the session. The app stays in the taskbar, so nothing covers the
+  video.
+
+A panel closes when you click the player, press Esc or select its button again.
 
 **Unreleased — idle model release.** After you stop sync, the translation model stays ready for a quick restart. Five minutes without translation activity releases its inference resources. Active background translation can finish first. The next session loads the model from your saved downloads and Automatic calibration.
 

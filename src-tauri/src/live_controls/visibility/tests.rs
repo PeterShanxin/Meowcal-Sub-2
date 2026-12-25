@@ -25,11 +25,18 @@ const BY_REGION: Rect = Rect {
     width: 384,
     height: 44,
 };
+const fn place(bar: Rect) -> Place {
+    Place {
+        bar,
+        upward: false,
+        reach: 200,
+    }
+}
 const SPOTS: Spots = Spots {
     plate: PLATE,
     near_region: REGION,
-    by_plate: CONTROLS,
-    by_region: BY_REGION,
+    by_plate: place(CONTROLS),
+    by_region: place(BY_REGION),
 };
 const ON_REGION: (i32, i32) = (900, 380);
 const AWAY: (i32, i32) = (50, 50);
@@ -42,6 +49,7 @@ struct Session {
     pointer: (i32, i32),
     focused: bool,
     dragging: bool,
+    panel: i32,
 }
 
 impl Session {
@@ -53,6 +61,7 @@ impl Session {
             pointer: AWAY,
             focused: false,
             dragging: false,
+            panel: 0,
         };
         assert!(!session.after(0));
         session
@@ -70,6 +79,7 @@ impl Session {
             request,
             scale: 1.0,
             dragging: self.dragging,
+            panel: self.panel,
         };
         self.visibility.update(self.now, seen, &SPOTS)
     }
@@ -104,7 +114,7 @@ fn the_pointer_opens_them_from_the_region() {
     let mut session = Session::new();
     session.move_to(ON_REGION);
     assert!(session.after(160));
-    assert_eq!(session.visibility.controls(&SPOTS), BY_REGION);
+    assert_eq!(session.visibility.controls(&SPOTS).bar, BY_REGION);
     assert!(session.move_to((900, 260)));
     assert!(session.after(20_000));
 }
@@ -115,7 +125,7 @@ fn open_controls_stay_put_when_the_pointer_goes_on_to_the_plate() {
     session.move_to(ON_REGION);
     session.after(160);
     assert!(session.move_to(ON_PLATE));
-    assert_eq!(session.visibility.controls(&SPOTS), BY_REGION);
+    assert_eq!(session.visibility.controls(&SPOTS).bar, BY_REGION);
 }
 
 #[test]
@@ -276,4 +286,28 @@ fn focus_returning_during_a_peek_does_not_hold_them() {
     session.focused = true;
     assert!(session.after(90));
     assert!(!session.after(4000));
+}
+
+#[test]
+fn an_open_panel_keeps_them_up_until_the_viewer_goes_back_to_the_player() {
+    let mut session = Session::new();
+    session.open_from_the_plate();
+    session.move_to(ON_CONTROLS);
+    session.focused = true;
+    session.panel = 130;
+    // The panel is under the pointer too.
+    assert!(session.move_to((900, 1000)));
+    session.move_to(AWAY);
+    assert!(session.after(60_000));
+    session.focused = false;
+    assert!(!session.after(1300));
+}
+
+#[test]
+fn a_panel_goes_away_with_a_drag() {
+    let mut session = Session::new();
+    session.open_from_the_plate();
+    (session.focused, session.panel) = (true, 130);
+    session.dragging = true;
+    assert_eq!(session.view(90, None), View::Closed);
 }

@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::bounds::{Part, Spots};
+use super::bounds::{Part, Place, Spots};
 use super::{Request, STATUS_PEEK};
 use crate::overlay_window::Rect;
 
@@ -20,6 +20,8 @@ pub struct Seen {
     pub request: Option<Request>,
     /// The viewer is dragging the plate or the region.
     pub dragging: bool,
+    /// The height of the open panel in physical pixels, or zero.
+    pub panel: i32,
     /// Physical pixels per CSS pixel on the monitor of the plate.
     pub scale: f64,
 }
@@ -72,7 +74,7 @@ impl Visibility {
     }
 
     /// Where the controls are, or would be.
-    pub fn controls(&self, spots: &Spots) -> Rect {
+    pub fn controls(&self, spots: &Spots) -> Place {
         if self.by_region {
             spots.by_region
         } else {
@@ -123,7 +125,7 @@ impl Visibility {
         let pill = status.map(|width| {
             Part::status(spots.by_plate, spots.plate, width * seen.scale).of(spots.by_plate)
         });
-        let over = self.pointer_asks(now, seen.pointer, pill, spots);
+        let over = self.pointer_asks(now, &seen, pill, spots);
         let left = self.arrived_at.is_some() && !over;
         if over {
             self.arrived_at.get_or_insert(now);
@@ -145,7 +147,9 @@ impl Visibility {
         self.open = self.held
             || peeking
             || (over && (self.open || since(self.arrived_at) >= Some(ARRIVE)))
-            || (self.open && since(self.left_at).is_some_and(|gone| gone < LINGER));
+            || (self.open && since(self.left_at).is_some_and(|gone| gone < LINGER))
+            // The viewer is choosing something, and looks at the plate for it.
+            || (self.open && seen.panel > 0 && seen.focused);
         if !was_open {
             // From here on they stay put, also when the pointer goes to the other.
             self.by_region = over
@@ -163,18 +167,18 @@ impl Visibility {
     fn pointer_asks(
         &mut self,
         now: Instant,
-        pointer: Option<(i32, i32)>,
+        seen: &Seen,
         status: Option<Rect>,
         spots: &Spots,
     ) -> bool {
-        let previous = std::mem::replace(&mut self.pointer, pointer);
-        let Some(point) = pointer else {
+        let previous = std::mem::replace(&mut self.pointer, seen.pointer);
+        let Some(point) = seen.pointer else {
             return false;
         };
         if previous.is_some_and(|previous| previous != point) {
             self.moved_at = Some(now);
         }
-        let controls = self.controls(spots);
+        let controls = self.controls(spots).with_panel(seen.panel);
         if self.open && controls.holds(point) {
             return true;
         }

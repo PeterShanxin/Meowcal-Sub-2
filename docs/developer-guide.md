@@ -282,7 +282,9 @@ a shell rebuild.
   at rest and opens it beside the plate, or beside the capture region when the
   viewer moved the plate away from it. It never covers the region, so OCR does not
   read it. A change in the match shows there as a narrower pill, which the page
-  measures and the shell cuts out of the same window. While the controls are open,
+  measures and the shell cuts out of the same window. That window is always tall
+  enough for the largest panel, on the side away from the plate and the region, so
+  opening one only uncovers more of it. While the controls are open,
   `src-tauri/src/live_edit` puts two native windows around the region and over the
   plate that take a drag. Pixels inside the region are transparent to clicks. At
   rest those windows do not exist, and every click reaches the player.

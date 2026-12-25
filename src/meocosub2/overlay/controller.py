@@ -16,7 +16,7 @@ from meocosub2.bilingual import split_bilingual
 from meocosub2.capture import prepare_ocr
 from meocosub2.config import AppConfig, config_to_payload, overlay_style_payload, save_config
 from meocosub2.core_client import CoreClientError
-from meocosub2.errors import OcrUnavailableError
+from meocosub2.errors import OcrUnavailableError, TranslationError
 from meocosub2.event_log import log_event, start_session_task
 from meocosub2.gapfill import unanswered
 from meocosub2.language_catalog import language_catalog
@@ -28,8 +28,6 @@ from meocosub2.languages import (
     subtitle_code,
 )
 from meocosub2.live_translation import (
-    LiveTranslator,
-    open_live_translator,
     prepare_session_translation,
     restore_session_translation,
 )
@@ -48,6 +46,7 @@ from meocosub2.models import (
     TargetAlignment,
 )
 from meocosub2.overlay.asset_repair import RepairReport, repair_assets
+from meocosub2.overlay.live_session import LiveSession
 from meocosub2.overlay.ocr_maintenance import install_ocr_language
 from meocosub2.overlay.source_downloads import SourceDownloads
 from meocosub2.overlay.subtitle_editor import (
@@ -57,8 +56,20 @@ from meocosub2.overlay.subtitle_editor import (
     track_paths,
     validate_revisions,
 )
+from meocosub2.overlay.target_language import (
+    SOURCE_OWN_TRANSLATION,
+    Changed,
+    check_target,
+    fetch_target,
+    in_language,
+    search_title,
+    target_mode,
+)
+from meocosub2.overlay.title_identity import (
+    collect_hydratable_episode_results,
+    episode_match_belongs_to_work,
+)
 from meocosub2.prefill import fill_before_the_session
-from meocosub2.semantic import SemanticIndex
 from meocosub2.subtitle_sources import (
     AggregatedEpisode,
     AggregatedSearchCatalog,
@@ -74,12 +85,7 @@ from meocosub2.subtitles import (
     alignment_report,
     load_subtitle_file,
 )
-from meocosub2.sync import (
-    MATCHED,
-    CandidateSession,
-    DirectTranslationSession,
-    run_session_loop,
-)
+from meocosub2.sync import MATCHED
 
 logger = logging.getLogger(__name__)
 AUTO_SOURCE_CANDIDATE_LIMIT = 3
@@ -96,16 +102,6 @@ TARGET_ALIGNMENT_BUDGET_S = 15.0
 # A session costs a source file and a target file, so this keeps back enough for
 # the viewer to start one after the comparison decides against running.
 DOWNLOADS_KEPT_FOR_WATCHING = 2
-# Stands where a target file id would, for the translation a bilingual source
-# already carries. It names no downloadable file, so it never reaches a provider.
-SOURCE_OWN_TRANSLATION = "__source__"
-
-
-def _pair_target_mode(own_translation: bool, target_lines: list[SubtitleLine]) -> str:
-    """Where a paired session's translations come from, for the studio to report."""
-    if own_translation:
-        return "source_own_translation"
-    return "subtitle_file" if target_lines else "local_translation"
 
 
 def search_result_payload(result: AggregatedSubtitleResult) -> dict[str, object]:
@@ -211,6 +207,8 @@ class GuiController:
         self._config_path = config_path
         self._lock = asyncio.Lock()
         self._sync_task: asyncio.Task[None] | None = None
+        self._live: LiveSession | None = None
+        self._language_choice: object = None
         self._start_generation = 0
         self._translation_setup = False
         # Answers the target file's gaps while the app is idle, so the session
@@ -575,9 +573,7 @@ class GuiController:
                 "works": self._state.search_works,
             }
 
-        results_by_episode = _collect_hydratable_episode_results(
-            catalogs, work, query_title, season
-        )
+        results_by_episode = collect_hydratable_episode_results(catalogs, work, query_title, season)
         if not results_by_episode:
             log_event(
                 "search.episode_hydrate.empty",
@@ -703,7 +699,7 @@ class GuiController:
                 "matches": self._state.search_matches,
                 "works": self._state.search_works,
             }
-        results_by_episode = _collect_hydratable_episode_results(
+        results_by_episode = collect_hydratable_episode_results(
             [catalog], work, query_title, season
         )
         if not results_by_episode:
@@ -794,7 +790,7 @@ class GuiController:
                     match.media_type == "episode"
                     and match.season == season
                     and match.episode == episode
-                    and _episode_match_belongs_to_work(match, target_work)
+                    and episode_match_belongs_to_work(match, target_work)
                 )
             ),
             None,
@@ -856,7 +852,7 @@ class GuiController:
                     match.media_type == "episode"
                     and match.season == season
                     and match.episode == episode
-                    and _episode_match_belongs_to_work(match, target_work)
+                    and episode_match_belongs_to_work(match, target_work)
                 )
             ),
             None,
@@ -1178,7 +1174,7 @@ class GuiController:
                 source_entry.language or self._state.source_language,
             ),
             session_mode="subtitle_pair",
-            target_match_mode=_pair_target_mode(own_translation, target_lines),
+            target_match_mode=target_mode("subtitle_pair", bool(target_lines), own_translation),
             feature_id=effective_feature_id,
             source_file_id=source_file_id,
             source_file_name=source_entry.file_name,
@@ -1330,7 +1326,7 @@ class GuiController:
                 self._state.source_language, primary_source.language
             ),
             session_mode="auto_candidates",
-            target_match_mode="auto_subtitle_file" if target_lines else "auto_live_translation",
+            target_match_mode=target_mode("auto_candidates", bool(target_lines)),
             feature_id=feature_id,
             source_file_id=None,
             source_file_name=None,
@@ -1426,7 +1422,7 @@ class GuiController:
             resolved_source_language=self._state.source_language,
             source_language_mode="exact",
             session_mode="ocr_fallback",
-            target_match_mode="target_subtitle_match" if target_lines else "direct_translation",
+            target_match_mode=target_mode("ocr_fallback", bool(target_lines)),
             source_summary="On-screen OCR",
             feature_id=feature_id,
             target_file_id=target_file_id,
@@ -1754,43 +1750,12 @@ class GuiController:
 
     @engine.translation_use()
     async def _run_sync_loop(self, runtime: PreparedRuntime, config: AppConfig) -> None:
-        debug_cb = self._make_debug_broadcast() if config.debug_mode else None
-        opened: list = []
-        opening = asyncio.Lock()
-
-        async def semantic_factory() -> SemanticIndex:
-            return SemanticIndex(await engine.ensure_embedding_ready())
-
-        async def translator_factory() -> LiveTranslator:
-            """Share one engine startup across simultaneous subtitle requests."""
-            async with opening:
-                if not opened:
-                    opened.append(await open_live_translator(config, runtime))
-            return opened[0][1]
-
+        self._live = live = LiveSession(runtime, config, lambda: self.config)
         try:
-            if runtime.source_candidates:
-                session = CandidateSession(
-                    runtime.source_candidates,
-                    config,
-                    translator_factory,
-                    semantic_factory,
-                    bias_source=lambda: self.config.sync_bias_ms,
-                )
-            else:
-                session = DirectTranslationSession(
-                    runtime.target_lines,
-                    config,
-                    translator_factory,
-                    bias_source=lambda: self.config.sync_bias_ms,
-                )
-            await run_session_loop(
-                session,
-                config,
+            await live.run(
                 self.broadcast_overlay_subtitle,
-                debug_broadcast=debug_cb,
-                region_source=lambda: tuple(self.config.capture_region),
-                match_report=self._report_match,
+                self._report_match,
+                self._make_debug_broadcast() if config.debug_mode else None,
             )
         except asyncio.CancelledError:
             raise
@@ -1798,10 +1763,77 @@ class GuiController:
             runtime_diagnostics.failed("SESSION_FAILED")
             await self._set_error(str(exc))
         finally:
-            if opened:
-                await opened[0][1].close()
+            if self._live is live:
+                self._live = None
             if self._sync_task is asyncio.current_task():
                 self._sync_task = None
+
+    async def change_target_language(self, code: str) -> dict[str, object]:
+        """Translate the running session into another language.
+
+        The lines on screen and the place in their file stay as they are. The old
+        language stays on the plate until the new one is ready.
+        """
+        language = subtitle_code(code)
+        task, live = self._sync_task, self._live
+        prepared, runtime = self._state.prepared_session, self._prepared_runtime
+        if live is None or prepared is None or runtime is None or self._state.status != "running":
+            raise RuntimeError("Start a session before changing its language.")
+        check_target(language, prepared.source_language)
+        # A later choice, or a stop, wins over one that is still being prepared.
+        self._language_choice = choice = object()
+        log_event("session.language.requested", layer="backend", language=language)
+        changed = live.languages.get(language)
+        warning = await prepare_session_translation(required=False)
+        if changed is None:
+            entry = await self._target_in(language, prepared.feature_id)
+            target = await fetch_target(entry, self._aggregator)
+            changed = await asyncio.to_thread(in_language, prepared, runtime, language, target)
+        if warning and changed.session.used_translation:
+            raise TranslationError(warning)
+        async with self._lock:
+            if self._sync_task is not task or self._language_choice is not choice:
+                raise RuntimeError("The session changed before the new language was ready.")
+            config = replace(self.config, target_language=language)
+            save_config(config, self._config_path)
+            self.config = config
+            self._prepared_runtime = changed.runtime
+            self._state.prepared_session = changed.session
+            self._state.target_language = language
+            self._state.selected_target_file_id = changed.session.target_file_id
+            self._state.gap_fill = None
+            self._state.warning_message = warning
+            self._state.progress = AppProgress(
+                stage="sync", message=_running_message(changed.runtime), current=1, total=1
+            )
+            if not runtime.source_candidates:
+                followed = changed.runtime.target_lines
+                self._state.subtitle_match = "matching" if followed else "translating"
+            live.languages[subtitle_code(prepared.target_language)] = Changed(prepared, runtime)
+            live.change_language(changed.runtime, language)
+        await self._emit_app_state()
+        return {
+            "language": language,
+            "targetFileId": changed.session.target_file_id,
+            "usesFile": changed.session.translated_line_count > 0
+            or bool(changed.runtime.target_lines),
+        }
+
+    async def _target_in(
+        self, language: str, feature_id: str | None
+    ) -> AggregatedSubtitleResult | None:
+        """The best file for the title being watched, searching if none is known yet."""
+        catalog = self._search_catalog
+        match = catalog.find_match(feature_id) if catalog else None
+        if catalog is None or match is None:
+            return None
+        if not self._candidate_results_for_feature(match.id, language, 1):
+            found = await search_title(self._aggregator, match, language)
+            if self._search_catalog is not catalog:
+                return None
+            catalog.results.extend(found)
+            self._state.search_results = [*map(search_result_payload, catalog.results)]
+        return next(iter(self._candidate_results_for_feature(match.id, language, 1)), None)
 
     def _catalog_result(self, result_id: str | None) -> AggregatedSubtitleResult | None:
         return self._search_catalog.find_result(result_id) if self._search_catalog else None
@@ -2029,80 +2061,6 @@ def _should_hydrate_season_neighbors(work: AggregatedWork | None, season: int) -
         if episode.episode is not None and episode.match_id.startswith("skeleton:")
     ]
     return len(skeletons) > 1
-
-
-def _collect_hydratable_episode_results(
-    catalogs: list[AggregatedSearchCatalog],
-    work: AggregatedWork | None,
-    title: str,
-    season: int,
-) -> dict[int, list[AggregatedSubtitleResult]]:
-    results_by_episode: dict[int, list[AggregatedSubtitleResult]] = {}
-    for catalog in catalogs:
-        for result in catalog.results:
-            if (
-                result.media_type != "episode"
-                or result.season != season
-                or result.episode is None
-                or not _episode_result_belongs_to_work(result, work, title)
-            ):
-                continue
-            results_by_episode.setdefault(result.episode, []).append(result)
-    return results_by_episode
-
-
-def _episode_match_belongs_to_work(
-    match: AggregatedTitleMatch,
-    work: AggregatedWork | None,
-) -> bool:
-    if work is None:
-        return False
-    if any(ep.match_id == match.id for season in work.seasons for ep in season.episodes):
-        return True
-    if match.id.startswith(f"hydrated:{work.id}:"):
-        return True
-    if work.tmdb_id and match.tmdb_id == work.tmdb_id:
-        return True
-    if _same_imdb_id(work.imdb_id, match.imdb_id):
-        return True
-    if (work.imdb_id and match.imdb_id) or (work.tmdb_id and match.tmdb_id):
-        return False
-    return False
-
-
-def _episode_result_belongs_to_work(
-    result: AggregatedSubtitleResult,
-    work: AggregatedWork | None,
-    title: str,
-) -> bool:
-    if work is None:
-        return False
-    if work.tmdb_id and result.tmdb_id == work.tmdb_id:
-        return True
-    if _same_imdb_id(work.imdb_id, result.imdb_id):
-        return True
-    if (work.imdb_id and result.imdb_id) or (work.tmdb_id and result.tmdb_id):
-        return False
-
-    result_title = (result.parent_title or "").casefold()
-    expected_title = (work.title or title).casefold()
-    if not result_title or result_title != expected_title:
-        return False
-    if work.imdb_id or work.tmdb_id:
-        return True
-    return _year_in_work_range(result.year, work)
-
-
-def _same_imdb_id(left: str | None, right: str | None) -> bool:
-    if not left or not right:
-        return False
-    return left.casefold().removeprefix("tt") == right.casefold().removeprefix("tt")
-
-
-def _year_in_work_range(year: int | None, work: AggregatedWork) -> bool:
-    if year is None or work.year is None:
-        return False
-    return work.year <= year <= (work.year_end or work.year)
 
 
 def _search_warning_message(request: SearchRequest, warnings: list[str]) -> str:

@@ -1,9 +1,12 @@
 import type { JSX } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { tauri } from "../hooks/use-tauri";
 import { localizeMessage, t } from "../i18n";
 import type { SubtitleMatch } from "../state/mappers";
+import { LanguagePanel } from "./live-language-panel";
+import { StylePanel } from "./live-style-panel";
 import "./live-controls.css";
+import "./live-panels.css";
 
 // One press of the timing control. The backend rounds to its own step and
 // holds the range, and answers with what it stored, so this is the size of a
@@ -14,7 +17,15 @@ const BIAS_STEP_MS = 100;
 interface LiveControlsView {
   view: "closed" | "status" | "controls";
   leftCss: number;
+  /** Whether a panel opens above the controls, and how high it can be. */
+  upward?: boolean;
+  panelCss?: number;
 }
+
+type Panel = "style" | "language";
+
+// The style shows without scrolling, and a list of languages takes what it gets.
+const PANEL_CSS: Record<Panel, number> = { style: 128, language: 236 };
 
 /** The studio window while a session runs: the controls beside the plate or region.
  *
@@ -23,6 +34,9 @@ interface LiveControlsView {
  *
  * There is no room for a warning beside the controls, so it takes their place
  * when it arrives and its button swaps the two.
+ *
+ * The style and the language open in a panel next to them. The window already has
+ * the room for it, and the shell uncovers as much as the panel asks for.
  *
  * What the viewer should hear about the match also shows without the controls,
  * as a pill the shell cuts to the width of the text.
@@ -36,6 +50,7 @@ export function LiveControls({
   onSelectRegion,
   plateMoved,
   onResetPlate,
+  language,
   onOpenSettings,
 }: {
   match: SubtitleMatch;
@@ -46,12 +61,15 @@ export function LiveControls({
   onSelectRegion: () => void;
   plateMoved: boolean;
   onResetPlate: () => void;
+  language: string;
   onOpenSettings: () => void;
 }): JSX.Element {
   // Where the shell cuts out the status, or null while it shows the controls.
   const [statusLeft, setStatusLeft] = useState<number | null>(null);
   const [readingWarning, setReadingWarning] = useState(false);
   const showWarning = readingWarning && warning !== "";
+  const [room, setRoom] = useState({ upward: false, height: PANEL_CSS.language });
+  const { panel, isOpen, toggle, close } = usePanel(room.height);
 
   useEffect(() => {
     if (warning === "") return;
@@ -66,6 +84,10 @@ export function LiveControls({
       .listen("live-controls-view", (event) => {
         const shape = (event as { payload?: LiveControlsView } | null)?.payload;
         if (!shape) return;
+        if (shape.view !== "controls") close();
+        if (shape.view !== "closed" && shape.panelCss !== undefined) {
+          setRoom({ upward: shape.upward ?? false, height: shape.panelCss });
+        }
         // What is closing keeps its look until it is gone. The next look at the
         // controls starts with the controls.
         if (shape.view === "closed") setReadingWarning(false);
@@ -81,9 +103,9 @@ export function LiveControls({
       disposed = true;
       unlisten?.();
     };
-  }, []);
+  }, [close]);
 
-  return (
+  const bar = (
     <div className="live-controls" data-status-only={statusLeft !== null}>
       <StatusPill match={match} left={statusLeft ?? 0} />
       {showWarning ? (
@@ -100,15 +122,24 @@ export function LiveControls({
             <button type="button" onClick={onSelectRegion}>
               {t("Region")}
             </button>
-            {plateMoved && (
-              <button type="button" onClick={onResetPlate}>
-                {t("Reset position")}
-              </button>
-            )}
           </div>
           <div className="live-controls-group">
-            <button type="button" onClick={onOpenSettings}>
-              {t("Settings")}
+            <button
+              type="button"
+              aria-expanded={isOpen && panel === "style"}
+              onClick={() => toggle("style")}
+            >
+              {t("Style")}
+            </button>
+            <button
+              type="button"
+              className="live-controls-language"
+              title={t("Target language: {language}", { language })}
+              aria-label={t("Target language: {language}", { language })}
+              aria-expanded={isOpen && panel === "language"}
+              onClick={() => toggle("language")}
+            >
+              {language}
             </button>
           </div>
           <div className="live-controls-group">
@@ -126,6 +157,75 @@ export function LiveControls({
       )}
     </div>
   );
+
+  return (
+    <div className="live-island" data-upward={room.upward}>
+      {bar}
+      {panel && (
+        <section
+          className="live-panel"
+          style={{ height: Math.min(PANEL_CSS[panel], room.height) }}
+          inert={!isOpen}
+        >
+          {panel === "style" ? (
+            <StylePanel
+              onOpenSettings={onOpenSettings}
+              // The controls go where the plate goes, once nothing holds them.
+              onResetPlate={
+                plateMoved
+                  ? () => {
+                      close();
+                      onResetPlate();
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <LanguagePanel />
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+// The shell takes this long to cover a panel up, and it keeps its look until then.
+const PANEL_CLOSES_MS = 220;
+
+/** Which panel is open. It closes when the viewer goes back to the player. */
+function usePanel(room: number) {
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const close = useCallback(() => setIsOpen(false), []);
+  const toggle = (next: Panel): void => {
+    setIsOpen(!isOpen || panel !== next);
+    setPanel(next);
+  };
+
+  useEffect(() => {
+    const height = isOpen && panel ? Math.min(PANEL_CSS[panel], room) : 0;
+    void tauri.setLivePanel(height).catch(() => undefined);
+    if (isOpen) return;
+    const timer = window.setTimeout(() => setPanel(null), PANEL_CLOSES_MS);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, panel, room]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      close();
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("blur", close);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("blur", close);
+    };
+  }, [isOpen, close]);
+
+  return { panel, isOpen, toggle, close };
 }
 
 function MatchText({ match }: { match: SubtitleMatch }): JSX.Element {

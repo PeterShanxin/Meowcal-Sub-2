@@ -52,7 +52,8 @@ export interface AppUpdateCheck {
 export const tauri = {
   enterLiveMode: (region: number[], platePosition: PlatePosition | null) =>
     invokeTauri<void>("enter_live_mode", { region, platePosition }),
-  exitLiveMode: () => invokeTauri<void>("exit_live_mode"),
+  exitLiveMode: (quietly: boolean) => invokeTauri<void>("exit_live_mode", { quietly }),
+  setLivePanel: (heightCss: number) => invokeTauri<void>("set_live_panel", { heightCss }),
   peekLiveControls: () => invokeTauri<void>("peek_live_controls"),
   peekLiveStatus: (statusWidthCss: number) =>
     invokeTauri<void>("peek_live_controls", { statusWidthCss }),

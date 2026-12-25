@@ -2,7 +2,7 @@
 
 use tauri::WebviewWindow;
 
-use super::bounds::Part;
+use super::bounds::{Part, Place};
 #[cfg(windows)]
 use crate::capture_exclusion;
 use crate::overlay_window::{raise_topmost, Rect};
@@ -66,44 +66,43 @@ pub fn come_in_front(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-/// Cut the window down to a pill over this part of the controls.
+/// Cut the window down to this part of the controls, or to nothing.
 ///
 /// The studio window is created with decorations, and a decorated window on this
 /// platform does not take a transparent frame. What falls outside a native window
 /// region is neither drawn nor clickable, so a width of zero leaves nothing on
 /// screen while the page stays loaded.
 #[cfg(windows)]
-pub fn clip(window: &WebviewWindow, part: Part) -> Result<(), String> {
+pub fn clip(window: &WebviewWindow, shown: Option<(Part, Place)>) -> Result<(), String> {
     use windows::Win32::Graphics::Gdi::{
         CreateRectRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn,
     };
 
     let hwnd = window.hwnd().map_err(|error| error.to_string())?;
     // A window without decorations still carries an invisible resize frame, and
-    // the region is measured from the outer edge of it. Cutting the pill from
-    // the outer size leaves that frame inside the shape as a pale rim, so the
-    // shape is cut from the webview's own rect.
+    // the region is measured from the outer edge of it. Cutting the shape from
+    // the outer size leaves that frame inside it as a pale rim, so it is cut
+    // from the webview's own rect.
     let outer = window.outer_position().map_err(|error| error.to_string())?;
     let inner = window.inner_position().map_err(|error| error.to_string())?;
-    let size = window.inner_size().map_err(|error| error.to_string())?;
-    let (width, height) = (size.width as i32, size.height as i32);
-    let visible = part.width.clamp(0, width);
-    let left = inner.x - outer.x + part.left;
-    let top = inner.y - outer.y;
     // SetWindowRgn takes ownership of the region on success, and the rectangle
     // is exclusive of its right and bottom edge.
     unsafe {
-        let region = if visible == 0 {
-            CreateRectRgn(0, 0, 0, 0)
-        } else {
-            CreateRoundRectRgn(
-                left,
-                top,
-                left + visible + 1,
-                top + height + 1,
-                height,
-                height,
-            )
+        let region = match shown.filter(|(part, _)| part.width > 0) {
+            None => CreateRectRgn(0, 0, 0, 0),
+            Some((part, place)) => {
+                let (whole, at) = (place.window(), part.of(place));
+                let left = inner.x - outer.x + at.x - whole.x;
+                let top = inner.y - outer.y + at.y - whole.y;
+                CreateRoundRectRgn(
+                    left,
+                    top,
+                    left + at.width + 1,
+                    top + at.height + 1,
+                    place.bar.height,
+                    place.bar.height,
+                )
+            }
         };
         if region.is_invalid() {
             return Err("the window region could not be created".to_string());
@@ -117,7 +116,7 @@ pub fn clip(window: &WebviewWindow, part: Part) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-pub fn clip(_window: &WebviewWindow, _part: Part) -> Result<(), String> {
+pub fn clip(_window: &WebviewWindow, _shown: Option<(Part, Place)>) -> Result<(), String> {
     Ok(())
 }
 

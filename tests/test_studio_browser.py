@@ -1162,7 +1162,7 @@ def test_a_moved_plate_can_be_put_back_from_the_live_controls(tmp_path):
     server = _prepared_server(tmp_path)
     server.controller._state.status = "running"
     server.controller.config.plate_position = {"x": 0.4, "y": 0.25, "edge": "bottom"}
-    with _studio(server, 620, 44) as page:
+    with _studio(server, 620, 280) as page:
         page.add_init_script(
             """window.calls = [];
             window.__TAURI__ = {
@@ -1177,8 +1177,12 @@ def test_a_moved_plate_can_be_put_back_from_the_live_controls(tmp_path):
         page.goto(
             urljoin(page.url, f"/?token={TEST_TOKEN}&desktopLaunch=1"), wait_until="networkidle"
         )
+        style = page.get_by_role("button", name="Style", exact=True)
         reset = page.get_by_role("button", name="Reset position")
+        style.click()
         reset.click()
+        # The controls follow the plate only once no panel holds them.
+        expect(style).to_have_attribute("aria-expanded", "false")
         calls = dict(page.evaluate("window.calls"))
         assert "reset_plate_position" in calls
         assert calls["enter_live_mode"]["platePosition"] == {"x": 0.4, "y": 0.25, "edge": "bottom"}
@@ -1189,6 +1193,8 @@ def test_a_moved_plate_can_be_put_back_from_the_live_controls(tmp_path):
             headers={"X-Meowcal-Token": TEST_TOKEN},
             data={"plate": {"position": None}},
         )
+        style.click()
+        expect(page.get_by_role("button", name="More settings")).to_be_visible()
         expect(reset).to_have_count(0)
 
 
