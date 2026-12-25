@@ -157,7 +157,7 @@ class Stage:
             except OSError: return False
         if not until(up, 90): grab().save(self.out / "no-app.png"); raise SystemExit("the app's pages did not appear")
         self.browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{self.CDP}")
-        time.sleep(3); self.studio = self.page("desktopLaunch")
+        time.sleep(3); until(lambda: any("desktopLaunch" in p.url for c in self.browser.contexts for p in c.pages), 20); self.studio = self.page("desktopLaunch")
         names = {t: h for h, t, _ in windows(self.child.pid) if t}
         self.main, self.strip = names["Meowcal Sub 2"], names["Meowcal Subtitles"]; self.names = names
         self.dpr = self.studio.evaluate("devicePixelRatio"); info("dpr", self.dpr)

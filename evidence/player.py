@@ -14,4 +14,6 @@ def tick():
     for i, h in enumerate(hills):
         x = (now * (30 + 25 * i) + 400 * i) % (W + 500) - 500; c.coords(h, x, 120 + 150 * i, x + 480, 340 + 150 * i)
     root.after(33, tick)
+clicks = open(os.environ.get("CLICKS", os.devnull), "a", buffering=1)
+c.bind("<Button-1>", lambda e: print(e.x_root, e.y_root, file=clicks)); c.bind("<MouseWheel>", lambda e: print("wheel", file=clicks))
 tick(); root.focus_force(); root.mainloop()

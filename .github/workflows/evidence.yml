@@ -1,6 +1,6 @@
 name: Temporary live edit evidence
 on: { push: { branches: [tmp/live-edit] } }
-permissions: { contents: read }
+permissions: { contents: write }
 env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1" }
 jobs:
   desktop:
@@ -41,6 +41,10 @@ jobs:
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
           $env:OUT = "$env:RUNNER_TEMP\out"
           & tools/evidence/run.ps1
-      - uses: actions/upload-artifact@v4
+      - name: Keep pictures
         if: always()
-        with: { name: "out-${{ matrix.os }}", path: "${{ runner.temp }}/out", retention-days: 3, include-hidden-files: false }
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/out"; rm -rf */work */appdata; git init -q; git add -A
+          git -c user.name=evidence -c user.email=evidence@users.noreply.github.com commit -qm "temp: pictures"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/heads/tmp/live-edit-out-${{ matrix.os }}"
