@@ -244,7 +244,7 @@ def test_technical_values_stay_in_use_until_the_viewer_restores_them(search_serv
         assert saved.value.json()["capture"]["intervalMs"] == 400
 
         dialog.get_by_role("button", name="Restore defaults", exact=True).click()
-        expect(dialog.get_by_text("Your own recognition", exact=False)).to_have_count(0)
+        expect(dialog.get_by_text("Technical values you changed", exact=False)).to_have_count(0)
         with page.expect_response("**/api/config") as saved:
             dialog.get_by_role("button", name="Save changes", exact=True).click()
         body = saved.value.json()

@@ -447,8 +447,8 @@ In the GitHub edition, configuration lives at `%APPDATA%\meowcal-sub-2\config.to
 Settings is the usual way to edit it. Changing the studio port requires a restart.
 The file also holds technical values that Settings does not list, such as the capture
 interval, the matching values and the time limit for one translated line. A value you
-changed stays in use. **Settings → Translation** then says that your own recognition and
-matching values are in use, and **Restore defaults** puts them back.
+changed stays in use. **Settings → Translation** then says that technical values you
+changed are still in use, and **Restore defaults** puts the defaults back.
 The app keeps a backup, `config.bak.toml`, in the same folder and restores it if
 the settings file is damaged. To reset the app, close it and delete `config.toml`.
 Both files, and `config.corrupt.toml` if it exists, can hold your provider

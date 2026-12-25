@@ -94,7 +94,7 @@ export function TranslationSection({
           </select>
         </SettingsRow>
         {defaults && hasTunedValues(draft, defaults) && (
-          <SettingsRow label={t("Your own recognition and matching values are in use")}>
+          <SettingsRow label={t("Technical values you changed are still in use")}>
             <button
               type="button"
               className="settings-button"

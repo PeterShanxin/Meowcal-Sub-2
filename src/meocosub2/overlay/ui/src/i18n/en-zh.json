@@ -398,7 +398,7 @@
   "Applies the next time you start": "下次开始时生效",
   "Lighter (Windows OCR)": "更省资源（Windows OCR）",
   "More accurate (PP-OCRv6)": "更准确（PP-OCRv6）",
-  "Your own recognition and matching values are in use": "识别和匹配正在用你自己调过的数值",
+  "Technical values you changed are still in use": "你以前调过的技术参数仍在使用",
   "Restore defaults": "恢复默认",
   "Restore default style": "恢复默认样式",
   "On-device AI translation": "本机 AI 翻译",

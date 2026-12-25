@@ -1,5 +1,6 @@
 import type { CSSProperties, JSX } from "react";
 import { t } from "../../i18n";
+import { FONT_PRESETS, loadFontScale } from "../../lib/font-scale";
 import { overlayChanges, type PlateStyle, readStyle } from "../../lib/plate-style";
 import { hasDefaultStyle, withDefaultStyle } from "../../lib/tuned-values";
 import type { BackendConfig } from "../../lib/types";
@@ -83,6 +84,8 @@ function Preview({
   light: boolean;
 }): JSX.Element {
   const plate = {
+    // The real plate does not grow with the interface size.
+    zoom: 1 / FONT_PRESETS[loadFontScale()],
     "--plate-font": `"${overlay.fontFamily}"`,
     "--plate-font-size": `${overlay.fontSize}px`,
     "--plate-color": overlay.textColor,
