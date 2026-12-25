@@ -18,7 +18,12 @@ from meocosub2.config import AppConfig
 from meocosub2.errors import TranslationError
 from meocosub2.output_validation import is_usable_translation
 from meocosub2.prompts import build_paired_prompt, build_prompt
-from meocosub2.textnorm import collapse_whitespace, is_cjk_char, is_cjk_compactable_char
+from meocosub2.textnorm import (
+    collapse_whitespace,
+    is_cjk_char,
+    is_cjk_compactable_char,
+    is_combining_mark,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,15 +45,17 @@ def is_untranslatable(text: str) -> bool:
     """OCR noise that should never reach the model.
 
     One CJK character can be a whole word - 好, 是 - so a single one counts,
-    while a lone Latin letter is a stray glyph.
+    while a lone Latin letter is a stray glyph. A Thai or Tamil letter with its
+    vowel sign - ดี, வா - is a word too, but signs without a letter are noise.
     """
     cleaned = collapse_whitespace(text)
     if not cleaned:
         return True
     if any(is_cjk_compactable_char(ch) for ch in cleaned):
         return False
-    meaningful = sum(1 for ch in cleaned if ch.isalpha() or is_cjk_char(ch))
-    return meaningful < 2
+    letters = sum(1 for ch in cleaned if ch.isalpha() or is_cjk_char(ch))
+    marks = sum(1 for ch in cleaned if is_combining_mark(ch))
+    return not letters or letters + marks < 2
 
 
 def sanitize_output(text: str) -> str:

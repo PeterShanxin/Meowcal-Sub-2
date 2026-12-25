@@ -7,7 +7,7 @@ import unicodedata
 from itertools import pairwise
 
 from meocosub2.language_catalog import language_catalog
-from meocosub2.textnorm import is_cjk_char
+from meocosub2.textnorm import is_cjk_char, is_combining_mark
 
 # Output limits ported from Meowcal Sub v1, where they were measured against real
 # HY-MT sessions. A model that translates its own context, loops, or echoes the
@@ -16,7 +16,12 @@ from meocosub2.textnorm import is_cjk_char
 MAX_OUTPUT_CHARS = 240
 MIN_TOKENS_FOR_REPETITION = 8
 MAX_REPEATED_TOKEN_STREAK = 4
+MIN_TOKENS_SAID_AGAIN = 6
+# Thai writes a whole sentence without spaces, so words cannot be counted there.
+MIN_CHARS_SAID_AGAIN = 24
 MIN_CHARS_TO_JUDGE_SCRIPT = 6
+# Persian and Indic words can hold one of these.
+ZERO_WIDTH_JOINERS = "\u200c\u200d"
 
 
 def _tokenize(text: str) -> list[str]:
@@ -25,6 +30,8 @@ def _tokenize(text: str) -> list[str]:
     for ch in text:
         if ch.isalnum() or is_cjk_char(ch):
             current.append(ch.lower())
+        elif current and (is_combining_mark(ch) or ch in ZERO_WIDTH_JOINERS):
+            current.append(ch)
         elif current:
             tokens.append("".join(current))
             current = []
@@ -44,13 +51,26 @@ def looks_like_a_loop(text: str) -> bool:
     return longest >= MAX_REPEATED_TOKEN_STREAK or len(set(tokens)) * 3 <= len(tokens)
 
 
-def _says_it_twice(text: str) -> bool:
-    """Whether the model emitted one sentence and then repeated it verbatim."""
-    tokens = _tokenize(text)
-    if len(tokens) < 6 or len(tokens) % 2:
-        return False
-    half = len(tokens) // 2
-    return tokens[:half] == tokens[half:]
+def _repeats_itself(text: str) -> bool:
+    # A character said twice is one word, as in 谢谢.
+    return bool(re.fullmatch(r"(.)\1{2,}|(..+?)\2+", "".join(_tokenize(text))))
+
+
+def _says_it_again(source: str, translated: str) -> bool:
+    """Whether the model emitted one sentence and then repeated it verbatim.
+
+    A line that repeats itself has a translation that does so too.
+    """
+    tokens = _tokenize(translated)
+    if any(is_combining_mark(ch) for ch in translated):
+        long_enough = (
+            len(tokens) >= MIN_TOKENS_SAID_AGAIN or sum(map(len, tokens)) >= MIN_CHARS_SAID_AGAIN
+        )
+        said_again = long_enough and _repeats_itself(translated)
+    else:
+        half = len(tokens) // 2
+        said_again = len(tokens) >= MIN_TOKENS_SAID_AGAIN and tokens[:half] * 2 == tokens
+    return said_again and not _repeats_itself(source)
 
 
 def _looks_like_a_proper_name(text: str) -> bool:
@@ -167,6 +187,6 @@ def is_usable_translation(source: str, translated: str, target_language: str) ->
     ratio, floor = _length_budget(source, target_language)
     if length > max(len(source) * ratio, floor):
         return False
-    if _says_it_twice(translated) or looks_like_a_loop(translated):
+    if _says_it_again(source, translated) or looks_like_a_loop(translated):
         return False
     return not _wrong_script(translated, target_language)

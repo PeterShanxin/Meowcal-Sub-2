@@ -215,6 +215,36 @@ def test_a_sentence_the_model_said_twice_is_refused() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("source", "answer", "target"),
+    [
+        ("Hurry up! Hurry up!", "เร็วเข้า! เร็วเข้า!", "th"),
+        ("Hurry.", "சீக்கிரம், சீக்கிரம்!", "ta"),
+        ("Thank you, thank you!", "धन्यवाद, धन्यवाद!", "hi"),
+        ("I don't know. I don't know.", "मुझे नहीं पता। मुझे नहीं पता।", "hi"),
+        ("我不知道。我不知道。", "I don't know. I don't know.", "en"),
+        ("来来来！", "Come on, come on, come on!", "en"),
+        ("哈哈哈哈哈哈哈", "Ha ha ha ha ha ha", "en"),
+        ("谢谢，谢谢啊，谢谢您。", "Thank you, thank you, thank you.", "en"),
+    ],
+)
+def test_a_repeat_in_the_dialogue_is_usable(source, answer, target) -> None:
+    assert is_usable_translation(source, answer, target)
+
+
+@pytest.mark.parametrize(
+    ("source", "answer", "target"),
+    [
+        ("I told you not to come here.", "ฉันบอกแล้วว่าอย่ามาที่นี่ ฉันบอกแล้วว่าอย่ามาที่นี่", "th"),
+        ("Help", "ช่วยด้วย ช่วยด้วย ช่วยด้วย ช่วยด้วย ช่วยด้วย", "th"),
+        ("I will wait", "நான் காத்திருப்பேன் நான் காத்திருப்பேன் நான் காத்திருப்பேன்", "ta"),
+        ("谢谢", "Thank you very much. Thank you very much.", "en"),
+    ],
+)
+def test_a_sentence_only_the_model_repeats_is_refused(source, answer, target) -> None:
+    assert not is_usable_translation(source, answer, target)
+
+
 def test_chinese_returned_for_an_english_target_is_refused() -> None:
     assert not is_usable_translation("真正的灵感 对吧", "真正的灵感，对吧？", "en")
 
@@ -286,6 +316,16 @@ def test_trailing_sentences_that_restate_the_context_are_dropped() -> None:
 @pytest.mark.parametrize("text", ["好", "是", "ハ"])
 def test_a_single_cjk_character_is_a_whole_word(text: str) -> None:
     assert not is_untranslatable(text)
+
+
+@pytest.mark.parametrize("text", ["ดี!", "வா!", "ने"])
+def test_a_letter_with_its_vowel_sign_is_a_whole_word(text: str) -> None:
+    assert not is_untranslatable(text)
+
+
+@pytest.mark.parametrize("text", ["ก", "ี่", "ा ा"])
+def test_a_bare_letter_or_stray_vowel_signs_are_noise(text: str) -> None:
+    assert is_untranslatable(text)
 
 
 @pytest.mark.parametrize("text", ["a", "1", "-"])
