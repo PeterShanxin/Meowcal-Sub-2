@@ -39,6 +39,7 @@ jobs:
           New-Item $key -Force | Out-Null
           Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333'
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
+          Push-Location repo; ./scripts/fetch-meowcal-core.ps1; $env:MEOWCAL_CORE_EXE = (Get-ChildItem src-tauri -Recurse -Filter meowcal-core.exe | Where-Object Length -gt 1000 | Select-Object -First 1).FullName; Pop-Location; "core $env:MEOWCAL_CORE_EXE"
           $env:OUT = "$env:RUNNER_TEMP\out"
           & tools/evidence/run.ps1
       - name: Keep pictures

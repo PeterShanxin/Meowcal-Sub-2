@@ -6,7 +6,7 @@ foreach ($run in (Get-Content tools/evidence/runs.txt | Where-Object { $_ })) {
   Start-Sleep 3
   python tools/evidence/$script.py repo "$env:OUT/$script-$steps-$case" $steps $case
   if ($LASTEXITCODE) { $bad++ }
-  Stop-Process -Name meowcal-sub-2-shell,msedgewebview2 -Force -ErrorAction SilentlyContinue
+  Stop-Process -Name meowcal-sub-2-shell,msedgewebview2,meowcal-core -Force -ErrorAction SilentlyContinue
   Start-Sleep 2
   "::endgroup::"
 }
