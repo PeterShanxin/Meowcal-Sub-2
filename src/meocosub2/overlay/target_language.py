@@ -98,10 +98,19 @@ async def search_title(
     ]
 
 
+def list_found(
+    listed: list[AggregatedSubtitleResult], found: list[AggregatedSubtitleResult]
+) -> None:
+    """Add the files that are not listed yet. Another search can score the same file differently."""
+    known = {(result.result_id, result.match_id) for result in listed}
+    listed.extend(item for item in found if (item.result_id, item.match_id) not in known)
+
+
 async def fetch_target(
-    entry: AggregatedSubtitleResult | None, aggregator: SubtitleSearchAggregator
+    entry: AggregatedSubtitleResult | None, language: str, aggregator: SubtitleSearchAggregator
 ) -> Target | None:
-    if entry is None:
+    # The lists offer both Chinese scripts together. Here nobody sees which one it is.
+    if entry is None or subtitle_code(entry.language) != language:
         return None
     checks: list[SubtitleCheck] = []
     try:

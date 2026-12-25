@@ -68,6 +68,7 @@ from meocosub2.overlay.target_language import (
     check_target,
     fetch_target,
     in_language,
+    list_found,
     search_title,
     target_mode,
 )
@@ -1865,11 +1866,12 @@ class GuiController:
         # A later choice, or a stop, wins over one that is still being prepared.
         self._language_choice = choice = object()
         log_event("session.language.requested", layer="backend", language=language)
+        live.languages[subtitle_code(prepared.target_language)] = Changed(prepared, runtime)
         changed = live.languages.get(language)
         warning = await prepare_session_translation(required=False)
         if changed is None:
             entry = await self._target_in(language, prepared.feature_id)
-            target = await fetch_target(entry, self._aggregator)
+            target = await fetch_target(entry, language, self._aggregator)
             changed = await asyncio.to_thread(in_language, prepared, runtime, language, target)
         if warning and changed.session.used_translation:
             raise TranslationError(warning)
@@ -1891,7 +1893,6 @@ class GuiController:
             if not runtime.source_candidates:
                 followed = changed.runtime.target_lines
                 self._state.subtitle_match = "matching" if followed else "translating"
-            live.languages[subtitle_code(prepared.target_language)] = Changed(prepared, runtime)
             live.change_language(changed.runtime, language)
         await self._emit_app_state()
         return {
@@ -1913,7 +1914,7 @@ class GuiController:
             found = await search_title(self._aggregator, match, language)
             if self._search_catalog is not catalog:
                 return None
-            catalog.results.extend(found)
+            list_found(catalog.results, found)
             self._state.search_results = [*map(search_result_payload, catalog.results)]
         return next(iter(self._candidate_results_for_feature(match.id, language, 1)), None)
 
