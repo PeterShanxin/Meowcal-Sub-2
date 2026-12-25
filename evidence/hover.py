@@ -4,7 +4,6 @@ from stage import *
 from playwright.sync_api import sync_playwright
 
 repo, out, steps, case = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
-if steps: set_scale(steps)
 W, H = ImageGrab.grab().size; print("screen", W, H, "build", sys.getwindowsversion().build, "case", case)
 k = user.GetDpiForSystem() / 96
 REGION = [int(W / 2 - 300 * k), int(H - 300 * k), int(600 * k), int(70 * k)]
