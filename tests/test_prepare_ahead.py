@@ -216,6 +216,36 @@ async def test_setup_ends_an_early_engine_start_before_it_changes_the_engine(tmp
         assert not controller._warmup.running
 
 
+@pytest.mark.parametrize("finishes", [False, True])
+async def test_setup_as_the_session_becomes_ready_leaves_the_engine_alone(
+    tmp_path, mocker, finishes
+):
+    controller, warm, _ = _controller(tmp_path, mocker)
+    _blocked_engine(warm)
+    done = asyncio.Event()
+
+    async def set_up() -> None:
+        async with controller._exclusive_setup("busy"):
+            if not finishes:
+                await done.wait()
+
+    async def setup_on_ready(event, payload) -> None:
+        nonlocal setup
+        if event == "progress" and payload["progress"]["stage"] == "ready" and setup is None:
+            setup = asyncio.create_task(set_up())
+            await asyncio.sleep(0.05)
+
+    setup = None
+    controller._emit_app_event = setup_on_ready
+    await asyncio.wait_for(controller.prepare_session(*PAIR), 2)
+    await asyncio.sleep(0)
+    assert not controller._warmup.running
+    assert warm.await_count == 1
+    assert controller.state_snapshot()["gap_fill"] is None
+    done.set()
+    await setup
+
+
 @pytest.mark.parametrize("remaining, spends", [(2, False), (3, True), (None, True)])
 async def test_the_comparison_checks_the_allowance_before_each_file(
     tmp_path, mocker, remaining, spends

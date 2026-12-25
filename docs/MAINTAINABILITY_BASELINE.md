@@ -52,7 +52,7 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
-| `overlay/controller.py` | 2081 | 2079 | Prepare a session without waiting for the engine or for the comparison of target files, which is in `target_comparison.py`. |
+| `overlay/controller.py` | 2081 | 2083 | Prepare a session without waiting for the engine or for the comparison of target files, and end an early engine start when setup begins. The comparison is in `target_comparison.py` and the start in `translation_warmup.py`. |
 | `subtitle_sources/aggregator.py` | 1481 | 1485 | Say which providers have too small a daily allowance for early downloads. |
 | `src-tauri/src/main.rs` | 1001 | 975 | Move turning the studio window into the live controls and back to `live_controls/studio.rs`. |
 | `overlay/controller.py` | 2123 | 2081 | Move the running session to `live_session.py` and title identity to `title_identity.py`, and change the target language of a running session. How that language is prepared is in `target_language.py`. |

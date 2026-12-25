@@ -7,7 +7,7 @@
     "src/meocosub2/engine/runtime.py": 211,
     "src/meocosub2/matcher.py": 550,
     "src/meocosub2/opensubtitles/client.py": 932,
-    "src/meocosub2/overlay/controller.py": 2079,
+    "src/meocosub2/overlay/controller.py": 2083,
     "src/meocosub2/overlay/ui/src/app.tsx": 1740,
     "src/meocosub2/overlay/ui/src/components/palette.tsx": 1484,
     "src/meocosub2/overlay/ui/src/components/primitives.tsx": 382,

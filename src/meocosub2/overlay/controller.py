@@ -87,10 +87,7 @@ from meocosub2.subtitle_sources import (
     SubtitleSearchAggregator,
 )
 from meocosub2.subtitle_sources.utils import result_id_for
-from meocosub2.subtitles import (
-    align_subtitles,
-    load_subtitle_file,
-)
+from meocosub2.subtitles import align_subtitles, load_subtitle_file
 from meocosub2.sync import MATCHED
 
 logger = logging.getLogger(__name__)
@@ -1221,14 +1218,16 @@ class GuiController:
             warnings.append(
                 "Using a Chinese-family source subtitle fallback because no exact source language match was available."
             )
+        # Before the commit: once the session is published, engine setup may begin
+        # and must find this start to end it.
+        warming = self._warmup.start()
         await self._commit_prepare(session, runtime, "Session prepared.", " ".join(warnings))
         prepared = asdict(session)
-        warming = self._warmup.start()
-        await self._start_prefill(pair, expected_runtime=runtime, warming=warming)
-        if self._is_waiting_to_start(runtime):
+        if self._is_waiting_to_start(runtime, warming):
             self._follow_up = asyncio.create_task(
                 self._follow_prepare(session, runtime, carried, warming)
             )
+        await self._start_prefill(pair, expected_runtime=runtime, warming=warming)
         return prepared
 
     async def _follow_prepare(
@@ -1729,11 +1728,15 @@ class GuiController:
             with suppress(asyncio.CancelledError):
                 await task
 
-    def _is_waiting_to_start(self, runtime: PreparedRuntime) -> bool:
+    def _is_waiting_to_start(
+        self, runtime: PreparedRuntime, warming: asyncio.Task[str] | None
+    ) -> bool:
         return (
             self._prepared_runtime is runtime
             and self._state.status == "idle"
             and self._prepare_owner is None
+            and not self._translation_setup
+            and not (warming is not None and warming.cancelled())
         )
 
     async def _start_prefill(
@@ -1752,7 +1755,8 @@ class GuiController:
             return
         async with self._lock:
             if self._translation_setup or (
-                expected_runtime is not None and not self._is_waiting_to_start(expected_runtime)
+                expected_runtime is not None
+                and not self._is_waiting_to_start(expected_runtime, warming)
             ):
                 return
             self._state.gap_fill = GapFillProgress(filled=0, total=gaps, active=True)
