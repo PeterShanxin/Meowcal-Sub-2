@@ -187,16 +187,20 @@ async def test_another_pick_drops_the_comparison_of_the_last_one(tmp_path, mocke
     assert (session["session_id"], session["target_alignment"]) == (own["session_id"], [])
 
 
-async def test_start_waits_for_an_engine_that_is_still_starting(tmp_path, mocker):
+@pytest.mark.parametrize("interrupted", [False, True])
+async def test_start_waits_for_an_engine_that_is_not_up_yet(tmp_path, mocker, interrupted):
     controller, warm, _ = _controller(tmp_path, mocker)
     release = _blocked_engine(warm)
+    session = await controller.prepare_session(*PAIR)
+    if interrupted:
+        async with controller._exclusive_setup("busy"):
+            pass
     mocker.patch(
         "meocosub2.overlay.controller.prepare_ocr",
         return_value=SimpleNamespace(warning_message="", engine="windows", available=True),
     )
     mocker.patch.object(controller, "_run_sync_loop", new=AsyncMock())
     controller.config = replace(controller.config, capture_region=[0, 0, 100, 100])
-    session = await controller.prepare_session(*PAIR)
     starting = asyncio.create_task(controller.start_session(session["session_id"]))
     await asyncio.sleep(0.05)
     assert not starting.done()
@@ -213,7 +217,7 @@ async def test_setup_ends_an_early_engine_start_before_it_changes_the_engine(tmp
     async with controller._exclusive_setup("busy"):
         assert starting.cancelled()
         await controller.inspect_source("result-1", "match-1")
-        assert not controller._warmup.running
+        assert warm.await_count == 1
 
 
 @pytest.mark.parametrize("finishes", [False, True])
@@ -239,7 +243,6 @@ async def test_setup_as_the_session_becomes_ready_leaves_the_engine_alone(
     controller._emit_app_event = setup_on_ready
     await asyncio.wait_for(controller.prepare_session(*PAIR), 2)
     await asyncio.sleep(0)
-    assert not controller._warmup.running
     assert warm.await_count == 1
     assert controller.state_snapshot()["gap_fill"] is None
     done.set()

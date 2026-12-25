@@ -1566,7 +1566,7 @@ class GuiController:
             await self._stop_prefill()
             check_selection()
             warning = resolution.warning_message
-            if self._warmup.running or engine.translation_was_released():
+            if self._warmup.unfinished or engine.translation_was_released():
                 warning = await restore_session_translation(runtime, warning)
             async with self._lock:
                 check_selection()
