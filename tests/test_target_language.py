@@ -8,17 +8,19 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from meocosub2.bilingual import is_written_in, split_bilingual
 from meocosub2.config import load_config
 from meocosub2.engine import EngineInstallError
 from meocosub2.errors import TranslationError
 from meocosub2.live_translation import LiveTranslator
-from meocosub2.models import PreparedRuntime
+from meocosub2.models import PreparedRuntime, SourceSubtitleCandidate
 from meocosub2.overlay.title_identity import result_belongs_to_match
 from meocosub2.subtitle_sources import (
     AggregatedSearchCatalog,
     AggregatedSubtitleResult,
     AggregatedTitleMatch,
 )
+from meocosub2.subtitles import align_subtitles, load_subtitle_file
 from tests.conftest import studio_client
 from tests.test_subtitle_editor import editor_server
 
@@ -268,6 +270,63 @@ def test_a_style_preview_is_shown_and_not_saved(tmp_path):
     assert emitted[-1]["style"]["fontSize"] == 40 and emitted[-1]["sample"]
     assert server.controller.config.overlay_font_size == 28
     assert not (tmp_path / "config.toml").exists()
+
+
+ROWS = {
+    "zh": [
+        "\u8fd9\u8258\u7eb8\u8239\u6f02\u8fc7\u4e86\u6865",
+        "\u6211\u4eec\u8fd8\u5728\u7b49\u4ed6\u56de\u6765",
+    ],
+    "zht": [
+        "\u9019\u8258\u7d19\u8239\u6f02\u904e\u4e86\u6a4b",
+        "\u6211\u5011\u9084\u5728\u7b49\u4ed6\u56de\u4f86",
+    ],
+    "ja": [
+        "\u7d19\u306e\u8239\u304c\u6a4b\u306e\u4e0b\u3092\u901a\u3063\u305f",
+        "\u5f7c\u306e\u5e30\u308a\u3092\u5f85\u3063\u3066\u3044\u308b",
+    ],
+    "ko": ["\uc885\uc774\ubc30\uac00 \ub2e4\ub9ac\ub97c \uc9c0\ub098\uac14\ub2e4"],
+    "en": ["The paper boat passed the bridge"],
+}
+
+
+@pytest.mark.parametrize("written", ROWS)
+def test_a_file_is_only_taken_for_the_language_it_is_written_in(written):
+    taken = [
+        language for language in [*ROWS, "yue", "fr"] if is_written_in(ROWS[written], language)
+    ]
+    assert taken == [written]
+
+
+async def test_the_chinese_rows_of_a_bilingual_file_are_not_shown_as_japanese(
+    tmp_path, mocker, screen, translators
+):
+    source = tmp_path / "both.srt"
+    cues = zip(["Hello world", "Another line"], ROWS["zh"], strict=True)
+    source.write_text(
+        "\n".join(
+            f"{n}\n00:00:0{n},000 --> 00:00:0{n},900\n{text}\n{row}\n"
+            for n, (text, row) in enumerate(cues, 1)
+        ),
+        encoding="utf-8",
+    )
+    lines = load_subtitle_file(source)
+    split_bilingual(lines, "en", "zh")
+    pair = align_subtitles(lines, [])
+    candidate = SourceSubtitleCandidate("source-1", "both.srt", "Local", "en", str(source), pair)
+    controller = (
+        await running(
+            tmp_path, mocker, PreparedRuntime("subtitle_pair", source_candidates=[candidate])
+        )
+    ).controller
+    controller._state.prepared_session.session_mode = "subtitle_pair"
+    await shows(controller, ROWS["zh"][0])
+
+    await controller.change_target_language("ja")
+
+    await shows(controller, "ja:Hello world")
+    assert controller._state.prepared_session.target_match_mode == "local_translation"
+    await controller.stop_session()
 
 
 @pytest.mark.parametrize(

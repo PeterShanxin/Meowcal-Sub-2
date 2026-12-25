@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from meocosub2.bilingual import split_bilingual
+from meocosub2.bilingual import is_written_in, split_bilingual
 from meocosub2.languages import expand_search_languages, is_target, subtitle_code
 from meocosub2.models import (
     PreparedRuntime,
@@ -173,7 +173,8 @@ def _source_lines(
     with suppress(OSError, ValueError):
         fresh = load_subtitle_file(Path(candidate.path))
         split_bilingual(fresh, source_language, language)
-        carried = {(line.start_ms, line.end_ms): line.translated for line in fresh}
+        if is_written_in([line.translated for line in fresh], language):
+            carried = {(line.start_ms, line.end_ms): line.translated for line in fresh}
     return [
         replace(
             line,

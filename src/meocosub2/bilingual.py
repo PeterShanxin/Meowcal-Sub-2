@@ -19,7 +19,7 @@ from typing import NamedTuple
 
 from meocosub2.credits import credit_positions, is_address
 from meocosub2.models import SubtitleLine
-from meocosub2.textnorm import is_cjk_char
+from meocosub2.textnorm import is_cjk_char, is_hangul_char
 
 logger = logging.getLogger(__name__)
 
@@ -160,3 +160,43 @@ def _scripts_identify_the_pair(source_language: str, target_language: str) -> bo
         return False
     latin_side = target_language if source_cjk else source_language
     return latin_side.lower().replace("_", "-").split("-")[0] == IDENTIFIABLE_LATIN_LANGUAGE
+
+
+# Everyday characters that only one of the two Chinese scripts uses, in pairs.
+SIMPLIFIED_ONLY = frozenset(
+    "们这个来时为说对会过还没问让谁给吗钱里见开关门间话认识谢请现应该样点头发东车马鱼鸟"
+    "儿听觉写读书买卖乐欢爱妈爷亲边远进运动办劳务实业经结红纸线终级绝难电脑气"
+)
+TRADITIONAL_ONLY = frozenset(
+    "們這個來時為說對會過還沒問讓誰給嗎錢裡見開關門間話認識謝請現應該樣點頭發東車馬魚鳥"
+    "兒聽覺寫讀書買賣樂歡愛媽爺親邊遠進運動辦勞務實業經結紅紙線終級絕難電腦氣"
+)
+
+
+def is_written_in(texts: list[str], language: str) -> bool:
+    """Whether the translation a file carries is in `language`, judged by script.
+
+    `split_bilingual` tells the two halves of a cue apart. When the viewer changes
+    the target, the other half can still be another CJK language: Chinese rows
+    would pass for Japanese ones. Where the script does not settle it, the answer
+    is no, except that a Latin half is taken for English as it is there.
+    """
+    text = "".join(texts)
+    total = sum(is_cjk_char(ch) for ch in text)
+    if language == IDENTIFIABLE_LATIN_LANGUAGE:
+        return bool(text) and total < len(text) / 20
+    if not total:
+        return False
+    hangul = sum(is_hangul_char(ch) for ch in text)
+    kana = sum("\u3040" <= ch <= "\u30ff" for ch in text)
+    if language == "ko":
+        return hangul > total / 2
+    if language == "ja":
+        return kana > total / 5
+    if language not in {"zh", "zht"} or hangul + kana > total / 50:
+        return False
+    simplified = sum(ch in SIMPLIFIED_ONLY for ch in text)
+    traditional = sum(ch in TRADITIONAL_ONLY for ch in text)
+    if language == "zht":
+        return traditional > simplified
+    return simplified > traditional
