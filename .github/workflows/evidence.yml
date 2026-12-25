@@ -1,5 +1,5 @@
 name: Temporary live edit evidence
-on: { push: { branches: [tmp/live-edit] } }
+on: { push: { branches: [tmp/live-edit-film] } }
 permissions: { contents: write }
 env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1" }
 jobs:
@@ -7,7 +7,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-11-arm]
+        include:
+          - { os: windows-2025, take: before, ref: 8ecf855 }
+          - { os: windows-2025, take: after, ref: d7b78b46fc274a017f520e203cf91516cb3cff64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -17,7 +19,7 @@ jobs:
         shell: bash
         run: cat tools/evidence/plan.txt >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
-        with: { path: repo, ref: "${{ steps.plan.outputs.ref }}" }
+        with: { path: repo, ref: "${{ matrix.ref }}" }
       - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
       - uses: dtolnay/rust-toolchain@stable
@@ -40,11 +42,11 @@ jobs:
           Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333'
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
           $env:OUT = "$env:RUNNER_TEMP\out"
-          & tools/evidence/run.ps1
+          '0 film ${{ matrix.take }}' | Set-Content tools/evidence/runs.txt; & tools/evidence/run.ps1
       - name: Keep pictures
         if: always()
         shell: bash
         run: |
           cd "$RUNNER_TEMP/out"; rm -rf */work */appdata; git init -q; git add -A
           git -c user.name=evidence -c user.email=evidence@users.noreply.github.com commit -qm "temp: pictures"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/heads/tmp/live-edit-out-${{ matrix.os }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/heads/tmp/live-edit-film-${{ matrix.take }}"
