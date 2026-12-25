@@ -52,8 +52,13 @@ pub fn give_back(
         window.set_decorations(true)?;
         window.set_resizable(true)?;
         if let Some(bounds) = bounds {
-            window.set_size(bounds.size)?;
+            // Moving to a display with another scale resizes the window. One that
+            // straddles two displays may only change over as it grows.
             window.set_position(bounds.position)?;
+            window.set_size(bounds.size)?;
+            if window.inner_size()? != bounds.size {
+                window.set_size(bounds.size)?;
+            }
             if bounds.maximized {
                 window.maximize()?;
             }
