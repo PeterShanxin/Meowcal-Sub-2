@@ -33,6 +33,18 @@ def cursor():
     p = wintypes.POINT(); user.GetCursorPos(ctypes.byref(p)); return p.x, p.y
 
 
+def over(r):
+    """Every visible window that reaches into the region, with its class and program."""
+    found = []
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    def look(h, _):
+        a, b, c_, d = rect(h)
+        if user.IsWindowVisible(wintypes.HWND(h)) and a < r[0] + r[2] and c_ > r[0] and b < r[1] + r[3] and d > r[1]:
+            n = ctypes.create_unicode_buffer(80); user.GetClassNameW(wintypes.HWND(h), n, 80); pid = wintypes.DWORD(); user.GetWindowThreadProcessId(wintypes.HWND(h), ctypes.byref(pid)); found.append((n.value, pid.value, (a, b, c_, d)))
+        return True
+    user.EnumWindows(look, 0); return found
+
+
 def grab(box=None):
     image = ImageGrab.grab(bbox=box, all_screens=True)
     x, y = cursor(); x -= box[0] if box else 0; y -= box[1] if box else 0
@@ -123,7 +135,7 @@ class Stage:
             while True:
                 for name, title in (("CASCADIA_HOSTING_WINDOW_CLASS", None), ("ConsoleWindowClass", None), ("#32770", "System Properties")):
                     h = user.FindWindowW(name, title)
-                    if h and user.IsWindowVisible(wintypes.HWND(h)): user.ShowWindow(wintypes.HWND(h), 0)
+                    if h and user.IsWindowVisible(wintypes.HWND(h)): print('HID', name, rect(h), round(time.time(), 2), flush=True); user.ShowWindow(wintypes.HWND(h), 0)
                 time.sleep(0.01)
         threading.Thread(target=hide, daemon=True).start()
         self.repo, self.out = Path(repo).resolve(), Path(out).resolve(); self.out.mkdir(parents=True, exist_ok=True)

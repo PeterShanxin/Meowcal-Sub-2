@@ -31,6 +31,7 @@ class Watch(threading.Thread):
                 if r != region() or self.pause: continue
                 off = ImageStat.Stat(ImageChops.difference(image, self.base.crop(box(r)))).mean; off = sum(off) / 3
                 if off > 0.05:
+                    print("SEEN", round(time.time(), 2), round(off, 2), over(r), flush=True)
                     self.seen.append(("black" if not image.getbbox() else round(off, 2), r, results[-1][0]))
                     if image.getbbox(): image.save(s.out / f"seen-{len(self.seen)}.png")
                 if off > self.worst[0]:

@@ -1,3 +1,5 @@
 0 edit warmup
-2 edit scaled
 2 panels scaled
+2 panels scaled
+2 edit scaled
+0 panels normal
