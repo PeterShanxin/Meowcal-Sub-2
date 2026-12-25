@@ -49,7 +49,7 @@ async def run(name, reading, purge):
     track = [pair.presentation.answer(l) for l in pair.source_lines if l.translation_source != "model"]
     # Start: what is left of the engine's start once the viewer has drawn the region.
     await engine.ensure_ready(); left = time.perf_counter() - t1 - waited
-    if getattr(c, "_follow_up", None): await c._follow_up
+    if getattr(c, "_comparison", None): await c._comparison
     advice = [(a["result_id"], a["unpaired_cues"], a["unpaired_ms"]) for a in c.state_snapshot()["prepared_session"]["target_alignment"]]
     await c.shutdown()
     print(json.dumps({"code": label, "case": name, "target list after": round(listed, 2), "wait after target pick": round(waited, 2),
