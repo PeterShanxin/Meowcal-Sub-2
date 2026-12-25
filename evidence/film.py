@@ -36,6 +36,13 @@ def strip_take():
     time.sleep(1.2); move(REST, 0.7); time.sleep(1.4)
 
 
+def rim_take():
+    m = middle(s.plate()); home = s.plate(); move(m, 0.9); until(s.opened, 2); time.sleep(1.5); s.shot("hover")
+    drag(m, (W // 2 - c(120), H - c(520)), 1.4); time.sleep(1.2); there = s.plate(); check("the strip can be dragged", there[1] < home[1] - c(100), (home, there)); s.shot("dragged")
+    s.say("末班车早就开走了，\n可我还是没有走。"); time.sleep(1.2); s.shot("two rows"); s.say("我在旧车站等了你一整夜。"); time.sleep(0.8)
+    click(); time.sleep(0.08); click(); time.sleep(1.2); check("a double click puts it back", s.plate() == home, (home, s.plate())); move(REST, 0.7); time.sleep(1.4)
+
+
 def style_take():
     controls()
     if case != "after": press("设置", 2.6); key(0x1B); time.sleep(1.2); return
@@ -56,11 +63,9 @@ def run(pw):
     async def change(code):
         await asyncio.sleep(1.1); s.controller.config.target_language = code; await s.controller._emit_app_state(); return {"language": code, "targetFileId": None, "usesFile": False}
     s.controller.change_target_language = change; s.controller.config.source_language = "en"; s.controller.config.target_language = "zh"; user.SetCursorPos(*REST); click(); s.begin("matched"); time.sleep(0.2); s.say("我在旧车站等了你一整夜。"); time.sleep(6)
-    take("region", region_take)
-    s.do(s.controller.stop_session()); time.sleep(2); s.controller.config.capture_region = [W // 2 - c(330), LINE - c(30), c(660), c(60)]
-    if case == "after": s.controller.config.plate_position = None
+    s.do(s.controller.stop_session()); time.sleep(2); s.controller.config.capture_region = [W // 2 - c(330), LINE - c(30), c(660), c(60)]; s.controller.config.plate_position = None
     s.begin("matched"); time.sleep(0.5); s.say("我在旧车站等了你一整夜。"); time.sleep(5); move(REST, 0.3); click(); time.sleep(0.5)
-    take("strip", strip_take); take("style", style_take); take("language", language_take); take("stop", stop_take); print("window", rect(s.main))
+    take("rim", rim_take)
 
 
 try:

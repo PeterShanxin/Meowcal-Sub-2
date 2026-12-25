@@ -8,8 +8,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2025, take: before, ref: 8ecf855b7af3e283af54e054f39494ee7e0eaa65 }
-          - { os: windows-2025, take: after, ref: a78afad3fd8f4e7a55a284654ccd27d5c7762234 }
+          - { os: windows-2025, take: before, ref: 3668af6ce1ffdf0dc42202c77e6b25b59e08e3c0 }
+          - { os: windows-2025, take: after, ref: 34c1f330e0c57f11387a41f85238cadd16c8c90e }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
