@@ -68,8 +68,13 @@ def next_episode(
     if any(number > episode for number in here):
         return NextEpisode(season=season, episode=episode + 1)
     # A gap means that the list is incomplete, so its end may not be the finale.
+    # A season starts at 1 or, when numbering runs on, after the season before it.
+    first = min(here, default=0)
+    before = max((number for number in listed if 0 < number < season and listed[number]), default=0)
+    runs_on = before > 0 and first == max(listed[before]) + 1
+    complete = (first == 1 or runs_on) and here >= set(range(first, episode + 1))
     later = sorted(number for number in listed if number > season and listed[number])
-    if season < 1 or not later or not here >= set(range(min(here, default=0), episode + 1)):
+    if season < 1 or not later or not complete:
         return None
     return NextEpisode(season=later[0], episode=min(listed[later[0]]))
 

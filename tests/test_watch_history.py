@@ -66,6 +66,16 @@ def _state(work, match_id, query="harbor", source="source", target=None):
         ({1: [1, 2]}, (1, 2), None),
         # Episode 2 is missing from this list, so episode 3 may not be the finale.
         ({1: [1, 3], 2: [1]}, (1, 3), None),
+        # The first episodes are missing, so later ones can be missing too.
+        ({1: [5], 2: [1]}, (1, 5), None),
+        ({1: [4, 5], 2: [1]}, (1, 5), None),
+        ({1: [1, 2], 2: [4, 5], 3: [6]}, (2, 5), None),
+        # Specials and season packs say nothing about where a season starts.
+        ({0: [1, 2, 3], 1: [4], 2: [1]}, (1, 4), None),
+        ({1: [None], 2: [1, 2], 3: [1]}, (2, 2), (3, 1)),
+        ({1: [1, 2], 2: [3, 4], 3: [5]}, (2, 4), (3, 5)),
+        # A season in two halves after a longer one.
+        ({1: [1, 2, 3], 2: [1], 3: [2], 4: [1]}, (3, 2), (4, 1)),
         ({0: [1, 2], 1: [1]}, (0, 2), None),
         ({1: [None], 2: [1]}, (1, None), None),
         ({}, (None, None), None),
