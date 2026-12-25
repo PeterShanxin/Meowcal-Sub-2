@@ -425,5 +425,10 @@
   "More settings": "更多设置",
   "Changing to {language}...": "正在换成{language}…",
   "{language}: using a subtitle file": "{language}：使用字幕文件",
-  "{language}: translated by AI": "{language}：由 AI 翻译"
+  "{language}: translated by AI": "{language}：由 AI 翻译",
+  "Recently watched": "最近看过",
+  "Back to results": "返回搜索结果",
+  "Last watched {episode}": "看到 {episode}",
+  "Next episode {episode}": "下一集 {episode}",
+  "Remove {title} from recently watched": "从最近看过中移除“{title}”"
 }

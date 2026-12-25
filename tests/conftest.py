@@ -35,6 +35,14 @@ def isolated_event_log(tmp_path, monkeypatch):
     monkeypatch.setenv("MEOCOSUB2_EVENT_LOG_PATH", str(tmp_path / "meowcal-sub-2.events.jsonl"))
 
 
+@pytest.fixture(autouse=True)
+def isolated_watch_history(tmp_path, monkeypatch):
+    """A studio without a settings path would write to the installed app's history."""
+    monkeypatch.setattr(
+        "meocosub2.overlay.watch_history.default_config_path", lambda: tmp_path / "config.toml"
+    )
+
+
 def studio_client(server: OverlayServer) -> TestClient:
     """A client that carries this run's token, like the studio page does."""
     return TestClient(server.app, headers={TOKEN_HEADER: TEST_TOKEN})
