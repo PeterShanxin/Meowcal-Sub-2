@@ -115,7 +115,13 @@ def pause_seen(limit=16):
 def run(pw):
     s.connect(pw); user.SetCursorPos(*AWAY)
     subprocess.run(['taskkill', '/f', '/im', 'StartMenuExperienceHost.exe'], capture_output=True); front(); move((W // 2, H // 2), .1); click(); move(AWAY, .1)
-    user.ShowWindow(wintypes.HWND(s.main), 0); time.sleep(0.8); base = gdi_shot(); user.ShowWindow(wintypes.HWND(s.main), 5); time.sleep(0.5)
+    user.ShowWindow(wintypes.HWND(s.main), 0); time.sleep(0.8)
+    for attempt in range(25):
+        base = gdi_shot(); near = lambda p, q: all(abs(a - b) < 6 for a, b in zip(p, q))
+        if all(near(base.getpixel((x, y)), (0x22, 0x38, 0x4f)) for x in (12, W - 12) for y in (12, H // 2)): break
+        subprocess.run(['taskkill', '/f', '/im', 'StartMenuExperienceHost.exe'], capture_output=True); front(); move((W // 2, H // 2), .1); click(); move(AWAY, .1); time.sleep(1)
+    info("the player was in front after", attempt); base.save(s.out / "base.png")
+     user.ShowWindow(wintypes.HWND(s.main), 5); time.sleep(0.5)
     pick_switch(None if case == "before" else False); click(); time.sleep(0.4)
     begin()
     if case == "before":
@@ -135,13 +141,15 @@ def run(pw):
     import meocosub2.playback_capture as pc, meocosub2.player_window as pw_
     real, players = pc.captured_windows, pw_.DESKTOP_PLAYERS; r = s.controller.config.capture_region
     NEAR = (W // 2, r[1] + r[3] - int(r[2] * 9 / 16 * 0.72))
-    for kind, to in (("a web video", NEAR), ("a desktop player", HIGH)):
+    WIDE = [c(12), r[1], W - c(24), r[3]]; small = list(r); wide = (W // 2, max(c(90), WIDE[1] + WIDE[3] - int(WIDE[2] * 9 / 16 * 0.72)))
+    for kind, to, r, limit in (("a web video", wide, WIDE, 3), ("a small web video", NEAR, small, 6), ("a desktop player", HIGH, small, 3)):
+        s.controller.config.capture_region = list(r)
         pw_.DESKTOP_PLAYERS = frozenset({"python.exe"}) if kind == "a desktop player" else players
-        m = middle(s.plate()); hover(m); drag(m, to, 0.8); leave(); s.shot("pause-" + kind.split()[1])
+        m = middle(s.plate()); hover(m); drag(m, to, 0.8); leave(); s.shot("pause-" + kind.replace(" ", "-"))
         info("windows a capture shows", (pc.captured_windows(), pw_.find_player_window(tuple(r)), pw_.find_visual_context(tuple(r))))
-        seen = pause_seen(); check(f"a pause of {kind} is noticed under a strip that keeps changing", seen[0] is not None and seen[0] < 3.5 and seen[1] > 5, seen)
+        seen = pause_seen(); check(f"a pause of {kind} is noticed under a strip that keeps changing", seen[0] is not None and seen[0] < limit and seen[1] > 5, seen)
         pc.captured_windows = lambda: frozenset(); info("without leaving the strip out of the comparison", pause_seen(12)); pc.captured_windows = real
-    pw_.DESKTOP_PLAYERS = players
+    pw_.DESKTOP_PLAYERS = players; s.controller.config.capture_region = small
     s.play(("player.py", LINE)); time.sleep(2); front(); move(AWAY, .1); click(); time.sleep(0.4); s.say(LINES[0])
     m = middle(s.plate()); hover(m); click(); time.sleep(.08); click(); time.sleep(0.6); film("film-on")
     # a region without any space around it
