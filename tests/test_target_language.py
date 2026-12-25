@@ -250,6 +250,35 @@ async def test_the_old_language_stays_when_nothing_can_translate(
     await controller.stop_session()
 
 
+@pytest.mark.parametrize("found", [None, "english"])
+async def test_a_file_without_a_language_is_not_taken_for_english(
+    tmp_path, mocker, screen, translators, found
+):
+    controller = (await running(tmp_path, mocker)).controller
+    controller._state.prepared_session.source_language = "ja"
+    unknown = result("unknown", "", match_id="episode", download_count=9)
+    controller._search_catalog.results.append(unknown)
+    path = tmp_path / "found.srt"
+    path.write_text(JAPANESE, encoding="utf-8")
+    controller._aggregator = SimpleNamespace(
+        search_catalog=AsyncMock(
+            return_value=AggregatedSearchCatalog(
+                matches=[], results=[result(found, "en")] if found else []
+            )
+        ),
+        download=AsyncMock(return_value=path),
+    )
+    await shows(controller, "你好世界")
+
+    answer = await controller.change_target_language("en")
+
+    assert (answer["targetFileId"], answer["usesFile"]) == (found, bool(found))
+    await shows(controller, "人工字幕一" if found else "en:Hello world")
+    # The viewer can still pick it from the list.
+    assert "unknown" in [item["resultId"] for item in controller._state.search_results]
+    await controller.stop_session()
+
+
 @pytest.mark.parametrize(
     ("error", "status"), [(ValueError, 400), (RuntimeError, 409), (TranslationError, 503)]
 )
