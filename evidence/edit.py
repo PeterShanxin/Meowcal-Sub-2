@@ -93,7 +93,7 @@ def run(pw):
     kept = s.plate(); watch.pause = True; time.sleep(0.2); s.do(s.controller.stop_session()); time.sleep(1.5); check("nothing is left after stopping", not hands() and not user.IsWindowVisible(wintypes.HWND(s.strip)))
     s.begin("matched"); time.sleep(0.8); s.say("我在旧车站等了你一整夜。"); time.sleep(0.8); watch.pause = False; again = s.plate(); check("the next session starts with it there", all(abs(a - b) <= 3 for a, b in zip(kept, again)), (kept, again)); s.shot("remembered")
     # back to automatic
-    hover(middle(again)); move(s.at("恢复位置"), 0.3); time.sleep(0.2); s.shot("reset-button"); click(); time.sleep(0.8); auto = s.plate(); r = region()
+    hover(middle(again)); move(s.at("样式"), 0.3); time.sleep(0.2); click(); time.sleep(0.6); move(s.at("恢复位置"), 0.3); time.sleep(0.2); s.shot("reset-button"); click(); time.sleep(0.8); auto = s.plate(); r = region()
     check("the button puts it back", s.controller.config.plate_position is None and abs(auto[1] - r[1] - r[3] - c(12)) <= 3, (auto, r))
     leave(); hover(middle(auto)); drag(middle(auto), (W // 2, c(300)), 0.6); time.sleep(0.5); m = middle(s.plate()); move(m, 0.2); time.sleep(0.6); click(); time.sleep(0.08); click(); time.sleep(0.8)
     check("a double click does too", s.controller.config.plate_position is None and abs(s.plate()[1] - auto[1]) <= 3, s.plate())
@@ -106,10 +106,10 @@ def run(pw):
     check("the selector opens", until(lambda: user.IsWindowVisible(wintypes.HWND(sel)), 8) is not None); time.sleep(1.2); s.shot("selector"); check("without the outlines", not hands(), hands())
     key(0x1B); time.sleep(1); check("and closes on Escape", not user.IsWindowVisible(wintypes.HWND(sel)))
     # settings
-    leave(); hover((r[0] + r[2] // 3, r[1] + r[3] // 2)); move(s.at("设置"), 0.3); time.sleep(0.2); click(); time.sleep(1.5); s.shot("settings")
+    leave(); hover((r[0] + r[2] // 3, r[1] + r[3] // 2)); move(s.at("样式"), 0.3); time.sleep(0.2); click(); time.sleep(0.6); move(s.at("更多设置"), 0.3); time.sleep(0.2); click(); time.sleep(1.5); s.shot("settings")
     check("settings are in front", owner((middle(rect(s.main))[0], rect(s.main)[1] + 200))[1] == s.main)
     check("settings open from the controls", s.studio.get_by_role("dialog").count() > 0 and rect(s.main)[3] - rect(s.main)[1] > c(300), rect(s.main)); check("with nothing left over the player", not hands())
-    key(0x1B); time.sleep(1.5); check("closing them returns to the session", user.IsWindowVisible(wintypes.HWND(s.strip)) and rect(s.main)[3] - rect(s.main)[1] < c(100), rect(s.main))
+    key(0x1B); time.sleep(1.5); check("closing them returns to the session", user.IsWindowVisible(wintypes.HWND(s.strip)) and rect(s.main)[3] - rect(s.main)[1] < c(320) and (seen_rect(s.main) or (0, 0, 0, 0))[3] - (seen_rect(s.main) or (0, 0, 0, 0))[1] < c(60), (rect(s.main), seen_rect(s.main)))
 
 
 code = 1

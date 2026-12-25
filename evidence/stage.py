@@ -194,6 +194,17 @@ class Stage:
         inner = wintypes.POINT(0, 0); user.ClientToScreen(wintypes.HWND(self.main), ctypes.byref(inner))
         return (int(inner.x + (b["x"] + b["width"] / 2) * self.dpr), int(inner.y + (b["y"] + b["height"] / 2) * self.dpr))
 
+    def spot(self, locator, across=0.5):
+        b = locator.bounding_box(); inner = wintypes.POINT(0, 0); user.ClientToScreen(wintypes.HWND(self.main), ctypes.byref(inner))
+        return (int(inner.x + (b["x"] + b["width"] * across) * self.dpr), int(inner.y + (b["y"] + b["height"] / 2) * self.dpr))
+
+    def slider(self, name):
+        """Where the thumb of a slider is for a value."""
+        it = self.studio.get_by_role("slider", name=name); low, high = float(it.get_attribute("min")), float(it.get_attribute("max")); width = it.bounding_box()["width"]
+        return lambda value: self.spot(it, (8 + (width - 16) * (value - low) / (high - low)) / width)
+
+    def language(self): return self.studio.locator(".live-controls-language").get_attribute("aria-label")
+
     def shot(self, name, box=None): grab(box).save(self.out / f"{name}.png")
 
     def close(self):

@@ -1,7 +1,8 @@
-0 edit warmup
-0 match hover1
-0 match hover2
-0 match hover3
-0 match hover4
-0 match hover5
-0 match hover6
+0 panels warmup
+0 panels normal
+0 panels topmost
+0 edit normal
+0 match panel
+0 match hands
+2 panels scaled
+2 edit scaled

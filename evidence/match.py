@@ -16,13 +16,17 @@ s = Stage(repo, out, REGION, None)
 from meocosub2 import engine
 from meocosub2.models import PreparedRuntime, SourceSubtitleCandidate
 from meocosub2.subtitles import align_subtitles, load_subtitle_file
+import meocosub2.overlay.live_session as ls
 class Stub:
-    async def translate(self, text, *a, **kw): await asyncio.sleep(0.3); return "AI：" + text[:12]
+    def __init__(self, tag): self.tag = tag
+    async def translate(self, text, *a, **kw): await asyncio.sleep(0.3); return self.tag + "：" + text[:12]
     async def translate_from_file(self, text, *a, **kw): return await self.translate(text)
     async def close(self): pass
-async def open_stub(*a, **kw): return Stub(), Stub()
+async def open_stub(config, *a, **kw): t = Stub("JA" if config.target_language == "ja" else "AI"); return t, t
 async def no_embedding(): raise engine.EngineInstallError("no embedding here")
-s.cm.open_live_translator = open_stub; s.cm.engine.ensure_embedding_ready = no_embedding
+ls.open_live_translator = open_stub
+async def ready(*a, **kw): return None
+s.cm.engine.ensure_ready = ready; s.cm.engine.ensure_embedding_ready = no_embedding
 cfg = s.controller.config; cfg.ocr_engine = "auto"; cfg.source_language = "en"
 log = []; emit = s.controller._emit_app_event
 async def spy(kind, payload):
@@ -46,6 +50,19 @@ def run(pw):
         drag(edge, (edge[0] + c(12), edge[1] - c(12)), 0.8); time.sleep(1); print("region", r, s.controller.config.capture_region); move((60, 60)); s.shot("hands-region")
         at(17); m = middle(s.plate()); move(m, 0.4); until(s.opened, 2); time.sleep(0.4); drag(m, (W // 2, REGION[1] - c(170)), 1.2); time.sleep(0.6); s.shot("hands-strip"); print("place", s.controller.config.plate_position); move((60, 60))
         at(25); r = s.controller.config.capture_region; move((r[0] + r[2] // 2, r[1] + r[3] // 2), 0.4); time.sleep(3); s.shot("hands-hover"); move((60, 60))
+    if case == "panel":
+        def region_point(): r = s.controller.config.capture_region; return (r[0] + r[2] // 2, r[1] + r[3] // 2)
+        def press(name): move(s.at(name), 0.3); time.sleep(0.1); click(); time.sleep(0.6)
+        at(8); move(region_point(), 0.4); until(s.opened, 2); time.sleep(0.4); press("样式"); s.shot("panel-style")
+        b = s.slider("字号"); drag(b(28), b(40), 1.5); time.sleep(1); s.shot("panel-size"); print("size", s.controller.config.overlay_font_size); check("the size is saved", 38 <= s.controller.config.overlay_font_size <= 42)
+        press(s.language()); s.shot("panel-languages"); changed = time.time() - began; press("日语"); until(lambda: s.controller.config.target_language == "ja", 5); time.sleep(1.5); s.shot("panel-ja")
+        check("the language is saved", s.controller.config.target_language == "ja"); move((60, 60)); click()
+        at(24); move(region_point(), 0.4); until(s.opened, 2); time.sleep(0.4); press(s.language()); back = time.time() - began; press("简体中文"); time.sleep(1.5); s.shot("panel-zh"); move((60, 60)); click()
+        at(2.6 * len(FILE) + 1.5); got = [(round(t - began, 1), x) for t, x, _ in log if x]
+        ja = [x for t, x in got if x.startswith("JA")]; info("JA lines", ja); order = [next((i for i, l in enumerate(FILE) if x == "JA：" + l[:12]), None) for x in dict.fromkeys(ja)]
+        check("the lines go on in the new language, in order", len(order) >= 3 and None not in order and order == list(range(order[0], order[0] + len(order))), order)
+        again = [x for t, x in got if t > back + 1.5]; check("and come from the file again after changing back", again and all(x.startswith("第") for x in again), again)
+        check("every line of the file was shown once in either language", len({x for _, x in got if x.startswith("第")}) + len(order) >= len(FILE) - 2, len(order))
     if case.startswith("hover"):
         seen = []; on = [True]
         def look():
@@ -65,7 +82,8 @@ def run(pw):
     shown = [(round(t - began, 1), x, src) for t, x, src in log if x]
     lines = list(dict.fromkeys(x for _, x, src in shown if src != "translated" and not x.startswith("AI")))
     print("STATES", states); print("SHOWN", shown)
-    check("most of the file was shown", len(lines) >= len(FILE) - 4, lines); check("the file matched and stayed matched", "matched" in states and "unmatched" not in states[states.index("matched"):], states)
+    if case != "panel": check("most of the file was shown", len(lines) >= len(FILE) - 4, lines)
+    check("the file matched and stayed matched", "matched" in states and "unmatched" not in states[states.index("matched"):], states)
     late = [x for t, x, _ in shown if t > 8 and x.startswith("AI")]; info("AI lines after the first 8 s", late)
 
 
