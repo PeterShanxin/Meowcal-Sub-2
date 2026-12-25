@@ -15,6 +15,13 @@ box = lambda r: (r[0], r[1], r[0] + r[2], r[1] + r[3])
 HIGH, MID = (W // 2 - c(120), int(H * 0.2)), (W // 2 + c(150), int(H * 0.42))
 
 
+def front():
+    """The player over whatever else a fresh runner has on its desktop."""
+    h = wintypes.HWND(user.FindWindowW(None, "Player"))
+    for order in (-1, -2): user.SetWindowPos(h, wintypes.HWND(order), 0, 0, 0, 0, 0x13)
+    user.SetWindowPos(wintypes.HWND(s.strip), wintypes.HWND(-1), 0, 0, 0, 0, 0x13); time.sleep(0.3)
+
+
 def affinity(h):
     v = wintypes.DWORD(); user.GetWindowDisplayAffinity(wintypes.HWND(h), ctypes.byref(v)); return v.value
 
@@ -73,11 +80,11 @@ def end(): s.do(s.controller.stop_session()); time.sleep(1.8)
 
 
 def film(name):
-    still = os.environ.pop("STILL", None); s.play(("player.py", LINE)); time.sleep(2.5); move(AWAY, .1); click()
+    still = os.environ.pop("STILL", None); s.play(("player.py", LINE)); time.sleep(2.5); front(); move(AWAY, .1); click()
     if still: os.environ["STILL"] = still
     leave(); time.sleep(0.4); r = Recorder((0, 0, W, H), 10); time.sleep(0.8)
     m = middle(s.plate()); move(m, 0.7); time.sleep(0.8); drag(m, HIGH, 1.6); time.sleep(0.5); move((HIGH[0] + c(480), HIGH[1] + c(260)), 0.7); time.sleep(0.4); s.say(LINES[1]); time.sleep(2.0); s.say(LINES[2]); time.sleep(1.6); r.save(s.out / name)
-    m = middle(s.plate()); hover(m); click(); time.sleep(.08); click(); time.sleep(0.6); s.say(LINES[0]); s.play(("player.py", LINE)); time.sleep(2); move(AWAY, .1); click(); time.sleep(0.4)
+    m = middle(s.plate()); hover(m); click(); time.sleep(.08); click(); time.sleep(0.6); s.say(LINES[0]); s.play(("player.py", LINE)); time.sleep(2); front(); move(AWAY, .1); click(); time.sleep(0.4)
 
 
 def pause_seen(limit=16):
@@ -104,7 +111,7 @@ def pause_seen(limit=16):
 
 def run(pw):
     s.connect(pw); user.SetCursorPos(*AWAY)
-    subprocess.run(['taskkill', '/f', '/im', 'StartMenuExperienceHost.exe'], capture_output=True); move((W // 2, H // 2), .1); click(); move(AWAY, .1)
+    subprocess.run(['taskkill', '/f', '/im', 'StartMenuExperienceHost.exe'], capture_output=True); front(); move((W // 2, H // 2), .1); click(); move(AWAY, .1)
     user.ShowWindow(wintypes.HWND(s.main), 0); time.sleep(0.8); base = gdi_shot(); user.ShowWindow(wintypes.HWND(s.main), 5); time.sleep(0.5)
     pick_switch(None if case == "before" else False); click(); time.sleep(0.4)
     begin()
@@ -118,7 +125,7 @@ def run(pw):
     end(); check("stopped, the studio is in captures", affinity(s.main) == 0, hex(affinity(s.main))); user.SetCursorPos(*AWAY); click(); begin(); check("the next session has it there too", affinity(s.strip) == 0)
     places(base, True)
     # a pause, with the strip over the picture that is watched
-    os.environ["PAUSE"] = str(s.out / "pause"); s.play(("picture.py", LINE)); time.sleep(4); move(AWAY, .1); click(); time.sleep(0.5); s.shot("pause-scene")
+    os.environ["PAUSE"] = str(s.out / "pause"); s.play(("picture.py", LINE)); time.sleep(4); front(); move(AWAY, .1); click(); time.sleep(0.5); s.shot("pause-scene")
     import meocosub2.playback_capture as pc, meocosub2.player_window as pw_
     real, players = pc.captured_windows, pw_.DESKTOP_PLAYERS; r = s.controller.config.capture_region
     NEAR = (W // 2, r[1] + r[3] - int(r[2] * 9 / 16 * 0.72))
@@ -129,7 +136,7 @@ def run(pw):
         seen = pause_seen(); check(f"a pause of {kind} is noticed under a strip that keeps changing", seen[0] is not None and seen[0] < 3.5 and seen[1] > 5, seen)
         pc.captured_windows = lambda: frozenset(); info("without leaving the strip out of the comparison", pause_seen(12)); pc.captured_windows = real
     pw_.DESKTOP_PLAYERS = players
-    s.play(("player.py", LINE)); time.sleep(2); move(AWAY, .1); click(); time.sleep(0.4); s.say(LINES[0])
+    s.play(("player.py", LINE)); time.sleep(2); front(); move(AWAY, .1); click(); time.sleep(0.4); s.say(LINES[0])
     m = middle(s.plate()); hover(m); click(); time.sleep(.08); click(); time.sleep(0.6); film("film-on")
     # a region without any space around it
     end(); s.controller.config.capture_region = [0, 0, W, H]; s.do(s.controller._emit_config() if hasattr(s.controller, "_emit_config") else asyncio.sleep(0))
