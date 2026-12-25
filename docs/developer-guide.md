@@ -308,7 +308,8 @@ a shell rebuild.
    [Subtitle discovery](#subtitle-discovery)). When the TMDb merge is on and a
    TMDb key is set, works in different languages can merge.
 4. **Selection.** The viewer picks a work and an episode. Selecting an episode
-   runs one exact lookup for that episode. The studio then lists Source and
+   runs one exact lookup for that episode. An episode without any file stays
+   selectable, so the viewer can use OCR. The studio then lists Source and
    Target results by opaque IDs. Choosing a Source reads it once to find a
    carried translation before the Target list is shown. If no source is
    configured or no title is found, **Translate on-screen subtitles** prepares
@@ -337,6 +338,13 @@ a shell rebuild.
    Late answers get a reading interval; after 15 seconds of backlog or 32 queued
    cues, the queue skips older work to catch up. Region changes, capture loss,
    and stopping discard pending work. This queue does not drive any file track.
+
+A session that starts with a chosen title puts it first in the watch history
+(`overlay/watch_history.py`), with the episode, the chosen files and the query
+that found it. Going back to a title runs that query again and then the same
+selection steps. The next episode comes from the listing at that time. Without
+TMDb a listing holds only episodes that have subtitles, so a listed later episode
+proves the next number, and a season with a gap does not lead to the next season.
 
 The two-file path answers two timing questions. Preparation relates the clocks
 in the two files. During playback, OCR establishes where the viewer is on the
@@ -648,6 +656,7 @@ Windows-managed data directory, see [Microsoft Store edition](microsoft-store.md
 | Configuration | `%APPDATA%\meowcal-sub-2\config.toml` |
 | Configuration backup, refreshed on each save | `%APPDATA%\meowcal-sub-2\config.bak.toml` |
 | Damaged configuration kept for inspection | `%APPDATA%\meowcal-sub-2\config.corrupt.toml` |
+| Watched titles | `%APPDATA%\meowcal-sub-2\watch-history.json` |
 | Runtime token (deleted when `serve` exits normally) | `%APPDATA%\meowcal-sub-2\runtime.json` |
 | TMDb cache | `%APPDATA%\meowcal-sub-2\tmdb_cache.json` |
 | Corrected subtitle copies | `%APPDATA%\meowcal-sub-2\subtitles\corrected` |

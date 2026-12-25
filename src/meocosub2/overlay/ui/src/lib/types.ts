@@ -220,6 +220,24 @@ export interface BackendSnapshot {
   config: BackendConfig;
 }
 
+/** A title the viewer started, and the last episode of it. */
+export interface WatchedTitle {
+  id: string;
+  query: string;
+  title: string;
+  mediaType: "movie" | "series";
+  year: number | null;
+  posterUrl: string | null;
+  /** The work in the open search results, null when it is not in them. */
+  workId: string | null;
+  matchId: string;
+  season: number | null;
+  episode: number | null;
+  next: { season: number; episode: number } | null;
+  sourceResultId: string | null;
+  targetResultId: string | null;
+}
+
 export interface WorkEpisodeItem {
   matchId: string;
   season: number | null;

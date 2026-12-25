@@ -34,12 +34,8 @@ export interface UIState {
   cursorIndex: number;
   /** Season/episode keys with a subtitle lookup in flight, for per-row progress. */
   hydrating: string[];
-  /**
-   * Episode keys whose own lookup already ran and found nothing. Repeating it
-   * sends the identical query for the identical answer, at the cost of a slot
-   * against the provider quota.
-   */
-  emptyLookups: string[];
+  /** The viewer asked for the watch history over the search results. */
+  browsingHistory: boolean;
   liveLines: LiveLine[];
   lastSubtitle: string;
   error: string | null;
@@ -66,7 +62,7 @@ const initial: UIState = {
   inspectingSource: false,
   cursorIndex: -1,
   hydrating: [],
-  emptyLookups: [],
+  browsingHistory: false,
   liveLines: [],
   lastSubtitle: "",
   error: null,
