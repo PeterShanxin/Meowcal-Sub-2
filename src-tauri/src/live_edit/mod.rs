@@ -49,7 +49,7 @@ impl LiveEdit {
         self.held.load(Ordering::SeqCst)
     }
 
-    /// Outline what can be dragged. Runs on the UI thread, like `hide`.
+    /// Let the region and the plate be dragged. Runs on the UI thread, like `hide`.
     pub fn show(&self, app: &AppHandle, plate: &SharedPlate) -> Result<(), String> {
         #[cfg(windows)]
         hands::show(app, plate, &self.held)?;
