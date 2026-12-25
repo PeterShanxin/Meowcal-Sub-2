@@ -13,6 +13,7 @@ from pydantic import BaseModel, TypeAdapter
 
 from meocosub2.config import default_config_path
 from meocosub2.config_store import replace_file
+from meocosub2.subtitle_sources.utils import canonical_imdb_id
 
 if TYPE_CHECKING:
     from meocosub2.overlay.controller import GuiController
@@ -74,7 +75,9 @@ def next_episode(
 
 
 def _is_same_title(watched: WatchedTitle, work: dict[str, Any]) -> bool:
-    for ours, theirs in ((watched.tmdbId, work["tmdbId"]), (watched.imdbId, work["imdbId"])):
+    # Sources write one IMDb id with or without its "tt" and leading zeros.
+    imdb_ids = (canonical_imdb_id(watched.imdbId), canonical_imdb_id(work["imdbId"]))
+    for ours, theirs in ((watched.tmdbId, work["tmdbId"]), imdb_ids):
         if ours and theirs:
             return ours == theirs
     return (watched.title.casefold(), watched.mediaType) == (

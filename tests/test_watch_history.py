@@ -113,6 +113,18 @@ def test_open_results_place_a_title_and_know_newer_episodes(tmp_path):
     assert (placed.next.season, placed.next.episode) == (1, 3)
 
 
+@pytest.mark.parametrize("theirs", ["tt0133093", "0133093", "133093"])
+def test_an_imdb_id_is_the_same_however_a_source_writes_it(tmp_path, theirs):
+    history = WatchHistory(tmp_path / "config.toml")
+    history.record(_state(_work("Lanterns", imdbId="133093"), "film:Lanterns"))
+    film = _work("Lanterns", imdbId=theirs)
+    assert history.titles([film])[0].workId == "work:Lanterns"
+    assert history.titles([_work("Lanterns", imdbId="tt1330930")])[0].workId is None
+
+    history.record(_state(film, "film:Lanterns"))
+    assert len(history.titles([])) == 1
+
+
 def test_only_a_chosen_title_is_remembered(tmp_path):
     history = WatchHistory(tmp_path / "config.toml")
     history.record(_state(_work(seasons={1: [1]}), None))
