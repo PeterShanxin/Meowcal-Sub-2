@@ -46,6 +46,21 @@ def run(pw):
         drag(edge, (edge[0] + c(12), edge[1] - c(12)), 0.8); time.sleep(1); print("region", r, s.controller.config.capture_region); move((60, 60)); s.shot("hands-region")
         at(17); m = middle(s.plate()); move(m, 0.4); until(s.opened, 2); time.sleep(0.4); drag(m, (W // 2, REGION[1] - c(170)), 1.2); time.sleep(0.6); s.shot("hands-strip"); print("place", s.controller.config.plate_position); move((60, 60))
         at(25); r = s.controller.config.capture_region; move((r[0] + r[2] // 2, r[1] + r[3] // 2), 0.4); time.sleep(3); s.shot("hands-hover"); move((60, 60))
+    if case.startswith("hover"):
+        seen = []; on = [True]
+        def look():
+            last = None
+            while on[0]:
+                r = s.controller.config.capture_region; h9 = max(r[3], r[2] * 9 // 16); top = max(0, r[1] + r[3] - h9); hh = r[1] + r[3] - top; now = []
+                for px, py in [(r[0] + r[2] * i // 4, r[1] + r[3] // 2) for i in (1, 2, 3)] + [(r[0] + r[2] * i // 4, top + hh // 4) for i in (1, 2, 3)]:
+                    t = ctypes.create_unicode_buffer(80); user.GetClassNameW(wintypes.HWND(owner((px, py))[1]), t, 80); now.append(t.value)
+                if now != last: seen.append((round(time.time() - began, 2), now)); last = now
+                time.sleep(0.02)
+        threading.Thread(target=look, daemon=True).start(); opens = 0
+        at(6)
+        while time.time() < began + 33:
+            r = s.controller.config.capture_region; move((r[0] + r[2] // 2, r[1] + r[3] // 2), 0.3); opens += until(s.opened, 1.5) is not None; time.sleep(0.5); move((60, 60), 0.3); until(lambda: not s.opened(), 3); time.sleep(0.2)
+        on[0] = False; print("OPENS", opens); print("ON TOP", seen)
     at(2.6 * len(FILE) + 1.5); s.do(s.controller.stop_session(), 30)
     shown = [(round(t - began, 1), x, src) for t, x, src in log if x]
     lines = list(dict.fromkeys(x for _, x, src in shown if src != "translated" and not x.startswith("AI")))
