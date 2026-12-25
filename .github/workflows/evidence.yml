@@ -1,0 +1,46 @@
+name: Temporary live edit evidence
+on: { push: { branches: [tmp/live-edit] } }
+permissions: { contents: read }
+env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1" }
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: tools }
+      - id: plan
+        shell: bash
+        run: cat tools/evidence/plan.txt >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with: { path: repo, ref: "${{ steps.plan.outputs.ref }}" }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "repo/src-tauri -> target", shared-key: "live-edit-${{ matrix.os }}", save-if: true }
+      - run: python -m pip install -q -e "repo[dev]" pillow
+      - name: Build the shell
+        shell: pwsh
+        working-directory: repo/src-tauri
+        run: |
+          New-Item resources/core -ItemType Directory -Force | Out-Null
+          foreach ($f in 'meowcal-core.exe','meowcal-core.json','LICENSE') { New-Item "resources/core/$f" -Force | Out-Null }
+          cargo build --locked
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Drive it
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333'
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
+          $env:OUT = "$env:RUNNER_TEMP\out"
+          & tools/evidence/run.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-${{ matrix.os }}", path: "${{ runner.temp }}/out", retention-days: 3, include-hidden-files: false }
