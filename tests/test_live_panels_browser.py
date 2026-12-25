@@ -128,6 +128,33 @@ def test_a_line_on_the_plate_is_not_replaced_by_the_sample(tmp_path):
         expect(plate.locator("#line")).to_have_text("Synthetic line")
 
 
+def test_a_style_sent_during_a_drag_does_not_keep_a_line_that_ended(tmp_path):
+    with _studio(_prepared_server(tmp_path), 900, 500) as page:
+        page.add_init_script(
+            """window.__TAURI__ = { event: { listen: async (name, handler) => {
+              if (name === "plate-held") window.held = (payload) => handler({ payload });
+            } } };"""
+        )
+        sent = []
+        page.route_web_socket("**/ws/app*", sent.append)
+        page.goto(urljoin(page.url, f"/overlay?token={TEST_TOKEN}"))
+        plate, line = page.locator("#plate"), page.locator("#line")
+
+        def say(text):
+            sent[-1].send(json.dumps({"type": "subtitle", "text": text, "source": "matched"}))
+
+        say("Synthetic line")
+        expect(line).to_have_text("Synthetic line")
+        page.evaluate("window.held(true)")
+        say("")
+        # The Style panel closes as a drag begins, and then sends the style once more.
+        sent[-1].send(json.dumps({"type": "style", "style": {"fontSize": 40}, "sample": False}))
+        expect(line).to_have_css("font-size", "40px")
+        expect(line).to_have_text("Synthetic line")
+        page.evaluate("window.held(false)")
+        expect(plate).to_have_class("plate is-empty")
+
+
 def test_the_language_changes_on_the_controls(tmp_path):
     with _live(tmp_path) as (server, page):
         change = AsyncMock(
