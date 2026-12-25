@@ -16,9 +16,9 @@ You can turn off individual subtitle sources and TMDb in Settings. Live screen t
 
 ## Files on your PC
 
-The app stores your settings, downloaded subtitles, edited copies, caches and logs under your Windows user account. Provider credentials are saved in the local configuration file as plain text. Logs can include search terms, titles, file names and errors. Running the backend in verbose mode can also save recognized dialogue and subtitle lines in the logs. Optional per-capture diagnostics send recognition data to the Studio on your own PC.
+The app stores your settings, the titles you watched last, downloaded subtitles, edited copies, caches and logs under your Windows user account. Provider credentials are saved in the local configuration file as plain text. Logs can include search terms, titles, file names and errors. Running the backend in verbose mode can also save recognized dialogue and subtitle lines in the logs. Optional per-capture diagnostics send recognition data to the Studio on your own PC.
 
-To stop capture, stop the session or quit the app. To clear saved credentials, remove them in Settings and save. After quitting, you can remove the app's own local files. The [user guide](../user-guide.md#stored-data-and-connections) describes the storage and log locations. Local changes do not remove information already sent to a subtitle service.
+To stop capture, stop the session or quit the app. To clear saved credentials, remove them in Settings and save. To remove a watched title, use its remove button on the start screen. After quitting, you can remove the app's own local files. The [user guide](../user-guide.md#stored-data-and-connections) describes the storage and log locations. Local changes do not remove information already sent to a subtitle service.
 
 ## Support and contact
 

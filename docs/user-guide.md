@@ -201,6 +201,23 @@ Each start asks for the capture region. Include the complete visible subtitle
 lines and exclude player controls and other text. Keep the Meowcal strip and its
 controls outside the region so OCR does not read the app's own translation.
 
+### Continue a title you watched (unreleased)
+
+The start screen lists the titles you watched under **Recently watched**, newest
+first, with the last episode of each.
+
+- **Next episode** finds that episode and opens its source subtitles. The button
+  crosses into the next season. A film, or the last listed episode, has none.
+- Choosing the title itself prepares the same episode with the same subtitle
+  files. If a file is no longer offered, choose another one.
+- After **Stop sync**, **Next episode** is also beside **Start OCR and sync**.
+- When an episode has no subtitle files, choose **Use on-screen OCR**.
+- **Recently watched** above the search results brings the list back.
+- **×** removes a title. The list holds the last 30 titles and stays on this PC.
+
+A title is added when a session starts. A session without a chosen title is not
+added.
+
 Closing the studio window stops the session and exits the app. The tray's
 **Exit** action does the same.
 
@@ -487,7 +504,7 @@ folder, then delete these folders:
 
 | Folder | Contents |
 | --- | --- |
-| `%APPDATA%\meowcal-sub-2` | Configuration, logs, corrected subtitles |
+| `%APPDATA%\meowcal-sub-2` | Configuration, watched titles, logs, corrected subtitles |
 | `%USERPROFILE%\.cache\meowcal-sub-2` | Downloaded subtitles |
 | `%LOCALAPPDATA%\com.meowcal.sub2` | Embedding model, WebView data |
 | `%LOCALAPPDATA%\Meowcal\Core\sub2` | Translation engine |

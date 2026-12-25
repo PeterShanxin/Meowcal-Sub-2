@@ -11,7 +11,10 @@ import type {
 } from "../lib/types";
 import { localizeError, localizeMessage, t } from "../i18n";
 import { LanguagePicker } from "./language-picker";
+import type { WatchHistory } from "../hooks/use-watch-history";
 import { DisclosureChevron, InfoChipRow, Kbd, PaletteTabs } from "./primitives";
+import { NextEpisodeButton, WatchHistoryList } from "./watch-history";
+import { WorkPoster } from "./work-poster";
 import { episodeHydrateKey, seasonHydrateKey } from "../state/mappers";
 
 interface PaletteProps {
@@ -23,6 +26,7 @@ interface PaletteProps {
   onTabChange: (v: PaletteTabId) => void;
   works: WorkItem[];
   totalWorksCount: number;
+  history: WatchHistory;
   titleMediaFilter: TitleMediaFilter;
   selectedSeasonFilters: number[];
   availableSeasonNumbers: number[];
@@ -61,7 +65,6 @@ interface PaletteProps {
   inspectingSource: boolean;
   searchStatusMessage: string | null;
   hydrating: string[];
-  emptyLookups: string[];
   errorMessage: string | null;
   /** The last title searched for, so an empty list can say it was searched. */
   searchedQuery: string;
@@ -83,6 +86,7 @@ export function Palette(props: PaletteProps): JSX.Element {
     onTabChange,
     works,
     totalWorksCount,
+    history,
     titleMediaFilter,
     selectedSeasonFilters,
     availableSeasonNumbers,
@@ -115,7 +119,6 @@ export function Palette(props: PaletteProps): JSX.Element {
     inspectingSource,
     searchStatusMessage,
     hydrating,
-    emptyLookups,
     errorMessage,
     searchedQuery,
     onRetrySearch,
@@ -362,8 +365,9 @@ export function Palette(props: PaletteProps): JSX.Element {
         />
       )}
 
-      {tab === "titles" && totalWorksCount > 0 && (
+      {tab === "titles" && totalWorksCount > 0 && !history.shown && (
         <TitleFilters
+          onShowHistory={history.titles.length > 0 ? () => history.browse(true) : null}
           mediaFilter={titleMediaFilter}
           selectedSeasons={selectedSeasonFilters}
           availableSeasons={availableSeasonNumbers}
@@ -393,7 +397,14 @@ export function Palette(props: PaletteProps): JSX.Element {
         }}
         style={{ maxHeight: compact ? 280 : 420, overflow: "auto", position: "relative" }}
       >
-        {tab === "titles" && (
+        {tab === "titles" && history.shown && (
+          <WatchHistoryList
+            history={history}
+            cursorIndex={cursorIndex}
+            hasResults={totalWorksCount > 0}
+          />
+        )}
+        {tab === "titles" && !history.shown && (
           <div
             className={`results-shell ${listSearching && works.length > 0 ? "is-refreshing" : ""}`}
           >
@@ -413,7 +424,6 @@ export function Palette(props: PaletteProps): JSX.Element {
                 searching={searching}
                 searchStatusMessage={searchStatusMessage}
                 hydrating={hydrating}
-                emptyLookups={emptyLookups}
                 emptyHint={
                   totalWorksCount > 0
                     ? t("No titles match these filters")
@@ -495,6 +505,7 @@ export function Palette(props: PaletteProps): JSX.Element {
                 onClick={() => onTabChange("target")}
               />
             )}
+            <NextEpisodeButton history={history} />
             <button
               type="button"
               className="accent-button"
@@ -653,6 +664,7 @@ function TitleFilters({
   onMediaFilterChange,
   onToggleSeason,
   onClearSeasons,
+  onShowHistory,
 }: {
   mediaFilter: TitleMediaFilter;
   selectedSeasons: number[];
@@ -664,6 +676,7 @@ function TitleFilters({
   onMediaFilterChange: (filter: TitleMediaFilter) => void;
   onToggleSeason: (seasonNumber: number) => void;
   onClearSeasons: () => void;
+  onShowHistory: (() => void) | null;
 }): JSX.Element {
   const filters: Array<{ id: TitleMediaFilter; label: string }> = [
     { id: "all", label: t("All") },
@@ -705,6 +718,11 @@ function TitleFilters({
               ? t("{count} shown", { count: totalCount })
               : t("{shown} of {total}", { shown: filteredCount, total: totalCount })}
           </span>
+        )}
+        {onShowHistory && !searching && (
+          <button type="button" className="watched-button" data-chip onClick={onShowHistory}>
+            {t("Recently watched")}
+          </button>
         )}
       </div>
       {showSeasons && (
@@ -830,7 +848,6 @@ function WorkList({
   searching,
   searchStatusMessage,
   hydrating,
-  emptyLookups,
   emptyHint,
 }: {
   items: WorkItem[];
@@ -852,7 +869,6 @@ function WorkList({
   searching: boolean;
   searchStatusMessage: string | null;
   hydrating: string[];
-  emptyLookups: string[];
   emptyHint?: string;
 }): JSX.Element {
   if (items.length === 0) {
@@ -872,7 +888,6 @@ function WorkList({
   }
 
   const busy = new Set(hydrating);
-  const alreadyLookedUp = new Set(emptyLookups);
   const rows = flattenNavRows(items, expandedWorkId, expandedSeasonNumber);
   const rowIndexByKey = new Map<string, number>();
   rows.forEach((row, index) => {
@@ -946,10 +961,6 @@ function WorkList({
                               ep.episode != null
                                 ? episodeHydrateKey(work.id, season.seasonNumber, ep.episode)
                                 : null;
-                            // Its own lookup already ran and came back with nothing.
-                            // Offering it again would spend a request to be told so twice.
-                            const settledEmpty =
-                              hydrateKey != null && alreadyLookedUp.has(hydrateKey);
                             return (
                               <EpisodeRow
                                 key={`skep-${ep.matchId}`}
@@ -960,8 +971,7 @@ function WorkList({
                                 skeleton
                                 // Nothing to offer while the sweep above is
                                 // already asking after this episode.
-                                hydratable={ep.episode != null && !settledEmpty && !seasonBusy}
-                                exhausted={settledEmpty}
+                                hydratable={ep.episode != null && !seasonBusy}
                                 busy={hydrateKey != null && busy.has(hydrateKey)}
                                 rowIndex={epRowIndex}
                                 onClick={() =>
@@ -979,6 +989,10 @@ function WorkList({
                               subtitles={ep.subtitlesCount}
                               picked={picked}
                               focused={cursorIndex === epRowIndex}
+                              // Its own lookup ran and came back with nothing.
+                              exhausted={
+                                ep.subtitlesCount === 0 && ep.matchId.startsWith("hydrated:")
+                              }
                               busy={
                                 ep.episode != null &&
                                 busy.has(
@@ -1019,13 +1033,6 @@ function WorkRow({
   onClick: () => void;
   rowIndex: number;
 }): JSX.Element {
-  const [posterFailed, setPosterFailed] = useState(false);
-  const posterUrl = work.posterUrl && !posterFailed ? work.posterUrl : null;
-
-  useEffect(() => {
-    setPosterFailed(false);
-  }, [work.posterUrl]);
-
   return (
     <Row
       selected={selected}
@@ -1035,18 +1042,7 @@ function WorkRow({
       className="work-row"
       expanded={work.expandable ? expanded : undefined}
     >
-      <div className={`work-poster ${posterUrl ? "has-image" : ""}`} aria-hidden>
-        {posterUrl && (
-          <img
-            src={posterUrl}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            onError={() => setPosterFailed(true)}
-          />
-        )}
-        {!posterUrl && <span>{work.mediaType === "movie" ? t("MOV") : t("TV")}</span>}
-      </div>
+      <WorkPoster url={work.posterUrl} mediaType={work.mediaType} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
           {work.expandable && <DisclosureChevron open={expanded} />}
@@ -1200,7 +1196,7 @@ function EpisodeRow({
           {t("No subtitles found")}
         </span>
       )}
-      {focused && !busy && !exhausted && <Kbd>{skeleton ? t("Search") : "↵"}</Kbd>}
+      {focused && !busy && <Kbd>{skeleton ? t("Search") : "↵"}</Kbd>}
     </button>
   );
 }

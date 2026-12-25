@@ -5,6 +5,8 @@
 The next app release candidate bundles Meowcal Core 0.3.7. This entry describes
 the candidate. The currently published Sub 2 release is v0.4.3.
 
+- The start screen lists what you watched last. Choose a title to prepare the same episode with the same subtitle files, or **Next episode** to go straight to the next one. After **Stop sync**, **Next episode** is beside **Start OCR and sync**. The list stays on this PC, and you can remove a title from it.
+- An episode without any subtitle file can now be chosen and watched with on-screen OCR.
 - While a session runs, only the subtitle strip stays on screen. The dot in the corner is gone: move the pointer to the capture region or over the strip to open the timing, region, style, language and stop controls. They also show for a few seconds when a session starts. The tray's **Open App** and Alt+Tab open them too.
 - Move and resize the capture region while you watch: drag the frame that appears around it with the controls. Clicks inside it still reach the player.
 - Drag the subtitle strip to where you want to read it. The app remembers the place. A double-click, or **Reset position** under **Style**, puts it back beside the region.

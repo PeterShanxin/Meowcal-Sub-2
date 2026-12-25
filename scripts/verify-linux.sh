@@ -41,6 +41,7 @@ browser_tests=(
   tests/test_live_panels_browser.py
   tests/test_studio_browser.py
   tests/test_subtitle_editor_browser.py
+  tests/test_watch_history_browser.py
 )
 scratch="$(mktemp -d)" || exit 1
 trap 'rm -rf -- "$scratch"' EXIT

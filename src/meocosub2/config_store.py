@@ -67,7 +67,7 @@ def _read(path: Path) -> dict[str, Any]:
     return document
 
 
-def _replace(path: Path, write: Callable[[BinaryIO], object]) -> None:
+def replace_file(path: Path, write: Callable[[BinaryIO], object]) -> None:
     """Publish a complete file or keep the previous one."""
     # A linked settings file stays a link.
     target = path.resolve()
@@ -88,7 +88,7 @@ def _refresh_backup(path: Path) -> None:
         content = path.read_bytes()
         if backup.is_file() and backup.read_bytes() == content:
             return
-        _replace(backup, lambda handle: handle.write(content))
+        replace_file(backup, lambda handle: handle.write(content))
     except OSError as error:
         logger.warning("Could not refresh the settings backup (%s)", type(error).__name__)
 
@@ -133,7 +133,7 @@ def _recover(path: Path) -> dict[str, Any]:
         return {}
     try:
         # Write it now: nothing guarantees a later save.
-        _replace(path, lambda handle: tomli_w.dump(document, handle))
+        replace_file(path, lambda handle: tomli_w.dump(document, handle))
     except OSError as error:
         logger.warning("Could not write the recovered settings (%s)", type(error).__name__)
     logger.warning("Restored the settings from the backup")
@@ -146,7 +146,7 @@ def save_document(path: Path, document: dict[str, Any]) -> None:
         for unread in _unread.get(path, []):
             _require_unusable(unread)
         _unread.pop(path, None)
-        _replace(path, lambda handle: tomli_w.dump(document, handle))
+        replace_file(path, lambda handle: tomli_w.dump(document, handle))
     except OSError as error:
         logger.warning("Could not save the settings (%s)", type(error).__name__)
         raise SettingsSaveError(

@@ -74,8 +74,10 @@ from meocosub2.overlay.target_language import (
 from meocosub2.overlay.title_identity import (
     collect_hydratable_episode_results,
     episode_match_belongs_to_work,
+    episode_without_subtitles,
 )
 from meocosub2.overlay.translation_warmup import TranslationWarmup
+from meocosub2.overlay.watch_history import WatchHistory
 from meocosub2.prefill import fill_before_the_session
 from meocosub2.subtitle_sources import (
     AggregatedEpisode,
@@ -196,6 +198,7 @@ class GuiController:
         self.config = config
         self._emit_app_event = app_event_emitter
         self._config_path = config_path
+        self.watch_history = WatchHistory(config_path)
         self._lock = asyncio.Lock()
         self._sync_task: asyncio.Task[None] | None = None
         self._live: LiveSession | None = None
@@ -569,22 +572,9 @@ class GuiController:
             }
 
         results_by_episode = collect_hydratable_episode_results(catalogs, work, query_title, season)
-        if not results_by_episode:
-            log_event(
-                "search.episode_hydrate.empty",
-                layer="backend",
-                correlation_id=correlation_id,
-                work_id=work_id,
-                season=season,
-                episode=episode,
-            )
-            return {
-                "hydrated": False,
-                "matchId": None,
-                "results": self._state.search_results,
-                "matches": self._state.search_matches,
-                "works": self._state.search_works,
-            }
+        if work is not None:
+            # An episode without a subtitle file can still be watched with OCR.
+            results_by_episode.setdefault(episode, [])
 
         all_matches = [match for item in catalogs for match in item.matches]
         match_id: str | None = None
@@ -643,7 +633,7 @@ class GuiController:
             hydrated_episodes=len(results_by_episode),
         )
         return {
-            "hydrated": match_id is not None,
+            "hydrated": bool(results_by_episode.get(episode)),
             "matchId": match_id,
             "results": self._state.search_results,
             "matches": self._state.search_matches,
@@ -826,7 +816,11 @@ class GuiController:
             result for result in self._search_catalog.results if result.match_id == match_id
         ]
         if not appended:
-            if match_results:
+            if target_work is not None and existing_match is None:
+                self._search_catalog.matches.append(
+                    episode_without_subtitles(target_work, match_id, season, episode)
+                )
+            if match_results or existing_match is None:
                 self._search_catalog.works = [
                     self._replace_work_episode(
                         work, match_id, title, season, episode, match_results
@@ -911,10 +905,14 @@ class GuiController:
         results: list[AggregatedSubtitleResult],
     ) -> AggregatedWork:
         providers = tuple(sorted({result.provider for result in results}))
+        listed = (ep for item in work.seasons for ep in item.episodes)
+        listed_title = next(
+            (ep.title for ep in listed if (ep.season, ep.episode) == (season, episode)), ""
+        )
         hydrated = AggregatedEpisode(
             season=season,
             episode=episode,
-            title=results[0].title if results else "",
+            title=results[0].title if results else listed_title,
             match_id=match_id,
             year=results[0].year if results else work.year,
             subtitles_count=len(results),
@@ -1584,6 +1582,7 @@ class GuiController:
                     resolution,
                     prefer_windows=not runtime.source_candidates,
                 )
+        self.watch_history.record(self.state_snapshot())
         log_event(
             "ocr.engine.ready",
             layer="backend",
