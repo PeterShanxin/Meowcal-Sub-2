@@ -136,8 +136,12 @@ class Stage:
         self.player = None
         if player: self.play(player, topmost)
         user.ShowWindow(user.FindWindowW("Shell_TrayWnd", None), 0)
-        subprocess.run(["taskkill", "/f", "/im", "StartMenuExperienceHost.exe"], capture_output=True)
+        # A fresh ARM64 runner still shows the first-run privacy page over everything.
+        for name in ("StartMenuExperienceHost", "WWAHost", "UserOOBEBroker", "FirstLogonAnim", "msoobe", "CloudExperienceHostBroker"): subprocess.run(["taskkill", "/f", "/im", name + ".exe"], capture_output=True)
         time.sleep(1.5)
+        for spot in ((80, 100), (user.GetSystemMetrics(0) // 2, user.GetSystemMetrics(1) // 2)):
+            pid, h = owner(spot); t = ctypes.create_unicode_buffer(200); user.GetClassNameW(wintypes.HWND(h), t, 200)
+            info(f"on top at {spot}", (t.value, subprocess.run(["tasklist", "/fi", f"pid eq {pid}", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.strip()))
         self.exe = self.repo / "src-tauri/target/debug/meowcal-sub-2-shell.exe"
         self.child = subprocess.Popen([str(self.exe)], env=dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={self.CDP}"))
 

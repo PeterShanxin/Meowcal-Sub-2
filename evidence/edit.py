@@ -21,7 +21,7 @@ box = lambda r: (r[0], r[1], r[0] + r[2], r[1] + r[3])
 
 class Watch(threading.Thread):
     """Grab the region as the backend does, all the time, and compare it with the player alone."""
-    def __init__(self, base): super().__init__(daemon=True); self.base, self.on, self.worst, self.count = base, True, (0, None), 0; self.start()
+    def __init__(self, base): super().__init__(daemon=True); self.base, self.on, self.worst, self.count, self.seen = base, True, (0, None), 0, []; self.start()
     def run(self):
         import mss
         with mss.mss() as grabber:
@@ -30,9 +30,11 @@ class Watch(threading.Thread):
                 image = Image.frombytes("RGB", image.size, image.bgra, "raw", "BGRX"); self.count += 1
                 if r != region(): continue
                 off = ImageStat.Stat(ImageChops.difference(image, self.base.crop(box(r)))).mean; off = sum(off) / 3
+                if off > 0.05:
+                    self.seen.append(("black" if not image.getbbox() else round(off, 2), r, results[-1][0]))
+                    if image.getbbox(): image.save(s.out / f"seen-{len(self.seen)}.png")
                 if off > self.worst[0]:
                     self.worst = (off, r)
-                    if off > 0.05: image.save(s.out / "seen-in-region.png")
 
 
 def leave(): move(AWAY, 0.2); return until(lambda: seen_rect(s.main) is None and not hands(), 14)
@@ -64,7 +66,7 @@ def run(pw):
     check("the controls are back after it", s.opened() is not None or hover((r3[0] + 20, r3[1] - c(4))) is not None)
     # the strip
     p = s.plate(); m = middle(p); check("the strip opens them", (leave(), hover(m))[1] is not None); s.shot("strip-open")
-    target = (W // 2 - c(200), c(260)); drag(m, target, 1.0); time.sleep(0.5); q = s.plate(); s.shot("strip-moved")
+    target = (W // 2 - c(200), int(H * 0.2)); drag(m, target, 1.0); time.sleep(0.5); q = s.plate(); s.shot("strip-moved")
     check("the strip goes where it is dragged", abs(middle(q)[0] - target[0]) <= 3 and abs(middle(q)[1] - target[1]) <= 3, (q, target))
     check("the place is saved", s.controller.config.plate_position is not None, s.controller.config.plate_position)
     check("the region stays", region() == r3); check("the player still has the keyboard", user.GetForegroundWindow() == fg)
@@ -89,7 +91,7 @@ def run(pw):
     # to the bottom edge, where the strip has no room below
     leave(); hover((r[0] + 20, r[1] - c(4))); edge = (r[0] + r[2] // 4, r[1] - c(4)); drag(edge, (edge[0], H), 0.8); time.sleep(0.9); r = region(); p = s.plate(); s.shot("region-at-bottom")
     check("the region stops at the edge of the screen, with the strip above", r[1] + r[3] == H and p[3] <= r[1], (r, p))
-    watch.on = False; watch.join(); check("nothing of ours was ever in the region", watch.worst[0] < 0.05, (watch.worst, watch.count))
+    watch.on = False; watch.join(); check("nothing of ours was ever in the region", watch.worst[0] < 0.05, (watch.count, watch.seen[:40]))
     # the capture selector: nothing of ours on its still
     leave(); hover((r[0] + r[2] // 3, r[1] + r[3] // 2)); move(s.at("选区"), 0.3); time.sleep(0.2); click(); sel = s.names["Select Capture Area"]
     check("the selector opens", until(lambda: user.IsWindowVisible(wintypes.HWND(sel)), 8) is not None); time.sleep(1.2); s.shot("selector"); check("without the outlines", not hands(), hands())
