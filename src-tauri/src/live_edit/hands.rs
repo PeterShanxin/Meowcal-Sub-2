@@ -81,7 +81,10 @@ pub fn show(app: &AppHandle, plate: &SharedPlate, held: &Arc<AtomicBool>) -> Res
 pub fn hide() {
     // Not in the cell while its windows go, which reports the pointer as lost.
     let hands = HANDS.with(|cell| cell.take());
-    drop(hands);
+    if let Some(mut hands) = hands {
+        // The page must not go on holding its line.
+        let _ = hands.cancel();
+    }
 }
 
 /// What the pointer would drag from here.

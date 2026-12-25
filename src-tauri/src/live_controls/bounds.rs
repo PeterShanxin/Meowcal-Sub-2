@@ -45,12 +45,37 @@ impl Spots {
 }
 
 /// On the side of the plate away from the capture region, or beside the plate
-/// where that side has no room. They cover the plate when nothing else is left.
+/// where that side has no room. Without room there they go beside the region, and
+/// when nothing else is left they cover the plate.
 fn beside_plate(placed: &PlacedPlate) -> Rect {
     let plate = placed.reserved_rect();
     let below = plate.y >= placed.anchor.region_rect().y;
     let places = around(placed, plate, below);
-    first_free(placed, places).unwrap_or_else(|| places[0].kept_in(inside_the_edge(placed)))
+    first_free(placed, places)
+        .or_else(|| beside_region(placed))
+        .unwrap_or_else(|| off_the_region(placed, places))
+}
+
+/// Over the plate, or at the top or bottom of the screen. Only a region that
+/// leaves no row free is covered.
+fn off_the_region(placed: &PlacedPlate, places: [Rect; 4]) -> Rect {
+    let within = inside_the_edge(placed);
+    let level = places[0].kept_in(within);
+    let top = Rect {
+        y: within.y,
+        ..level
+    };
+    let bottom = Rect {
+        y: within.y + within.height - level.height,
+        ..level
+    };
+    let region = placed.anchor.region_rect();
+    places
+        .map(|at| at.kept_in(within))
+        .into_iter()
+        .chain([top, bottom])
+        .find(|at| !at.overlaps(region))
+        .unwrap_or(level)
 }
 
 /// Above the region, clear of the player's own controls, or where there is room.
@@ -278,6 +303,22 @@ mod tests {
         assert_eq!(spots.by_plate.y, 100 - 8 - 44);
         assert_eq!(spots.by_region.y + 44, 700 - 10 - 8);
         assert!(!spots.by_region.overlaps(region.grown(10)));
+    }
+
+    #[test]
+    fn stay_off_a_wide_region_next_to_a_narrow_plate() {
+        let mut placed = placed([0, 400, 1400, 300], 200.0);
+        placed.drag_to(Rect {
+            x: 1500,
+            y: 500,
+            width: 200,
+            height: 70,
+        });
+        let spots = Spots::of(&placed);
+        for controls in [spots.by_plate, spots.by_region] {
+            assert!(!controls.overlaps(placed.anchor.region_rect()));
+            assert!(!controls.overlaps(spots.plate));
+        }
     }
 
     #[test]
