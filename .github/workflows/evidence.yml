@@ -1,0 +1,29 @@
+name: Evidence simpler settings
+on:
+  push:
+    branches: [tmp/simpler-settings]
+permissions:
+  contents: read
+jobs:
+  film:
+    permissions: { contents: write }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml }
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq fonts-noto-cjk ffmpeg
+          python -m pip install -q -e '.[dev]' pillow
+          python -m playwright install chromium
+          git worktree add -q ../before origin/main
+      - run: PYTHONPATH=../before/src python evidence/shots.py before out
+      - run: python evidence/shots.py after out
+        if: always()
+      - if: always()
+        run: |
+          rm -rf out/raw; cd out; git init -q; git add -A
+          git -c user.name="LI SHANXIN" -c user.email="128674037+PeterShanxin@users.noreply.github.com" commit -qm "temp: shots"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/tmp/simpler-settings-out
