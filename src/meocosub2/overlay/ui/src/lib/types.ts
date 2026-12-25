@@ -128,8 +128,6 @@ export interface BackendConfig {
     opensubtitles: {
       enabled: boolean;
       apiKey: string;
-      username: string;
-      password: string;
       enableOrgFallback: boolean;
     };
     subdl: { enabled: boolean; apiKey: string };
@@ -143,7 +141,7 @@ export interface BackendConfig {
     ocrLanguage: string;
     ocrEngine: "auto" | "windows" | "ppOcrV6";
   };
-  matching: { fuzzyThreshold: number; windowSize: number };
+  matching: { fuzzyThreshold: number; windowSize: number; windowBackward: number };
   translation: {
     timeoutS: number;
   };

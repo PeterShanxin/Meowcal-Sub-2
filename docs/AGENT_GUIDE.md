@@ -101,7 +101,7 @@ protocol. Change those documents in the same PR as the behavior.
 - If OpenSubtitles returns 0 results → grep `OS /subtitles params=` to confirm the
   language codes (`zh-cn` for Simplified Chinese, `zh-tw` for Traditional) and
   `parent_feature_id` are present.
-- `[debug] mode = true` (**Settings → Debug**) makes the running session send a
+- `[debug] mode = true` (**Settings → Diagnostics**) makes the running session send a
   `debug` event per capture iteration on `/ws/app`. The studio does not render
   these events; read them from the WebSocket.
 - The studio requires a per-run token. Read it from `%APPDATA%/meowcal-sub-2/runtime.json` and send it as `X-Meowcal-Token`, or open `/?token=...`. Unauthenticated requests get 401, foreign origins 403.

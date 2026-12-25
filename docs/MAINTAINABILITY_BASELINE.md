@@ -52,6 +52,7 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `overlay/ui/src/components/variants/settings.tsx` | 1355 | 444 | Give each section its own file, and drop the controls for technical values. What is shared between them is in `settings-controls.tsx`. |
 | `overlay/ui/src/app.tsx` | 1740 | 1767 | Give the search, selection and keyboard paths to the watch history. Its state is in `hooks/use-watch-history.ts`. |
 | `overlay/ui/src/components/palette.tsx` | 1484 | 1480 | Move the poster to `work-poster.tsx` and list the watched titles from `watch-history.tsx`. |
 | `overlay/controller.py` | 2081 | 2080 | Keep an episode without subtitles selectable, and record the title of a session that starts. |

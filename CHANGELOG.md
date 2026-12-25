@@ -28,7 +28,10 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - Without a subtitle file, a caption that appears in two steps is translated as one line. The strip no longer shows the first half on its own and then the full line.
 - Without a subtitle file, a channel logo or watermark next to the captions is no longer translated again in every pause. It can still appear during the first few lines.
 - Without a subtitle file, translation between Chinese and English keeps the names of people and places the same from line to line. A name settles after it has appeared once or twice, so its first lines can still differ. These sessions also no longer leave out an occasional line or show part of the instructions sent to the translation model.
-- Choose from 38 local translation targets in the studio or Capture settings. Search by language name or code. Changing the source selects its subtitle reader. Translation quality varies by pair.
+- Settings are shorter. **Matching**, **Capture** and the raw overlay values are gone; what remains is **General**, **Subtitle sources**, **Translation**, **Subtitle style**, **Check & Repair**, **Updates** and **Diagnostics**. The app uses its own values for the capture interval, matching and time limits. If you changed one of them, your value stays in use until you choose **Restore defaults** under **Translation**.
+- **Settings → Subtitle style** shows a preview and has the same choices as the live controls: text size, text color, background and opacity.
+- **Settings → Translation → Subtitle recognition** replaces **OCR engine**: **Automatic**, **Lighter (Windows OCR)** or **More accurate (PP-OCRv6)**.
+- Choose from 38 local translation targets in the studio or Translation settings. Search by language name or code. Changing the source selects its subtitle reader. Translation quality varies by pair.
 - **Settings → Check & Repair** checks translation, acceleration, subtitle recognition and subtitle matching. It shows live progress, restores available local copies first, and offers downloads for remaining issues. On supported devices you can also install acceleration here after skipping the first offer.
 - When the screen reader gets several characters of a line wrong, live translation no longer stays blank for that line and the ones after it.
 - Local translation measures performance and chooses between CPU, GPU, and a
@@ -67,7 +70,10 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - 没有字幕文件时，分两步出现的字幕会当成一句来翻译，不再先单独显示半句、再出整句。
 - 没有字幕文件时，字幕旁边的台标或水印不会再在每次停顿时反复翻译，只在开头几句可能出现。
 - 没有字幕文件时，中英互译会让人名、地名前后译得一致。名字出现一两次后译名才定下来，所以头一两句仍可能不同。同时修复偶尔漏掉一句，或把发给翻译模型的说明文字显示出来的问题。
-- 工作室和画面捕获设置可选择 38 种本地翻译目标语言和变体，支持按名称或代码搜索。更改原文语言会选用对应的字幕识别器。翻译质量随语言组合而异。
+- 设置精简了。**匹配**、**画面捕获**和一长串浮层数值不再出现，现在只有**通用**、**字幕来源**、**翻译**、**字幕样式**、**检查与修复**、**更新**和**诊断**。截图间隔、匹配和时限由应用自己决定。你以前改过的数值会继续生效，想还原就在**翻译**里点**恢复默认**。
+- **设置 → 字幕样式**带预览，选项和实时控制栏一样：字号、文字颜色、背景和不透明度。
+- **设置 → 翻译 → 字幕识别**取代了**文字识别引擎**，可选**自动**、**更省资源（Windows OCR）**或**更准确（PP-OCRv6）**。
+- 工作室和翻译设置可选择 38 种本地翻译目标语言和变体，支持按名称或代码搜索。更改原文语言会选用对应的字幕识别器。翻译质量随语言组合而异。
 - **设置 → 检查与修复**可检查翻译、翻译加速、字幕识别和字幕匹配。界面显示实时进度，优先使用本机副本修复，仍缺文件时再询问是否下载。支持加速的设备此前若跳过安装，也能在这里补装。
 - 屏幕文字认错几个字时，实时翻译不会再让这一句和后面几句一直空着。
 - 本地翻译会实测性能，在 CPU、GPU 和受支持的 NPU 之间选择。在速度够用的选项中，优先选占用 CPU 和内存最少的。旧版升级后，如果设备可用的加速组件尚未安装，点**开始识别并同步**并确认选区后，应用会对该组件提示一次。点**跳过并开始**即可用现有配置继续。
