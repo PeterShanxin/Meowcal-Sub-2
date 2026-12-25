@@ -51,11 +51,13 @@ def places(base, shown):
         s.shot(f"{case}-{'on' if shown else 'off'}-{name.split()[-1]}-open")
 
 
-def pick_switch(on):
-    s.studio.get_by_role("button", name="打开设置", exact=True).first.click(); time.sleep(0.8)
+def pick_switch(on, watching=False):
+    if watching:
+        r = s.controller.config.capture_region; hover((r[0] + r[2] // 3, r[1] + r[3] // 2)); move(s.at("样式"), 0.3); time.sleep(0.2); click(); time.sleep(0.6); move(s.at("更多设置"), 0.3); time.sleep(0.2); click(); time.sleep(1.5)
+    else: s.studio.get_by_role("button", name="打开设置", exact=True).first.click(); time.sleep(0.8)
     d = s.studio.get_by_role("dialog").first; d.get_by_role("button", name="字幕浮层样式", exact=True).click(); time.sleep(0.5)
     if on is not None:
-        it = d.get_by_role("switch", name="在录屏和串流中显示浮窗"); info("switch was", it.is_checked()); changed = it.is_checked() != on
+        it = d.get_by_role("checkbox", name="在录屏和串流中显示浮窗"); info("switch was", it.is_checked()); changed = it.is_checked() != on
         if it.is_checked() != on:
             it.focus(); key(0x20) if user.GetForegroundWindow() == s.main else it.press("Space"); time.sleep(0.4)
         s.studio.screenshot(path=str(s.out / f"settings-{case}-{'on' if on else 'off'}.png"))
@@ -71,10 +73,11 @@ def end(): s.do(s.controller.stop_session()); time.sleep(1.8)
 
 
 def film(name):
-    s.play(("player.py", LINE)) if False else None
-    leave(); time.sleep(0.4); r = Recorder((W // 2 - c(620), 0, W // 2 + c(620), H), 12); time.sleep(0.8)
+    still = os.environ.pop("STILL", None); s.play(("player.py", LINE)); time.sleep(2.5); move(AWAY, .1); click()
+    if still: os.environ["STILL"] = still
+    leave(); time.sleep(0.4); r = Recorder((0, 0, W, H), 10); time.sleep(0.8)
     m = middle(s.plate()); move(m, 0.7); time.sleep(0.8); drag(m, HIGH, 1.6); time.sleep(0.5); move((HIGH[0] + c(480), HIGH[1] + c(260)), 0.7); time.sleep(0.4); s.say(LINES[1]); time.sleep(2.0); s.say(LINES[2]); time.sleep(1.6); r.save(s.out / name)
-    m = middle(s.plate()); hover(m); click(); time.sleep(.08); click(); time.sleep(0.6); s.say(LINES[0])
+    m = middle(s.plate()); hover(m); click(); time.sleep(.08); click(); time.sleep(0.6); s.say(LINES[0]); s.play(("player.py", LINE)); time.sleep(2); move(AWAY, .1); click(); time.sleep(0.4)
 
 
 def pause_seen(limit=16):
@@ -110,8 +113,8 @@ def run(pw):
             leave(); time.sleep(0.4); info(f"before, {name}: a capture shows", ours(base))
         m = middle(s.plate()); hover(m); click(); time.sleep(.08); click(); time.sleep(0.6); film("film-before"); return
     places(base, False); m = middle(s.plate()); hover(m); click(); time.sleep(.08); click(); time.sleep(0.6); film("film-off")
-    end(); check("stopped, the studio is back in captures", affinity(s.main) == 0, hex(affinity(s.main)))
-    pick_switch(True); user.SetCursorPos(*AWAY); click(); begin(); check("the session has it in captures", affinity(s.strip) == 0)
+    pick_switch(True, watching=True); time.sleep(1.5); s.say(LINES[0]); check("back in the session it is in captures", user.IsWindowVisible(wintypes.HWND(s.strip)) and affinity(s.strip) == 0, hex(affinity(s.strip)))
+    end(); check("stopped, the studio is in captures", affinity(s.main) == 0, hex(affinity(s.main))); user.SetCursorPos(*AWAY); click(); begin(); check("the next session has it there too", affinity(s.strip) == 0)
     places(base, True)
     # a pause, with the strip over the picture that is watched
     os.environ["PAUSE"] = str(s.out / "pause"); s.play(("picture.py", LINE)); time.sleep(4); move(AWAY, .1); click(); time.sleep(0.5); s.shot("pause-scene")
