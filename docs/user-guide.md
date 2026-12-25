@@ -344,8 +344,8 @@ moment after the pointer moves away. You can also choose **Open App** in the tra
 menu, or switch to Meowcal Sub 2 with Alt+Tab. The controls then stay open until
 you go back to the player, and Tab and Enter work in them.
 
-While the controls are open, the region and the strip have an outline and can be
-dragged:
+While the controls are open, a frame shows around the region. You can drag both the
+region and the strip:
 
 - Drag the **frame around the region** to move it. Its corners and the thicker
   marks in the middle of each side resize it. Clicks inside the frame still go to
@@ -356,7 +356,7 @@ dragged:
 
 Both stay on the screen they are on. To change screens, use **Region**.
 
-The outlines do not appear in screenshots and screen recordings. Neither does a
+The frame does not appear in screenshots and screen recordings. Neither does a
 strip placed high over the picture, in the area the app watches to notice a pause.
 
 Lines from the subtitle file are upright. A line that the local model translated
