@@ -30,6 +30,22 @@ def collect_hydratable_episode_results(
     return results_by_episode
 
 
+def episode_without_subtitles(
+    work: AggregatedWork, match_id: str, season: int, episode: int
+) -> AggregatedTitleMatch:
+    return AggregatedTitleMatch(
+        id=match_id,
+        title="",
+        year=work.year,
+        imdb_id=None,
+        tmdb_id=None,
+        media_type="episode",
+        season=season,
+        episode=episode,
+        parent_title=work.title,
+    )
+
+
 def episode_match_belongs_to_work(
     match: AggregatedTitleMatch,
     work: AggregatedWork | None,

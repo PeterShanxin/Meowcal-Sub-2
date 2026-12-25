@@ -31,6 +31,7 @@ from meocosub2.overlay.controller import GuiController
 from meocosub2.overlay.live_routes import live_router
 from meocosub2.overlay.runtime_report import router as runtime_report_router
 from meocosub2.overlay.subtitle_editor import editor_router
+from meocosub2.overlay.watch_history import watch_history_router
 
 STATIC_DIR = Path(__file__).parent / "static"
 logger = logging.getLogger(__name__)
@@ -127,6 +128,7 @@ class OverlayServer:
         self.app.include_router(editor_router(self.controller))
         self.app.include_router(repair_router(self.controller))
         self.app.include_router(live_router(self.controller, self.broadcast_app_event))
+        self.app.include_router(watch_history_router(self.controller))
         self.app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
         @self.app.middleware("http")

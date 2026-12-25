@@ -17,8 +17,10 @@ import { useAssetRepair } from "./hooks/use-asset-repair";
 import { useAutomaticStart } from "./hooks/use-automatic-start";
 import { useAppWebSocket } from "./hooks/use-ws";
 import { useKeybinds } from "./hooks/use-keybinds";
+import { useWatchHistory } from "./hooks/use-watch-history";
 import { isTauri, tauri } from "./hooks/use-tauri";
 import { displayName } from "./i18n/language-names";
+import { historyAction, moveInHistory } from "./lib/watch-history";
 import { localizeError, setUiLanguage, t, useLocale } from "./i18n";
 import { store, useStore } from "./state/store";
 import {
@@ -77,7 +79,6 @@ export function App(): JSX.Element {
   const selectedTargetId = useStore((s) => s.selectedTargetId);
   const cursorIndex = useStore((s) => s.cursorIndex);
   const hydrating = useStore((s) => s.hydrating);
-  const emptyLookups = useStore((s) => s.emptyLookups);
   const liveLines = useStore((s) => s.liveLines);
   const wsConnected = useStore((s) => s.wsConnected);
   const locale = useLocale();
@@ -309,8 +310,8 @@ export function App(): JSX.Element {
     inputRef.current?.focus();
   }, []);
 
-  const runSearch = useCallback(async (title: string) => {
-    if (!title.trim()) return;
+  const runSearch = useCallback(async (title: string): Promise<boolean> => {
+    if (!title.trim()) return false;
     const current = store.get();
     const sourceLanguage = current.config?.languages.source ?? current.snapshot?.source_language;
     const targetLanguage = current.config?.languages.target ?? current.snapshot?.target_language;
@@ -357,12 +358,12 @@ export function App(): JSX.Element {
       sourceInspection: null,
       inspectingSource: false,
       hydrating: [],
-      emptyLookups: [],
+      browsingHistory: false,
     });
     try {
       const res = await api.search(trimmedTitle, sourceLanguage, targetLanguage, correlationId);
       const fresh = await api.getState();
-      if (searchEpoch.current !== requestEpoch) return;
+      if (searchEpoch.current !== requestEpoch) return false;
       store.set({ snapshot: fresh, config: fresh.config });
       logClientEvent(
         "ui.search.completed",
@@ -374,6 +375,7 @@ export function App(): JSX.Element {
         },
         correlationId,
       );
+      return true;
     } catch (err) {
       if (searchEpoch.current === requestEpoch) {
         store.set({ error: err instanceof Error ? err.message : String(err) });
@@ -385,6 +387,7 @@ export function App(): JSX.Element {
         },
         correlationId,
       );
+      return false;
     } finally {
       completeSearch();
       if (titleSearchCompletion.current === completion) titleSearchCompletion.current = null;
@@ -732,7 +735,7 @@ export function App(): JSX.Element {
       const work = works.find((item) => item.id === workId);
       if (!work) return;
       const key = episodeHydrateKey(workId, season, episode);
-      if (store.get().emptyLookups.includes(key) || lookedUpEpisodes.current.has(key)) return;
+      if (lookedUpEpisodes.current.has(key)) return;
       // The season sweep running above this row is already asking after it. A
       // second request would spend another slot of the provider quota to fill in
       // a row that is about to fill itself in.
@@ -766,8 +769,6 @@ export function App(): JSX.Element {
         const selectedMatchId = hydrated.matchId ?? fallbackMatchId;
         if (selectedMatchId && selectionIntent.current === episodeLookupIntents.current.get(key)) {
           selectTitle(workId, selectedMatchId);
-        } else if (!selectedMatchId) {
-          store.set((s) => ({ emptyLookups: [...s.emptyLookups, key] }));
         }
         logClientEvent(
           "ui.episode.hydrate_completed",
@@ -1098,6 +1099,21 @@ export function App(): JSX.Element {
     return () => window.clearInterval(timer);
   }, [engineStatus?.phase, repair.working, refreshEngine]);
 
+  const history = useWatchHistory({
+    phase,
+    works,
+    sources,
+    targets,
+    searching,
+    preparingReplacement,
+    runSearch,
+    pickTitle: selectTitle,
+    pickEpisode: onPickEpisode,
+    lookUpEpisode: onHydrateEpisode,
+    pickSource: onPickSource,
+    pickTarget: onPickTarget,
+  });
+
   const [preferredSettingsSection, setPreferredSettingsSection] = useState<"sources" | "repair">();
   const openSettingsAt = useCallback(
     (section?: "sources" | "repair") => {
@@ -1124,6 +1140,11 @@ export function App(): JSX.Element {
     // Nothing on the target step answers Enter while the source is being read.
     // Falling through would search on a query that is only a list filter here.
     if (tab === "target" && inspectingSource) return;
+    if (tab === "titles" && history.shown && (cursorIndex >= 0 || !query.trim())) {
+      const picked = historyAction(history.titles, cursorIndex);
+      if (picked && !history.opening) void history.open(picked.title, picked.next);
+      return;
+    }
     const searchable = tab === "titles" || !episodeMatchId;
     if (searchable && query.trim() && query.trim() !== lastSearchedQuery.current) {
       void runSearch(query.trim());
@@ -1169,6 +1190,7 @@ export function App(): JSX.Element {
   }, [
     activeListLength,
     cursorIndex,
+    history,
     inspectingSource,
     onHydrateEpisode,
     onPickEpisode,
@@ -1227,6 +1249,9 @@ export function App(): JSX.Element {
           const idx = order.indexOf(s.tab);
           const next = order[(idx + (dir === "right" ? 1 : -1) + order.length) % order.length];
           return { tab: next, cursorIndex: cursorForTab(next) };
+        }
+        if (s.tab === "titles" && history.shown) {
+          return { cursorIndex: moveInHistory(history.titles, s.cursorIndex, dir) };
         }
         const list =
           s.tab === "titles"
@@ -1296,6 +1321,7 @@ export function App(): JSX.Element {
       titleNavRows,
       titleWorkRowIndices,
       cursorForTab,
+      history,
     ],
   );
 
@@ -1342,7 +1368,8 @@ export function App(): JSX.Element {
   const paletteError = actionError ?? (snapshot?.error_message || null);
 
   const isCompact = phase === "prep" || phase === "live";
-  const isIdle = phase === "home" && filteredWorks.length === 0 && sources.length === 0;
+  const isIdle =
+    phase === "home" && !history.shown && filteredWorks.length === 0 && sources.length === 0;
 
   const selectedWork = works.find((w) => w.id === selectedWorkId) ?? null;
   const prepTitleLabel = selectedWork?.title ?? null;
@@ -1484,6 +1511,7 @@ export function App(): JSX.Element {
                 onTabChange={onTabChange}
                 works={filteredWorks}
                 totalWorksCount={works.length}
+                history={history}
                 titleMediaFilter={titleMediaFilter}
                 selectedSeasonFilters={selectedSeasonFilters}
                 availableSeasonNumbers={availableSeasonNumbers}
@@ -1525,7 +1553,6 @@ export function App(): JSX.Element {
                 searching={searching}
                 searchStatusMessage={searchStatusMessage}
                 hydrating={hydrating}
-                emptyLookups={emptyLookups}
                 errorMessage={paletteError}
                 onRepair={
                   componentError && componentError.message === paletteError
