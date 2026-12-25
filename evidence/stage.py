@@ -121,8 +121,8 @@ class Stage:
         def hide():
             # The runner's own terminals come up over the player.
             while True:
-                for name in ("CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass"):
-                    h = user.FindWindowW(name, None)
+                for name, title in (("CASCADIA_HOSTING_WINDOW_CLASS", None), ("ConsoleWindowClass", None), ("#32770", "System Properties")):
+                    h = user.FindWindowW(name, title)
                     if h and user.IsWindowVisible(wintypes.HWND(h)): user.ShowWindow(wintypes.HWND(h), 0)
                 time.sleep(0.01)
         threading.Thread(target=hide, daemon=True).start()

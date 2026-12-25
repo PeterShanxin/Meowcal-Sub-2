@@ -1,7 +1,5 @@
 0 edit warmup
-0 panels normal
 0 edit normal
-0 match panel
-1 panels scaled
-1 edit scaled
-1 match panel
+0 panels topmost
+0 edit topmost
+0 match hands
