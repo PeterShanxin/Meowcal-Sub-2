@@ -1,0 +1,51 @@
+name: Temporary capture evidence
+on: { push: { branches: [tmp/hide-from-capture] } }
+permissions: { contents: write }
+env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1" }
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        case: [before, after]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: tools }
+      - id: plan
+        shell: bash
+        run: echo "ref=$(grep '^${{ matrix.case }}=' tools/evidence/plan.txt | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with: { path: repo, ref: "${{ steps.plan.outputs.ref }}" }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "repo/src-tauri -> target", shared-key: "live-edit-${{ matrix.os }}", save-if: false }
+      - run: python -m pip install -q -e "repo[dev]" pillow
+      - name: Build the shell
+        shell: pwsh
+        working-directory: repo/src-tauri
+        run: |
+          New-Item resources/core -ItemType Directory -Force | Out-Null
+          foreach ($f in 'meowcal-core.exe','meowcal-core.json','LICENSE') { New-Item "resources/core/$f" -Force | Out-Null }
+          cargo build --locked
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Drive it
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key -Name 'meowcal-sub-2-shell.exe' -Value '--remote-debugging-port=9333'
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
+          Stop-Process -Name wsl -Force -ErrorAction SilentlyContinue
+          python tools/evidence/capture.py repo "$env:RUNNER_TEMP\out\${{ matrix.case }}" ${{ matrix.case }}
+      - name: Keep pictures
+        if: always()
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/out"; rm -rf */work */appdata; git init -q; git add -A
+          git -c user.name=evidence -c user.email=evidence@users.noreply.github.com commit -qm "temp: pictures"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/heads/tmp/hide-from-capture-out-${{ matrix.os }}-${{ matrix.case }}"
