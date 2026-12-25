@@ -176,3 +176,27 @@ def test_a_picture_that_is_all_covered_is_no_evidence_of_a_pause() -> None:
     for step in range(20):
         state = observer.observe(video_frame(), REGION, step * 0.25, covered=[REGION])
         assert state is PlaybackState.UNCERTAIN
+
+
+def test_too_little_in_view_beside_our_windows_is_no_evidence_of_a_pause() -> None:
+    # The middle of the shot moves under the strip. What is left of it is a still wall.
+    observer = PlaybackObserver()
+    region, strip = (0, 0, 1280, 720), (240, 50, 800, 300)
+    for step in range(24):
+        image = watched_frame(0, 1)
+        image.paste(ImageChops.offset(image, step * 16, 0).crop((240, 50, 1040, 350)), (240, 50))
+        state = observer.observe(image, region, step * 0.25, covered=[strip])
+        assert state is PlaybackState.UNCERTAIN
+
+
+def test_controls_that_open_over_a_paused_picture_keep_the_pause() -> None:
+    observer = PlaybackObserver()
+    region, controls = (0, 0, 1280, 720), (240, 50, 800, 300)
+    states = []
+    for step in range(28):
+        covered = [controls] if 14 <= step < 20 else ()
+        image = watched_frame(min(step, 4) * 16, 1)
+        states.append(observer.observe(image, region, step * 0.25, covered=covered))
+    assert states[13] is PlaybackState.STOPPED
+    assert set(states[14:21]) == {PlaybackState.UNCERTAIN}
+    assert states[21:] == [PlaybackState.STOPPED] * 7

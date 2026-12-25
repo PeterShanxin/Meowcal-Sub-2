@@ -27,7 +27,8 @@ DESKTOP_PLAYERS = frozenset(
 # Our own shell, in a checkout or installed and in the portable package.
 SHELLS = frozenset(("meowcal-sub-2-shell.exe", "meowcal sub 2.exe"))
 # The titles in tauri.conf.json of the windows a session has on screen.
-SESSION_WINDOWS = ("Meowcal Sub 2", "Meowcal Subtitles")
+CONTROLS_TITLE = "Meowcal Sub 2"
+SESSION_WINDOWS = (CONTROLS_TITLE, "Meowcal Subtitles")
 
 
 @dataclass(frozen=True)
@@ -155,7 +156,8 @@ def captured_windows() -> frozenset[tuple[int, int, int, int]]:
     """Where a screen capture shows the live controls and the plate.
 
     That is nowhere, unless the viewer wants them in recordings or this Windows
-    version cannot take a window out of the capture.
+    version cannot take a window out of the capture. The studio that a viewer
+    opens during a session is a window like any other, and can be behind the video.
     """
     if os.name != "nt":
         return frozenset()
@@ -168,14 +170,16 @@ def captured_windows() -> frozenset[tuple[int, int, int, int]]:
         for title in SESSION_WINDOWS:
             window = None
             while window := user.FindWindowExW(None, window, None, title):
-                if _is_ours(user, window) and (shown := _captured_rect(user, window)):
+                if _is_ours(user, window) and (
+                    shown := _captured_rect(user, window, clipped=title == CONTROLS_TITLE)
+                ):
                     found.add(shown)
         return frozenset(found)
     finally:
         user.SetThreadDpiAwarenessContext(previous)
 
 
-def _captured_rect(user, window) -> tuple[int, int, int, int] | None:
+def _captured_rect(user, window, *, clipped: bool) -> tuple[int, int, int, int] | None:
     affinity, outer, clip = wintypes.DWORD(), wintypes.RECT(), wintypes.RECT()
     if not user.IsWindowVisible(window) or user.IsIconic(window):
         return None
@@ -184,9 +188,11 @@ def _captured_rect(user, window) -> tuple[int, int, int, int] | None:
     if not user.GetWindowRect(window, ctypes.byref(outer)):
         return None
     x, y, width, height = 0, 0, outer.right - outer.left, outer.bottom - outer.top
-    # The shell cuts the live controls out of a larger window. Zero: not clipped.
+    # The shell cuts the live controls out of the studio's window. Zero: not clipped.
     if user.GetWindowRgnBox(window, ctypes.byref(clip)):
         x, y, width, height = clip.left, clip.top, clip.right - clip.left, clip.bottom - clip.top
+    elif clipped:
+        return None
     return (outer.left + x, outer.top + y, width, height) if min(width, height) > 0 else None
 
 

@@ -22,7 +22,7 @@ MIN_TEXTURE_STDDEV = 8.0
 MIN_MIDTONE_FRACTION = 0.4
 MIN_PATCH_DIFFERENCE = 6.0
 # A patch says nothing with less of it in view than this.
-MIN_PATCH_VISIBLE = 0.125
+MIN_PATCH_VISIBLE = 0.25
 MAX_FRAME_DIFFERENCE = 45.0
 MOTION_WINDOW_S = 1.0
 STILL_CONFIRM_S = 0.5
@@ -54,6 +54,23 @@ def _visible(area: tuple[int, ...], covered: Iterable[tuple[int, ...]]) -> Image
         if box[0] < box[2] and box[1] < box[3]:
             visible.paste(0, box)
     return visible
+
+
+def _patches(visible: Image.Image) -> list[tuple[int, int, tuple[int, int, int, int]]]:
+    """Row, column and box of each part of the thumbnail with enough of it in view."""
+    width, height = SAMPLE_SIZE[0] // 4, SAMPLE_SIZE[1] // 2
+    found = []
+    for row in range(2):
+        for column in range(4):
+            box = (column * width, row * height, (column + 1) * width, (row + 1) * height)
+            if _area(visible.crop(box)) >= width * height * MIN_PATCH_VISIBLE:
+                found.append((row, column, box))
+    return found
+
+
+def _distributed(patches: list[tuple[int, int]]) -> bool:
+    rows, columns = {row for row, _ in patches}, {column for _, column in patches}
+    return len(rows) == 2 and len(columns) >= 3
 
 
 class PlaybackObserver:
@@ -180,17 +197,19 @@ class PlaybackObserver:
     ) -> PlaybackState:
         self._changing = False
         both = ImageChops.darker(prior.visible, sample.visible) if prior else sample.visible
+        hidden = _area(both) < SAMPLE_SIZE[0] * SAMPLE_SIZE[1]
         midtones = sum(sample.picture.histogram(sample.visible)[32:224])
         if (
             not adjacent
-            or not _area(both)
+            # Motion could not show in what is left, so stillness says nothing.
+            or not _distributed([(row, column) for row, column, _ in _patches(both)])
             or ImageStat.Stat(sample.picture, sample.visible).stddev[0] < MIN_TEXTURE_STDDEV
             or midtones < _area(sample.visible) * MIN_MIDTONE_FRACTION
         ):
             self._moving_pairs = 0
             self._moving_since = None
             self._still_since = None
-            if self._confidence.stopped and not reported:
+            if self._confidence.stopped and not reported and not hidden:
                 return PlaybackState.INVALIDATED
             return PlaybackState.UNCERTAIN
 
@@ -223,25 +242,14 @@ class PlaybackObserver:
             ImageStat.Stat(difference, visible).mean[0] > MAX_FRAME_DIFFERENCE
         ):
             return False
-        changed: list[tuple[int, int]] = []
-        patch_width, patch_height = SAMPLE_SIZE[0] // 4, SAMPLE_SIZE[1] // 2
-        for row in range(2):
-            for column in range(4):
-                box = (
-                    column * patch_width,
-                    row * patch_height,
-                    (column + 1) * patch_width,
-                    (row + 1) * patch_height,
-                )
-                patch, seen = difference.crop(box), visible.crop(box)
-                if (
-                    _area(seen) >= patch_width * patch_height * MIN_PATCH_VISIBLE
-                    and ImageStat.Stat(patch, seen).mean[0] >= MIN_PATCH_DIFFERENCE
-                ):
-                    changed.append((row, column))
-        if len(changed) < 3 or len({row for row, _ in changed}) < 2:
-            return False
-        return len({column for _, column in changed}) >= 3
+        return _distributed(
+            [
+                (row, column)
+                for row, column, box in _patches(visible)
+                if ImageStat.Stat(difference.crop(box), visible.crop(box)).mean[0]
+                >= MIN_PATCH_DIFFERENCE
+            ]
+        )
 
     def reset(self) -> None:
         """Discard a sample after capture loss or a selected-region change."""
