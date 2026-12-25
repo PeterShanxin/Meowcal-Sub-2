@@ -51,6 +51,9 @@ def _download(
         _report(progress, f"{label.capitalize()}: {int(100 * share)}%{eta}", percent)
 
     def stage(text: str) -> None:
+        # What follows comes over a new connection, often from another source, at its own speed.
+        nonlocal resumed_at
+        resumed_at = None
         _report(progress, f"{label.capitalize()} {text}", percent)
 
     try:

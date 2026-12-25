@@ -160,6 +160,40 @@ def test_an_unavailable_host_hands_over_to_the_mirror(host: Host, tmp_path: Path
     assert messages[0] == "Subtitle matching model download trying another source."
 
 
+@pytest.mark.parametrize("delivered", [1000, HALF])
+def test_the_remaining_time_counts_only_the_source_in_use(
+    host: Host, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, delivered: int
+) -> None:
+    now = 0.0
+    monkeypatch.setattr(install, "monotonic", lambda: now)
+
+    def origin(handler: Handler, offset: int) -> None:
+        if offset:
+            return fail(503)(handler, offset)
+        handler.send_response(200)
+        handler.send_header("Content-Length", str(len(FILE)))
+        handler.end_headers()
+        handler.wfile.write(FILE[:500])
+        time.sleep(0.05)
+        handler.wfile.write(FILE[500:delivered])
+
+    def mirror(handler: Handler, offset: int) -> None:
+        nonlocal now
+        now = 180.0  # The first source stalled until here.
+        handler.send_response(200)
+        handler.send_header("Content-Length", str(len(FILE)))
+        handler.end_headers()
+        for start in range(0, len(FILE), len(FILE) // 8):
+            handler.wfile.write(FILE[start : start + len(FILE) // 8])
+            time.sleep(0.05)
+            now += 1.0
+
+    host.replies = {"/origin": origin, "/mirror": mirror}
+    messages = fetch(host, tmp_path / "model.gguf")
+    remaining = [int(found[1]) for text in messages if (found := re.search(r"ETA: (\d+)s", text))]
+    assert remaining and max(remaining) < 60
+
+
 def test_a_mirror_without_the_file_leaves_the_host_to_recover(host: Host, tmp_path: Path) -> None:
     def origin(handler: Handler, offset: int) -> None:
         if host.requests.count(("/origin", None)) < 3:
