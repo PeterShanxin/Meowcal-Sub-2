@@ -52,7 +52,7 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
-| `overlay/controller.py` | 2080 | 2082 | Prepare a session without waiting for the engine or for the comparison of target files, and end an early engine start when setup begins. The comparison is in `target_comparison.py` and the start in `translation_warmup.py`. |
+| `overlay/controller.py` | 2080 | 2081 | Prepare a session without waiting for the engine or for the comparison of target files, and end an early engine start when setup begins. The comparison is in `target_comparison.py` and the start in `translation_warmup.py`. |
 | `subtitle_sources/aggregator.py` | 1481 | 1485 | Say which providers have too small a daily allowance for early downloads. |
 | `overlay/ui/src/app.tsx` | 1740 | 1767 | Give the search, selection and keyboard paths to the watch history. Its state is in `hooks/use-watch-history.ts`. |
 | `overlay/ui/src/components/palette.tsx` | 1484 | 1480 | Move the poster to `work-poster.tsx` and list the watched titles from `watch-history.tsx`. |

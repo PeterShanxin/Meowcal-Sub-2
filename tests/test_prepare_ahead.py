@@ -54,6 +54,15 @@ def _blocked_engine(warm) -> asyncio.Event:
     return release
 
 
+def _allow_start(controller, mocker) -> None:
+    mocker.patch(
+        "meocosub2.overlay.controller.prepare_ocr",
+        return_value=SimpleNamespace(warning_message="", engine="windows", available=True),
+    )
+    mocker.patch.object(controller, "_run_sync_loop", new=AsyncMock())
+    controller.config = replace(controller.config, capture_region=[0, 0, 100, 100])
+
+
 async def test_a_target_file_is_ready_while_the_engine_is_still_starting(tmp_path, mocker):
     controller, warm, _ = _controller(tmp_path, mocker)
     release = _blocked_engine(warm)
@@ -86,7 +95,7 @@ async def test_the_source_pick_starts_the_engine_once_for_the_session(tmp_path, 
     assert warm.await_count == 1
     await controller.prepare_session(*PAIR)
     release.set()
-    await asyncio.gather(controller._follow_up, controller._prefill_task)
+    await asyncio.gather(controller._engine_check, controller._prefill_task)
     assert warm.await_count == 1
     await controller.shutdown()
 
@@ -103,7 +112,7 @@ async def test_an_engine_that_cannot_start_says_so_on_the_card(tmp_path, mocker,
     fill = mocker.patch("meocosub2.overlay.controller.fill_before_the_session", AsyncMock())
     warm.side_effect = error
     await controller.prepare_session(*PAIR)
-    await asyncio.gather(controller._follow_up, controller._prefill_task)
+    await asyncio.gather(controller._engine_check, controller._prefill_task)
     state = controller.state_snapshot()
     assert warning in state["warning_message"]
     assert state["gap_fill"] is None
@@ -162,7 +171,7 @@ async def test_the_comparison_does_not_hold_the_card(tmp_path, mocker):
     prepared = await asyncio.wait_for(controller.prepare_session(*PAIR), 2)
     assert [entry["result_id"] for entry in prepared["target_alignment"]] == ["result-2"]
     release.set()
-    await controller._follow_up
+    await controller._comparison
     session = controller.state_snapshot()["prepared_session"]
     assert session["session_id"] == prepared["session_id"]
     assert [entry["result_id"] for entry in session["target_alignment"]] == ["result-3", "result-2"]
@@ -171,7 +180,7 @@ async def test_the_comparison_does_not_hold_the_card(tmp_path, mocker):
 async def test_a_target_that_answers_every_line_is_not_compared(tmp_path, mocker):
     controller, _, download = _controller(tmp_path, mocker, {}, {}, source_srt=_srt("s0"))
     await controller.prepare_session(*PAIR)
-    await controller._follow_up
+    await controller._comparison
     assert _downloaded(download) == ["result-1", "result-2"]
 
 
@@ -186,11 +195,12 @@ async def test_another_pick_drops_the_comparison_of_the_last_one(tmp_path, mocke
 
     download.side_effect = slow_rival
     await controller.prepare_session(*PAIR)
-    first = controller._follow_up
+    first = controller._comparison
     own = await controller.prepare_session(*PAIR[:3])
+    await asyncio.wait({first}, timeout=1)
     assert first.cancelled()
     release.set()
-    await controller._follow_up
+    await controller._comparison
     session = controller.state_snapshot()["prepared_session"]
     assert (session["session_id"], session["target_alignment"]) == (own["session_id"], [])
 
@@ -203,12 +213,7 @@ async def test_start_waits_for_an_engine_that_is_not_up_yet(tmp_path, mocker, in
     if interrupted:
         async with controller._exclusive_setup("busy"):
             pass
-    mocker.patch(
-        "meocosub2.overlay.controller.prepare_ocr",
-        return_value=SimpleNamespace(warning_message="", engine="windows", available=True),
-    )
-    mocker.patch.object(controller, "_run_sync_loop", new=AsyncMock())
-    controller.config = replace(controller.config, capture_region=[0, 0, 100, 100])
+    _allow_start(controller, mocker)
     starting = asyncio.create_task(controller.start_session(session["session_id"]))
     await asyncio.sleep(0.05)
     assert not starting.done()
@@ -267,5 +272,59 @@ async def test_the_comparison_checks_the_allowance_before_each_file(
         controller._aggregator, "downloads_remaining", side_effect=lambda _: next(counts)
     )
     await controller.prepare_session(*PAIR)
-    await controller._follow_up
+    await controller._comparison
     assert _downloaded(download)[2:] == (["result-3"] if spends else [])
+
+
+async def test_a_new_search_does_not_wait_for_the_last_comparison(tmp_path, mocker):
+    controller, _, download = _controller(tmp_path, mocker, {}, {}, {})
+    asked = asyncio.Event()
+
+    async def stuck_rivals(entry) -> Path:
+        if entry.result_id not in PAIR:
+            asked.set()
+            await asyncio.Event().wait()
+        return tmp_path / entry.file_name
+
+    download.side_effect = stuck_rivals
+    await controller.prepare_session(*PAIR)
+    await asyncio.wait_for(asked.wait(), 2)
+    comparison = controller._comparison
+    controller._clear_search_state()
+    await asyncio.wait({comparison}, timeout=1)
+    assert comparison.cancelled()
+    assert _downloaded(download) == ["result-1", "result-2", "result-3"]
+
+
+async def test_the_engine_warning_outlasts_a_start_that_was_stopped(tmp_path, mocker):
+    controller, warm, _ = _controller(tmp_path, mocker)
+    fail = asyncio.Event()
+
+    async def fail_later() -> None:
+        await fail.wait()
+        raise EngineInstallError("Local translation is not installed yet.")
+
+    warm.side_effect = fail_later
+    _allow_start(controller, mocker)
+    session = await controller.prepare_session(*PAIR)
+    starting = asyncio.create_task(controller.start_session(session["session_id"]))
+    await asyncio.sleep(0.05)
+    await controller.stop_session()
+    fail.set()
+    with pytest.raises(ValueError, match="Subtitles changed"):
+        await asyncio.wait_for(starting, 2)
+    await controller._engine_check
+    assert controller.state_snapshot()["warning_message"].count("not installed") == 1
+
+
+async def test_setup_ends_the_engine_start_that_start_is_waiting_for(tmp_path, mocker):
+    controller, warm, _ = _controller(tmp_path, mocker)
+    _blocked_engine(warm)
+    _allow_start(controller, mocker)
+    session = await controller.prepare_session(*PAIR)
+    starting = asyncio.create_task(controller.start_session(session["session_id"]))
+    await asyncio.sleep(0.05)
+    async with controller._exclusive_setup("busy"):
+        with pytest.raises(RuntimeError, match="acceleration setup"):
+            await asyncio.wait_for(starting, 2)
+        assert warm.await_count == 1

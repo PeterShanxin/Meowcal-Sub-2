@@ -212,7 +212,8 @@ class GuiController:
         self._downloads = SubtitleDownloads()
         self._warmup = TranslationWarmup()
         # What the viewer need not wait for once a session is prepared.
-        self._follow_up: asyncio.Task[None] | None = None
+        self._comparison: asyncio.Task[None] | None = None
+        self._engine_check: asyncio.Task[None] | None = None
         self._prepare_owner: asyncio.Task | None = None
         self._runtime_port = config.overlay_port
         self._aggregator = SubtitleSearchAggregator(config)
@@ -352,6 +353,7 @@ class GuiController:
         self._active_search_id = None
         self._start_generation += 1
         self._prepare_owner = None
+        self._drop_comparison()
         self._downloads.clear()
         self._search_catalog = None
         self._state.search_results = []
@@ -990,6 +992,7 @@ class GuiController:
         self._prepare_owner = owner
         self._start_generation += 1
         try:
+            self._drop_comparison()
             await self._stop_prefill()
             async with self._prepare_write():
                 self._state.gap_fill = None
@@ -1222,23 +1225,17 @@ class GuiController:
         await self._commit_prepare(session, runtime, "Session prepared.", " ".join(warnings))
         prepared = asdict(session)
         if self._is_waiting_to_start(runtime, warming):
-            self._follow_up = asyncio.create_task(
-                self._follow_prepare(session, runtime, carried, warming)
+            self._engine_check = asyncio.create_task(
+                self._warn_without_translation(runtime, warming)
             )
+            self._comparison = asyncio.create_task(self._compare_targets(session, runtime, carried))
         await self._start_prefill(pair, expected_runtime=runtime, warming=warming)
         return prepared
 
-    async def _follow_prepare(
-        self,
-        session: PreparedSession,
-        runtime: PreparedRuntime,
-        carried: list[str],
-        warming: asyncio.Task[str],
-    ) -> None:
-        await asyncio.gather(
-            self._warn_without_translation(runtime, warming),
-            self._compare_targets(session, runtime, carried),
-        )
+    def _drop_comparison(self) -> None:
+        if self._comparison is not None:
+            self._comparison.cancel()
+            self._comparison = None
 
     async def _compare_targets(
         self, session: PreparedSession, runtime: PreparedRuntime, carried: list[str]
@@ -1269,7 +1266,7 @@ class GuiController:
         if not warning:
             return
         async with self._lock:
-            if self._prepared_runtime is not runtime:
+            if self._prepared_runtime is not runtime or warning in self._state.warning_message:
                 return
             self._state.warning_message = " ".join(
                 filter(None, (self._state.warning_message, warning))
@@ -1561,11 +1558,16 @@ class GuiController:
             )
             if not resolution.available:
                 raise OcrUnavailableError(resolution.warning_message)
+            self._drop_comparison()
             await self._stop_prefill()
             check_selection()
             warning = resolution.warning_message
             if self._warmup.unfinished or engine.translation_was_released():
-                warning = await restore_session_translation(runtime, warning)
+                # Through the shared start, which engine setup knows to end.
+                warming = self._warmup.start()
+                await asyncio.wait({warming})
+                check_selection()
+                warning = await restore_session_translation(runtime, warning, warming)
             async with self._lock:
                 check_selection()
                 self._state.status = "running"
@@ -1718,6 +1720,7 @@ class GuiController:
 
     async def shutdown(self) -> None:
         self._prepare_owner = None
+        self._drop_comparison()
         self._downloads.clear()
         await self._stop_prefill()
         await self._warmup.stop()
@@ -1815,10 +1818,6 @@ class GuiController:
         await self._emit_app_state()
 
     async def _stop_prefill(self) -> None:
-        follow_up, self._follow_up = self._follow_up, None
-        if follow_up is not None:
-            follow_up.cancel()
-            await asyncio.gather(follow_up, return_exceptions=True)
         task = self._prefill_task
         self._prefill_task = None
         if task is None or task.done():

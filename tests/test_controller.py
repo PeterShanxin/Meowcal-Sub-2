@@ -89,7 +89,7 @@ async def test_install_ocr_language_reports_failure_when_language_stays_unavaila
 
 async def _follow_up(controller: GuiController) -> dict[str, object]:
     """The prepared session once the work the viewer does not wait for has ended."""
-    await controller._follow_up
+    await asyncio.gather(controller._engine_check, controller._comparison)
     return controller.state_snapshot()["prepared_session"]
 
 

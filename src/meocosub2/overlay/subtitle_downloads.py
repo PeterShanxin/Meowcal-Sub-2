@@ -44,7 +44,8 @@ class SubtitleDownloads:
         try:
             path = await asyncio.shield(task)
         except asyncio.CancelledError:
-            if self._files.get(key) is task:
+            waiter = asyncio.current_task()
+            if self._files.get(key) is task or (waiter is not None and waiter.cancelling()):
                 raise
             raise ValueError(
                 "These results are out of date. Search again to pick a title."
