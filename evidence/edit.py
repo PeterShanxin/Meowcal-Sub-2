@@ -85,6 +85,10 @@ def run(pw):
     # a line that ends while the strip is held
     m = middle(s.plate()); hover(m); move(m, 0.1); down(); move((m[0], m[1] - c(120)), 0.3); s.say(""); time.sleep(0.3)
     text = s.page("/overlay").locator("#line").inner_text(); up(); time.sleep(0.5); check("a held strip keeps its line", text != "", ""); s.say("我在旧车站等了你一整夜。"); time.sleep(0.5)
+    # a session that ends while the strip is held
+    m = middle(s.plate()); hover(m); move(m, 0.1); down(); move((m[0] + c(60), m[1]), 0.3); time.sleep(0.2); watch.pause = True; s.do(s.controller.stop_session()); time.sleep(1.5); up(); time.sleep(0.3)
+    move(AWAY, 0.2); s.begin("matched"); time.sleep(0.8); s.say("我在旧车站等了你一整夜。"); time.sleep(0.5); s.say(""); time.sleep(0.5)
+    check("a session ended mid-drag leaves no line stuck", s.page("/overlay").locator("#plate").get_attribute("class") == "plate is-empty"); s.say("我在旧车站等了你一整夜。"); until(lambda: seen_rect(s.main) is None, 9); click(); watch.pause = False; time.sleep(0.4)
     # it is remembered
     kept = s.plate(); watch.pause = True; time.sleep(0.2); s.do(s.controller.stop_session()); time.sleep(1.5); check("nothing is left after stopping", not hands() and not user.IsWindowVisible(wintypes.HWND(s.strip)))
     s.begin("matched"); time.sleep(0.8); s.say("我在旧车站等了你一整夜。"); time.sleep(0.8); watch.pause = False; again = s.plate(); check("the next session starts with it there", all(abs(a - b) <= 3 for a, b in zip(kept, again)), (kept, again)); s.shot("remembered")
