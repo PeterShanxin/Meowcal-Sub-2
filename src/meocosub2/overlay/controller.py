@@ -205,6 +205,7 @@ class GuiController:
         self._live: LiveSession | None = None
         self._language_choice: object = None
         self._start_generation = 0
+        self._starts_requested = 0
         self._translation_setup = False
         # Answers the target file's gaps while the app is idle, so the session
         # starts with fewer of them left to answer against the viewer's reads.
@@ -530,6 +531,7 @@ class GuiController:
             raise ValueError("Search before hydrating an episode.")
         search_id = self._active_search_id
         search_catalog = self._search_catalog
+        chosen = self._state.prepared_session, self._prepare_owner, self._starts_requested
         if season < 0 or episode < 1:
             raise ValueError("Episode hydration needs a valid season and episode.")
 
@@ -595,7 +597,13 @@ class GuiController:
             if episode_no == episode:
                 match_id = hydrated_match_id
 
-        if match_id is not None:
+        def replaces_session() -> bool:
+            # What the viewer prepared or started during the lookup stays.
+            now = self._state.prepared_session, self._prepare_owner, self._starts_requested
+            running = self._sync_task is not None and not self._sync_task.done()
+            return match_id is not None and not running and now == chosen
+
+        if replaces_session():
             await self._stop_prefill()
         async with self._lock:
             if self._active_search_id != search_id or self._search_catalog is not search_catalog:
@@ -615,7 +623,7 @@ class GuiController:
             self._state.search_works = [
                 search_work_payload(work) for work in self._search_catalog.works
             ]
-            if match_id is not None:
+            if replaces_session():
                 self._prepare_owner = None
                 self._state.selected_feature_id = match_id
                 self._state.selected_source_file_id = None
@@ -1538,6 +1546,7 @@ class GuiController:
         logger.info("Start session: session_id=%s", session_id)
         log_event("session.start.requested", layer="backend", session_id=session_id)
         prepared, runtime = self._ready_to_start(session_id, start_generation)
+        self._starts_requested += 1
         config = self.config
         generation = self._start_generation
 
