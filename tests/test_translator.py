@@ -5,14 +5,13 @@ import pytest
 
 from meocosub2 import engine
 from meocosub2.errors import TranslationError
+from meocosub2.output_validation import is_usable_translation, looks_like_a_loop
 from meocosub2.translator import (
     TranslationClient,
     drop_restated_context,
     echoable_targets,
     echoes_context,
     is_untranslatable,
-    is_usable_translation,
-    looks_like_a_loop,
     sanitize_output,
 )
 
@@ -117,6 +116,40 @@ def test_output_that_swallowed_the_context_is_refused() -> None:
         "Five minutes? We talked for at least an hour.",
         "en",
     )
+
+
+@pytest.mark.parametrize(
+    ("source", "answer", "target"),
+    [
+        ("你为什么不早说？", "Kenapa kamu tidak bilang dari tadi?", "id"),
+        ("公司决定裁员了。", "Perusahaan sudah memutuskan untuk melakukan PHK.", "id"),
+        ("你为什么不早说？", "Почему ты не сказал мне об этом раньше?", "ru"),
+        ("别来这里。", "ฉันบอกคุณแล้วไม่ใช่เหรอว่าอย่ามาที่นี่อีก", "th"),
+        ("Help me.", "தயவுசெய்து எனக்கு உதவி செய்யுங்கள்.", "ta"),
+    ],
+)
+def test_an_ordinary_answer_longer_than_a_short_line_is_usable(source, answer, target) -> None:
+    assert len(answer) > max(len(source) * 4, 32)
+    assert is_usable_translation(source, answer, target)
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "limit"),
+    [
+        ("你好", "id", 48),
+        ("你为什么不早说？", "id", 64),
+        ("你好", "fr", 32),
+        ("你好", "ja", 32),
+        ("你好", "th", 64),
+        ("Hello", "th", 48),
+        ("Hello", "id", 32),
+        ("你好", "en-US", 64),
+    ],
+)
+def test_the_length_limit_depends_on_both_languages(source, target, limit) -> None:
+    letter = {"ja": "あ", "th": "ก"}.get(target, "a")
+    assert is_usable_translation(source, "1" + letter * (limit - 1), target)
+    assert not is_usable_translation(source, "1" + letter * limit, target)
 
 
 def test_a_repetition_loop_is_refused() -> None:

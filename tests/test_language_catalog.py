@@ -8,9 +8,10 @@ from meocosub2 import language_catalog as registry
 from meocosub2.config import AppConfig, config_from_payload, load_config
 from meocosub2.errors import TranslationError
 from meocosub2.languages import languages_payload, subtitle_code
+from meocosub2.output_validation import is_usable_translation
 from meocosub2.overlay.server import OverlayServer
 from meocosub2.prompts import build_prompt
-from meocosub2.translator import TranslationClient, is_usable_translation
+from meocosub2.translator import TranslationClient
 from tests.conftest import TEST_TOKEN, studio_client
 
 
