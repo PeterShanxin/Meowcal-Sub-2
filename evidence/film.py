@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 repo, out, steps, case = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 W, H = ImageGrab.grab().size; k = user.GetDpiForSystem() / 96; c = lambda css: int(round(css * k))
 print("screen", W, H, "case", case, "scale", k)
-LINE = H - c(150)
+LINE = H - c(230)
 REGION = [W // 2 - c(330), LINE - c(80), c(660), c(60)]
 s = Stage(repo, out, REGION, ("player.py", LINE))
 BOX = (W // 2 - 620, H - 700, W // 2 + 620, H)
@@ -24,7 +24,7 @@ def region_take():
 
 
 def strip_take():
-    m = middle(s.plate()); move(m, 0.8); time.sleep(0.9); drag(m, (W // 2 - c(150), H - c(480)), 1.5); time.sleep(0.7); s.say("末班车早就开走了，\n可我还是没有走。"); time.sleep(1.2); s.say("我在旧车站等了你一整夜。"); time.sleep(0.8)
+    m = middle(s.plate()); move(m, 0.8); time.sleep(0.9); drag(m, (W // 2 - c(150), H - c(560)), 1.5); time.sleep(0.7); s.say("末班车早就开走了，\n可我还是没有走。"); time.sleep(1.2); s.say("我在旧车站等了你一整夜。"); time.sleep(0.8)
     m = middle(s.plate()); move(m, 0.4); time.sleep(0.4)
     try: move(s.at("恢复位置") if case == "after" else m, 0.7); time.sleep(0.4); click()
     except Exception as error: print("no reset", type(error).__name__)
