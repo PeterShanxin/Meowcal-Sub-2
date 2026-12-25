@@ -118,6 +118,14 @@ class Stage:
         def quiet():
             while True: subprocess.run(["taskkill", "/f", "/im", "wsl.exe"], capture_output=True); time.sleep(0.7)
         threading.Thread(target=quiet, daemon=True).start()
+        def hide():
+            # The runner's own terminals come up over the player.
+            while True:
+                for name in ("CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass"):
+                    h = user.FindWindowW(name, None)
+                    if h and user.IsWindowVisible(wintypes.HWND(h)): user.ShowWindow(wintypes.HWND(h), 0)
+                time.sleep(0.01)
+        threading.Thread(target=hide, daemon=True).start()
         self.repo, self.out = Path(repo).resolve(), Path(out).resolve(); self.out.mkdir(parents=True, exist_ok=True)
         os.environ["APPDATA"] = str(self.out / "appdata"); (self.out / "appdata").mkdir(exist_ok=True)
         sys.path[:0] = [str(self.repo / "src"), str(self.repo)]

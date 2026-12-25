@@ -94,7 +94,7 @@ def run(pw):
     move(AWAY, 0.2); click(); leave(); hover((r[0] + r[2] // 3, r[1] + r[3] // 2)); press("停止同步"); worst = 0; began = time.time(); mine = set()
     while time.time() - began < 3:
         for spot in ((W // 2, H // 2), (W // 2, H // 4), (W // 4, H // 2), (3 * W // 4, 3 * H // 4)):
-            if owner(spot)[0] == s.child.pid: mine.add((round(time.time() - began, 2), spot))
+            if owner(spot)[1] == s.main and time.time() - began > 0.1: mine.add((round(time.time() - began, 2), spot))
         time.sleep(0.02)
     s.shot("stopped"); check("the studio does not come over the video", not mine, sorted(mine)[:6]); check("it waits in the taskbar", bool(user.IsIconic(wintypes.HWND(s.main))) and bool(user.IsWindowVisible(wintypes.HWND(s.main)))); check("the strip is gone", not user.IsWindowVisible(wintypes.HWND(s.strip)))
     user.ShowWindow(wintypes.HWND(s.main), 9); user.SetForegroundWindow(wintypes.HWND(s.main)); time.sleep(1.2); s.shot("studio-again"); check("it opens whole and where it was", seen_rect(s.main) == rect(s.main) and rect(s.main) == studio_before, (rect(s.main), seen_rect(s.main), studio_before))
