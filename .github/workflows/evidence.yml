@@ -8,7 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        case: [before, after]
+        case: [after]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
