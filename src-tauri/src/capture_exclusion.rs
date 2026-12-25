@@ -85,7 +85,7 @@ pub fn exclude(hwnd: windows::Win32::Foundation::HWND, excluded: bool) {
     };
 
     let affinity = if excluded {
-        WDA_EXCLUDEFROMCAPTURE
+        WDA_NONE
     } else {
         WDA_NONE
     };
