@@ -364,3 +364,102 @@ def test_nested_intervals_and_backward_seeks_keep_every_active_cue():
     track = PresentationTrack([], cues)
     for ms, expected in [(55, "long\nnext"), (800, ""), (30, "long\nshort"), (40, "long"), (9, "")]:
         assert track.resolve_at(ms).text == expected
+
+
+def irregular_dialogue(count: int = 60) -> list[tuple[int, int]]:
+    """Cue times with uneven lengths and gaps, like real dialogue."""
+    cues, at = [], 1_000
+    for index in range(count):
+        length = 900 + (index * 731) % 2_300
+        cues.append((at, at + length))
+        at += length + 150 + (index * 457) % 1_900
+    return cues
+
+
+def test_cue_edges_calibrate_an_offset_without_shared_text() -> None:
+    timing = irregular_dialogue()
+    source = [line(i, start, end, f"源{i}") for i, (start, end) in enumerate(timing)]
+    target = [line(i, start + 2_400, end + 2_400, f"t{i}") for i, (start, end) in enumerate(timing)]
+
+    track = PresentationTrack(source, target)
+
+    assert track.anchor_count == 0
+    assert track.offset_ms == 2_400
+    assert track.offset_corroborated is True
+    assert track.resolve_at(timing[5][0] + 10).text == "t5"
+
+
+def test_one_clock_stays_at_zero_offset() -> None:
+    timing = irregular_dialogue()
+    source = [line(i, start, end, f"源{i}") for i, (start, end) in enumerate(timing)]
+    # Two translators break the same dialogue a little differently.
+    target = [line(i, start + 40, end - 30, f"t{i}") for i, (start, end) in enumerate(timing)]
+
+    track = PresentationTrack(source, target)
+
+    assert track.offset_ms == 0
+    assert track.offset_corroborated is True
+
+
+def test_a_rate_difference_is_not_mistaken_for_an_offset() -> None:
+    timing = irregular_dialogue(120)
+    source = [line(i, start, end, f"源{i}") for i, (start, end) in enumerate(timing)]
+    rate = 25 / 23.976
+    target = [
+        line(i, int(start / rate), int(end / rate), f"t{i}")
+        for i, (start, end) in enumerate(timing)
+    ]
+
+    track = PresentationTrack(source, target)
+
+    assert track.offset_ms == 0
+    assert track.offset_corroborated is False
+
+
+def test_unrelated_timing_leaves_the_clock_unverified() -> None:
+    timing = irregular_dialogue()
+    source = [line(i, start, end, f"源{i}") for i, (start, end) in enumerate(timing)]
+    shifts = [(i * 389) % 1_700 for i in range(len(timing))]
+    target = [
+        line(i, start + shift, end + shift + (i * 613) % 900, f"t{i}")
+        for i, ((start, end), shift) in enumerate(zip(timing, shifts, strict=True))
+    ]
+
+    track = PresentationTrack(source, target)
+
+    assert track.offset_corroborated is False
+
+
+def test_a_pair_shifted_only_in_part_keeps_one_clock() -> None:
+    # Most cues moved by 2.4 s and the rest did not: no single offset fits.
+    timing = irregular_dialogue(100)
+    source = [line(i, start, end, f"源{i}") for i, (start, end) in enumerate(timing)]
+    target = [
+        line(i, start + shift, end + shift, f"t{i}")
+        for i, (start, end) in enumerate(timing)
+        for shift in [2_400 if i < 60 else 0]
+    ]
+
+    track = PresentationTrack(source, target)
+
+    assert track.offset_ms == 0
+    assert track.offset_corroborated is False
+
+
+def test_shared_text_that_disagrees_is_not_overruled_by_cue_edges() -> None:
+    timing = irregular_dialogue()
+    shared = {3: 0, 20: 5_000, 40: -4_000}
+    source = [
+        line(i, start, end, f"源{i}", translated=f"t{i}" if i in shared else "")
+        for i, (start, end) in enumerate(timing)
+    ]
+    target = [
+        line(i, start + 2_400 + shared.get(i, 0), end + 2_400 + shared.get(i, 0), f"t{i}")
+        for i, (start, end) in enumerate(timing)
+    ]
+
+    track = PresentationTrack(source, target)
+
+    assert track.anchor_count == 3
+    assert track.offset_ms == 0
+    assert track.offset_corroborated is False
