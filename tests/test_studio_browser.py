@@ -1173,7 +1173,10 @@ def test_a_moved_plate_can_be_put_back_from_the_live_controls(tmp_path):
               event: { listen: async () => () => {} },
             };"""
         )
-        page.goto(urljoin(page.url, f"/?token={TEST_TOKEN}&desktopLaunch=1"))
+        # The page applies its first state only once the languages are there too.
+        page.goto(
+            urljoin(page.url, f"/?token={TEST_TOKEN}&desktopLaunch=1"), wait_until="networkidle"
+        )
         reset = page.get_by_role("button", name="Reset position")
         reset.click()
         calls = dict(page.evaluate("window.calls"))
