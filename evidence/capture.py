@@ -121,7 +121,7 @@ def run(pw):
         if all(near(base.getpixel((x, y)), (0x22, 0x38, 0x4f)) for x in (12, W - 12) for y in (12, H // 2)): break
         subprocess.run(['taskkill', '/f', '/im', 'StartMenuExperienceHost.exe'], capture_output=True); front(); move((W // 2, H // 2), .1); click(); move(AWAY, .1); time.sleep(1)
     info("the player was in front after", attempt); base.save(s.out / "base.png")
-     user.ShowWindow(wintypes.HWND(s.main), 5); time.sleep(0.5)
+    user.ShowWindow(wintypes.HWND(s.main), 5); time.sleep(0.5)
     pick_switch(None if case == "before" else False); click(); time.sleep(0.4)
     begin()
     if case == "before":
