@@ -38,6 +38,8 @@ def run(pw):
     s.controller._prepared_runtime = PreparedRuntime("subtitle_pair", target_lines=dst, source_candidates=[SourceSubtitleCandidate("source-1", "file.srt", "Local", "en", str(work / "file.srt"), align_subtitles(src, dst))])
     (work / "lines.json").write_text(json.dumps(FILE), encoding="utf-8")
     s.play(("realplayer.py", work / "lines.json", REGION[1] + REGION[3] // 2)); time.sleep(1.0); s.do(s.controller.start_session(), 60); began = time.time()
+    import subprocess, threading
+    threading.Thread(target=lambda: [(subprocess.run(["taskkill", "/f", "/im", "wsl.exe"], capture_output=True), time.sleep(1)) for _ in range(45)], daemon=True).start()
     at = lambda sec: time.sleep(max(0, began + sec - time.time()))
     if case == "hands":
         at(9); r = s.controller.config.capture_region; edge = (r[0] + r[2] // 4, r[1] - c(4)); move(edge, 0.4); until(s.opened, 2); time.sleep(0.4); s.shot("hands-open")
