@@ -1,5 +1,5 @@
 """What a screen capture shows of the strip and the live controls, and whether a pause is still noticed."""
-import asyncio, os, sys, time, traceback
+import asyncio, os, re, sys, time, traceback
 from stage import *
 from PIL import ImageChops, ImageStat
 from playwright.sync_api import sync_playwright
@@ -55,7 +55,7 @@ def pick_switch(on, watching=False):
     if watching:
         r = s.controller.config.capture_region; hover((r[0] + r[2] // 3, r[1] + r[3] // 2)); move(s.at("样式"), 0.3); time.sleep(0.2); click(); time.sleep(0.6); move(s.at("更多设置"), 0.3); time.sleep(0.2); click(); time.sleep(1.5)
     else: s.studio.get_by_role("button", name="打开设置", exact=True).first.click(); time.sleep(0.8)
-    d = s.studio.get_by_role("dialog").first; d.get_by_role("button", name="字幕浮层样式", exact=True).click(); time.sleep(0.5)
+    d = s.studio.get_by_role("dialog").first; d.get_by_role("button", name=re.compile("^字幕(浮层)?样式$")).first.click(); time.sleep(0.5)
     if on is not None:
         it = d.get_by_role("checkbox", name="在录屏和串流中显示浮窗"); info("switch was", it.is_checked()); changed = it.is_checked() != on
         if it.is_checked() != on:
@@ -119,10 +119,16 @@ def run(pw):
     places(base, True)
     # a pause, with the strip over the picture that is watched
     os.environ["PAUSE"] = str(s.out / "pause"); s.play(("picture.py", LINE)); time.sleep(4); move(AWAY, .1); click(); time.sleep(0.5); s.shot("pause-scene")
-    import meocosub2.playback_capture as pc
-    info("windows a capture shows", pc.captured_windows()); real = pc.captured_windows
-    seen = pause_seen(); check("a pause is noticed under a strip that keeps changing", seen[0] is not None and seen[0] < 3.5 and seen[1] > 5, seen)
-    pc.captured_windows = lambda: frozenset(); info("without leaving the strip out of the comparison", pause_seen()); pc.captured_windows = real
+    import meocosub2.playback_capture as pc, meocosub2.player_window as pw_
+    real, players = pc.captured_windows, pw_.DESKTOP_PLAYERS; r = s.controller.config.capture_region
+    NEAR = (W // 2, r[1] + r[3] - int(r[2] * 9 / 16 * 0.72))
+    for kind, to in (("a web video", NEAR), ("a desktop player", HIGH)):
+        pw_.DESKTOP_PLAYERS = frozenset({"python.exe"}) if kind == "a desktop player" else players
+        m = middle(s.plate()); hover(m); drag(m, to, 0.8); leave(); s.shot("pause-" + kind.split()[1])
+        info("windows a capture shows", (pc.captured_windows(), pw_.find_player_window(tuple(r)), pw_.find_visual_context(tuple(r))))
+        seen = pause_seen(); check(f"a pause of {kind} is noticed under a strip that keeps changing", seen[0] is not None and seen[0] < 3.5 and seen[1] > 5, seen)
+        pc.captured_windows = lambda: frozenset(); info("without leaving the strip out of the comparison", pause_seen(12)); pc.captured_windows = real
+    pw_.DESKTOP_PLAYERS = players
     s.play(("player.py", LINE)); time.sleep(2); move(AWAY, .1); click(); time.sleep(0.4); s.say(LINES[0])
     m = middle(s.plate()); hover(m); click(); time.sleep(.08); click(); time.sleep(0.6); film("film-on")
     # a region without any space around it
