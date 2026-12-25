@@ -250,6 +250,7 @@ async def automatic_profile(
     action: AutomaticAction | None = None, operation_id: str | None = None
 ) -> AutomaticProfile | None:
     """Query the optional profile or configure it with the owned translation Core."""
+    global _released_ready
     client = _core()
     hello = client.hello_result
     if hello is not None and "automaticProfile" not in hello["capabilities"]:
@@ -266,6 +267,8 @@ async def automatic_profile(
             with setup_progress(
                 "Checking Automatic translation performance...", operation_id
             ) as job:
+                # Setup can leave Core without the warmed model, whether it succeeds or fails.
+                _released_ready = True
                 result = await client.request(
                     method, params, timeout_s=timeout_s, progress=job.report
                 )

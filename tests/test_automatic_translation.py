@@ -89,6 +89,7 @@ async def test_optional_profile_uses_the_budget_for_its_action(
 
     monkeypatch.setattr(engine, "_core", Core)
     monkeypatch.setattr(engine, "_install_job", None)
+    monkeypatch.setattr(engine, "_released_ready", False)
     monkeypatch.setattr(engine, "_ready_generation", None)
     assert await engine.automatic_profile(action) == PROFILE
 
@@ -106,6 +107,7 @@ async def test_download_progress_does_not_replace_required_setup_errors(monkeypa
             raise CoreError("OFFLINE", "Offline")
 
     monkeypatch.setattr(engine, "_core", Core)
+    monkeypatch.setattr(engine, "_released_ready", False)
     monkeypatch.setattr(engine, "_ready_generation", 1)
     monkeypatch.setattr(engine, "_install_job", engine._InstallJob(error="Model failed", done=True))
     with pytest.raises(CoreError, match="Offline"):
