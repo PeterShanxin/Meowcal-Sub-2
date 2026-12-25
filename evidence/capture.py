@@ -72,6 +72,9 @@ def pick_switch(on, watching=False):
         check("the switch is saved", s.controller.config.overlay_in_screen_capture == on)
     else: s.studio.screenshot(path=str(s.out / f"settings-{case}.png"))
     s.shot(f"settings-desktop-{case}-{on}"); check("the studio itself is in a capture", affinity(s.main) == 0, hex(affinity(s.main)))
+    if watching:
+        from meocosub2.player_window import captured_windows as cw
+        check("the studio opened in a session is not taken for our controls", user.IsWindowVisible(wintypes.HWND(s.main)) and not any(w[2] > 440 * s.dpr and w[3] > 300 for w in cw()), (cw(), rect(s.main)))
     s.studio.keyboard.press("Escape"); time.sleep(0.8)
 
 
@@ -124,6 +127,9 @@ def run(pw):
     pick_switch(True, watching=True); time.sleep(1.5); s.say(LINES[0]); check("back in the session it is in captures", user.IsWindowVisible(wintypes.HWND(s.strip)) and affinity(s.strip) == 0, hex(affinity(s.strip)))
     end(); check("stopped, the studio is in captures", affinity(s.main) == 0, hex(affinity(s.main))); user.SetCursorPos(*AWAY); click(); begin(); check("the next session has it there too", affinity(s.strip) == 0)
     places(base, True)
+    from meocosub2.player_window import captured_windows as cw
+    r = s.controller.config.capture_region; hover((r[0] + r[2] // 3, r[1] + r[3] // 2)); time.sleep(0.6); o = seen_rect(s.main); found = cw()
+    check("open controls and the strip are both known to be in captures", o and len(found) == 2 and any(abs(w[0] - o[0]) < 3 and abs(w[1] - o[1]) < 3 and abs(w[0] + w[2] - o[2]) < 3 for w in found), (found, o)); leave(); time.sleep(0.5)
     # a pause, with the strip over the picture that is watched
     os.environ["PAUSE"] = str(s.out / "pause"); s.play(("picture.py", LINE)); time.sleep(4); front(); move(AWAY, .1); click(); time.sleep(0.5); s.shot("pause-scene")
     import meocosub2.playback_capture as pc, meocosub2.player_window as pw_
