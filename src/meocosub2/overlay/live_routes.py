@@ -35,13 +35,16 @@ def live_router(
     @router.post("/api/session/target-language")
     async def change_target_language(body: TargetLanguageBody) -> dict[str, object]:
         try:
-            return await controller.change_target_language(body.language)
+            answer = await controller.change_target_language(body.language)
         except (ValueError, SettingsSaveError) as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         except RuntimeError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
         except TranslationError as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
+        # Going back to this title brings the files that were on screen last.
+        controller.watch_history.record(controller.state_snapshot())
+        return answer
 
     @router.post("/api/overlay/style-preview")
     async def preview_style(body: StylePreviewBody) -> dict[str, str]:

@@ -130,8 +130,10 @@ class WatchHistory:
             logger.warning("Could not save the watch history (%s)", type(error).__name__)
 
     def record(self, state: dict[str, Any]) -> None:
-        """Put the title of the starting session first. A session without one leaves no trace."""
+        """Put the title of the running session first. A session without one leaves no trace."""
         prepared = state["prepared_session"]
+        if prepared is None:
+            return
         match_id = prepared["feature_id"]
         found = _find_watched(state["search_works"], match_id)
         if found is None and match_id is not None:
