@@ -355,11 +355,9 @@ async def ensure_embedding_ready(timeout_s: float = STARTUP_TIMEOUT_S) -> str:
     runtime = manifest.runtime_for_host()
     paths = own_paths(manifest, runtime)
     if not paths.embedding_is_complete(manifest, runtime):
-        async with _embedding_install_lock:
-            if not paths.embedding_is_complete(manifest, runtime):
-                await asyncio.to_thread(
-                    embedding_install.install_embedding, paths, manifest, runtime
-                )
+        await embedding_install.install_until_cancelled(
+            _embedding_install_lock, paths, manifest, runtime
+        )
     async with _embedding_start_lock:
         return await embedding_runtime.ensure_embedding_ready(paths, manifest, timeout_s)
 

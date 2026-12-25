@@ -1,7 +1,7 @@
 import json
 import subprocess
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import ANY, AsyncMock, MagicMock
 
 import pytest
 
@@ -332,7 +332,7 @@ async def test_missing_bge_install_downloads_private_runtime_and_model(
         AsyncMock(return_value="http://127.0.0.1:11437"),
     )
     assert await engine.ensure_embedding_ready() == "http://127.0.0.1:11437"
-    installed.assert_called_once_with(paths, manifest, runtime)
+    installed.assert_called_once_with(paths, manifest, runtime, ANY)
 
 
 def test_backend_shutdown_closes_translation_ocr_and_bge(monkeypatch) -> None:
