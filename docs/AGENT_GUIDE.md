@@ -246,7 +246,7 @@ PR. Use this map:
 | Interface or backend text the viewer reads | The English and Chinese catalogs ([developer guide](developer-guide.md#interface-language)) |
 | Data flow, configuration, interfaces, states, cancellation, recovery, storage, or process lifecycle | [developer-guide.md](developer-guide.md), or the specialized document that owns the contract |
 | Core protocol, capabilities, OCR engines, models, or installation compatibility | [MEOWCAL_CORE.md](MEOWCAL_CORE.md); also [CORE_UPGRADE_AUTOMATION.md](CORE_UPGRADE_AUTOMATION.md) when the upgrade workflow changes |
-| OCR, synchronization, performance method, metrics, or acceptance criteria | [OCR_BENCHMARK.md](OCR_BENCHMARK.md), [PLAYBACK_EVIDENCE.md](PLAYBACK_EVIDENCE.md), or [PLAYING_CONFIDENCE_CALIBRATION.md](PLAYING_CONFIDENCE_CALIBRATION.md) |
+| OCR, synchronization, performance method, metrics, or acceptance criteria | [OCR_BENCHMARK.md](OCR_BENCHMARK.md), [PLAYBACK_EVIDENCE.md](PLAYBACK_EVIDENCE.md), [PLAYBACK_EXAM.md](PLAYBACK_EXAM.md), or [PLAYING_CONFIDENCE_CALIBRATION.md](PLAYING_CONFIDENCE_CALIBRATION.md) |
 | Packaging, signing, updates, migration, or recovery | The build and release sections of [developer-guide.md](developer-guide.md), and the user guide's install and update text |
 | Agent workflow, verification gates, or repository traps | This guide |
 

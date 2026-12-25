@@ -8,7 +8,8 @@ and a Tauri desktop shell. Read [AGENT_GUIDE.md](AGENT_GUIDE.md),
 This guide owns the runtime contracts below. Specialized documents own
 [Meowcal Core integration](MEOWCAL_CORE.md), [Core upgrades](CORE_UPGRADE_AUTOMATION.md),
 [OCR measurements](OCR_BENCHMARK.md), [playback evidence](PLAYBACK_EVIDENCE.md),
-and [playing-confidence calibration](PLAYING_CONFIDENCE_CALIBRATION.md).
+the [playback exam](PLAYBACK_EXAM.md), and
+[playing-confidence calibration](PLAYING_CONFIDENCE_CALIBRATION.md).
 Files under `docs/plans/` and `docs/audit-20260926/` are dated records, not
 statements of current behavior.
 
@@ -804,6 +805,7 @@ needed.
 | Layer | Proves | Does not prove |
 | --- | --- | --- |
 | Unit tests and policy replay | Logic and state transitions on recorded or synthetic inputs | Real OCR, real providers, timing on a device, native windows |
+| [Playback exam](PLAYBACK_EXAM.md) | How the shipping capture loop, clock and presentation handle invented sessions with known timing | Real OCR, real players, real file pairs, the embedding model, how often each situation occurs |
 | Real provider APIs and downloads | Current provider responses, language parsing, member resolution, quota reporting for that query | Results for other titles or later dates; they spend allowances |
 | Real Core and models | Handshake, capability checks, recognition or inference on known inputs | Capture, playback timing, the plate |
 | Browser studio | The served page, its API calls, keyboard and layout in Chromium | WebView2 rendering, the selector, the plate, the live controls |
