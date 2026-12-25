@@ -279,9 +279,16 @@ a shell rebuild.
   the live controls, the tray, the updater, and the backend process when it starts
   one. It reads the runtime token from `runtime.json`. During a session the studio
   window holds the live controls: `src-tauri/src/live_controls` clips it to nothing
-  at rest and opens it on the side of the plate away from the capture region, so
-  OCR does not read it. A change in the match shows there as a narrower
-  pill, which the page measures and the shell cuts out of the same window.
+  at rest and opens it beside the plate, or beside the capture region when the
+  viewer moved the plate away from it. It never covers the region, so OCR does not
+  read it. A change in the match shows there as a narrower pill, which the page
+  measures and the shell cuts out of the same window. While the controls are open,
+  `src-tauri/src/live_edit` puts two native windows around the region and over the
+  plate that take a drag. Pixels inside the region are transparent to clicks. At
+  rest those windows do not exist, and every click reaches the player.
+  `capture_region.rs` hides a plate that has to move while the backend changes
+  regions. `capture_exclusion.rs` takes our windows out of screen capture where the
+  backend watches the picture for motion.
 
 ### End-to-end sequence
 

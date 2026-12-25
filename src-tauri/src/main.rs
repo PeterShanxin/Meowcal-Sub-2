@@ -1,8 +1,11 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod backend_process;
+mod capture_exclusion;
+mod capture_region;
 mod config_port;
 mod live_controls;
+mod live_edit;
 mod overlay_window;
 #[cfg(not(feature = "microsoft-store"))]
 mod portable_updates;
@@ -15,7 +18,8 @@ mod updater;
 
 use backend_process::{spawn_backend, BackendProcess};
 use live_controls::{LiveControls, Request, RESELECT_PEEK, WARNING_PEEK};
-use overlay_window::PlacedPlate;
+use live_edit::SharedPlate;
+use overlay_window::PlatePin;
 use reqwest::blocking::Client;
 use serde::Serialize;
 use std::fs;
@@ -53,7 +57,7 @@ struct ShellState {
     selector_backdrop: Arc<Mutex<Option<String>>>,
     /// Where the subtitle plate is, so its page can ask for a different size
     /// without the shell measuring the region again.
-    plate: Arc<Mutex<Option<PlacedPlate>>>,
+    plate: SharedPlate,
     live_controls: LiveControls,
     shutdown_requested: AtomicBool,
 }
@@ -171,6 +175,20 @@ fn post_json(path: &str, body: serde_json::Value) -> Result<(), String> {
     }
 }
 
+/// Save the settings in `patch` and leave the others as they are.
+fn save_config(patch: &serde_json::Value) -> Result<(), String> {
+    let client = Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|error| error.to_string())?;
+    authorized(client.put(format!("{}/api/config", api_base())))
+        .json(patch)
+        .send()
+        .and_then(|response| response.error_for_status())
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 pub(crate) fn shutdown_owned_runtime(app: &AppHandle) {
     if let Err(error) = post_json("/api/session/stop", serde_json::json!({})) {
         log_shell_event(
@@ -237,11 +255,14 @@ async fn show_area_selector(app: AppHandle) -> Result<(), String> {
     // The region being drawn is the subtitle band of whatever the user is
     // watching, which is behind this window. Both the confirm and the cancel
     // path bring it back.
+    let live_controls = app.state::<ShellState>().live_controls.clone();
+    live_controls.select_region(&app, true);
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.hide();
     }
     let result = place_selector_on_monitor(&app, &window, monitor).await;
     if result.is_err() {
+        live_controls.select_region(&app, false);
         show_main(&app);
     }
     result
@@ -447,6 +468,7 @@ fn cancel_area_selector(app: AppHandle, shell: State<'_, ShellState>) -> Result<
 
 fn close_area_selector(app: &AppHandle, shell: &ShellState) -> Result<(), String> {
     release_selector_backdrop(shell);
+    shell.live_controls.select_region(app, false);
     // Coming back to a session shows the controls, not holds them open.
     shell.live_controls.show(Request::Peek(RESELECT_PEEK));
     let hide_result = if let Some(selector) = app.get_webview_window("selector") {
@@ -542,6 +564,7 @@ fn enter_live_mode(
     app: AppHandle,
     shell: State<'_, ShellState>,
     region: Vec<i32>,
+    plate_position: Option<PlatePin>,
 ) -> Result<(), String> {
     log_shell_event(
         "window.live.enter_requested",
@@ -551,7 +574,7 @@ fn enter_live_mode(
         .try_into()
         .map_err(|_| "capture region must contain four coordinates".to_string())?;
     // The controls open beside the plate, so without one the studio stays as it is.
-    show_subtitle_plate(&app, &shell, region)?;
+    show_subtitle_plate(&app, &shell, region, plate_position)?;
     let window = main_window(&app)?;
     let maximized = window.is_maximized().map_err(|e| e.to_string())?;
     if maximized {
@@ -576,13 +599,14 @@ fn enter_live_mode(
         .start(&app, &window, Arc::clone(&shell.plate))
 }
 
-/// Put the subtitle plate beside the capture region, and remember where.
+/// Put the subtitle plate where the viewer left it or beside the capture region.
 fn show_subtitle_plate(
     app: &AppHandle,
     shell: &ShellState,
     region: [i32; 4],
+    pin: Option<PlatePin>,
 ) -> Result<(), String> {
-    let placed = overlay_window::show(app, region).inspect_err(|error| {
+    let placed = overlay_window::show(app, region, pin).inspect_err(|error| {
         log_shell_event("overlay.show.failed", serde_json::json!({ "error": error }))
     })?;
     *shell.plate.lock().map_err(|_| "plate lock poisoned")? = Some(placed);
@@ -593,16 +617,21 @@ fn show_subtitle_plate(
 /// Fit the plate to what its content actually needs.
 ///
 /// The shell guesses two lines at the default font; the page is the only side
-/// that knows what the viewer's font size and this line's wrapping came to.
+/// that knows what the viewer's font size and this line's wrapping came to. It
+/// sends no size between lines, when nothing is drawn and the last one holds.
 #[tauri::command]
 fn fit_overlay(
     app: AppHandle,
     shell: State<'_, ShellState>,
-    width_css: f64,
-    height_css: f64,
+    width_css: Option<f64>,
+    height_css: Option<f64>,
 ) -> Result<(), String> {
     let mut slot = shell.plate.lock().map_err(|_| "plate lock poisoned")?;
     let Some(plate) = slot.as_mut() else {
+        return Ok(());
+    };
+    let (Some(width_css), Some(height_css)) = (width_css, height_css) else {
+        plate.empty = true;
         return Ok(());
     };
     plate.fit(width_css, height_css);
@@ -618,6 +647,12 @@ fn peek_live_controls(shell: State<'_, ShellState>, status_width_css: Option<f64
     shell
         .live_controls
         .request(status_width_css.map_or(warning, Request::Status));
+}
+
+/// Put the plate back beside the capture region.
+#[tauri::command]
+fn reset_plate_position(app: AppHandle, shell: State<'_, ShellState>) -> Result<(), String> {
+    capture_region::reset_plate(&app, &shell.plate)
 }
 
 #[tauri::command]
@@ -651,7 +686,7 @@ fn exit_live_mode(app: AppHandle, shell: State<'_, ShellState>) -> Result<(), St
     }
     // No prev bounds = app was never in live mode. Leave window where the
     // user put it; do not re-center on every phase transition.
-    Ok(())
+    live_controls::come_in_front(&window)
 }
 
 #[tauri::command]
@@ -672,95 +707,6 @@ fn stop_translation(app: AppHandle) -> Result<(), String> {
     );
     post_json("/api/session/stop", serde_json::json!({}))?;
     show_main(&app);
-    Ok(())
-}
-
-#[tauri::command]
-fn set_capture_region(
-    app: AppHandle,
-    shell: State<'_, ShellState>,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-) -> Result<(), String> {
-    // The selector reports CSS pixels inside its own fullscreen window. Screen
-    // capture wants physical pixels on the virtual desktop, so the monitor's
-    // scale factor and its origin both have to be applied - on a second monitor
-    // the origin is not zero, and it can be negative.
-    let selector = app
-        .get_webview_window("selector")
-        .ok_or("Selector window not found")?;
-    let monitor = selector
-        .current_monitor()
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| "no monitor".to_string())?;
-    let scale = monitor.scale_factor();
-    let origin = monitor.position();
-    log_shell_event(
-        "capture_region.set_requested",
-        serde_json::json!({
-            "x": x,
-            "y": y,
-            "width": width,
-            "height": height,
-            "scale_factor": scale,
-            "monitor_origin": [origin.x, origin.y],
-        }),
-    );
-    let region = [
-        origin.x + (x as f64 * scale).round() as i32,
-        origin.y + (y as f64 * scale).round() as i32,
-        (width as f64 * scale).round() as i32,
-        (height as f64 * scale).round() as i32,
-    ];
-
-    let client = Client::builder()
-        .timeout(Duration::from_secs(10))
-        .build()
-        .map_err(|error| error.to_string())?;
-    let api_base = api_base();
-    let mut payload: serde_json::Value = authorized(client.get(format!("{api_base}/api/config")))
-        .send()
-        .and_then(|response| response.error_for_status())
-        .map_err(|error| error.to_string())?
-        .json()
-        .map_err(|error| error.to_string())?;
-    payload["capture"]["region"] = serde_json::json!(region);
-
-    authorized(client.put(format!("{api_base}/api/config")))
-        .json(&payload)
-        .send()
-        .and_then(|response| response.error_for_status())
-        .map_err(|error| error.to_string())?;
-
-    app.emit(
-        "capture-region-selected",
-        CaptureRegionPayload {
-            x,
-            y,
-            width,
-            height,
-        },
-    )
-    .map_err(|error| error.to_string())?;
-
-    // A region re-drawn during a session moves the plate with it, and the
-    // controls follow the plate; outside one the plate is hidden.
-    if shell.plate.lock().is_ok_and(|plate| plate.is_some()) {
-        let _ = show_subtitle_plate(&app, &shell, region);
-        shell.live_controls.show(Request::Peek(RESELECT_PEEK));
-    }
-
-    release_selector_backdrop(&shell);
-    if let Some(selector) = app.get_webview_window("selector") {
-        let _ = selector.hide();
-    }
-    if let Some(main) = app.get_webview_window("main") {
-        let _ = main.show();
-        let _ = main.set_focus();
-    }
-
     Ok(())
 }
 
@@ -900,9 +846,10 @@ fn main() {
             exit_live_mode,
             fit_overlay,
             peek_live_controls,
+            reset_plate_position,
             get_api_base,
             stop_translation,
-            set_capture_region,
+            capture_region::set_capture_region,
             get_api_token,
             provider_help::open_subtitle_provider_help,
             updater::check_app_update,
@@ -998,6 +945,9 @@ fn main() {
                 .build(app)?;
 
             if let Some(main) = app.get_webview_window("main") {
+                app.state::<ShellState>()
+                    .live_controls
+                    .yield_when_left(&main);
                 let app_handle = handle.clone();
                 main.on_window_event(move |event| {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {

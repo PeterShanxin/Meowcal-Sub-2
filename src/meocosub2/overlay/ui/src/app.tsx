@@ -264,7 +264,8 @@ export function App(): JSX.Element {
     if (phase === "live") {
       // Read at call time rather than from the closure: the region can be
       // re-drawn between renders, and the plate is placed against it.
-      void tauri.enterLiveMode(store.get().config?.capture.region ?? []);
+      const saved = store.get().config;
+      void tauri.enterLiveMode(saved?.capture.region ?? [], saved?.plate.position ?? null);
     } else if (previous === "live") {
       void tauri.exitLiveMode();
     }
@@ -1581,6 +1582,8 @@ export function App(): JSX.Element {
             onAdjustBias={onAdjustBias}
             onStop={() => void clearSession()}
             onSelectRegion={() => void tauri.openAreaSelector()}
+            plateMoved={config?.plate.position != null}
+            onResetPlate={() => void tauri.resetPlatePosition()}
             onOpenSettings={openSettings}
           />
         )}

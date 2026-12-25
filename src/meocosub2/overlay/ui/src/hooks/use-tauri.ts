@@ -1,3 +1,5 @@
+import type { PlatePosition } from "../lib/types";
+
 type UnlistenFn = () => void;
 
 interface TauriLike {
@@ -48,11 +50,13 @@ export interface AppUpdateCheck {
 }
 
 export const tauri = {
-  enterLiveMode: (region: number[]) => invokeTauri<void>("enter_live_mode", { region }),
+  enterLiveMode: (region: number[], platePosition: PlatePosition | null) =>
+    invokeTauri<void>("enter_live_mode", { region, platePosition }),
   exitLiveMode: () => invokeTauri<void>("exit_live_mode"),
   peekLiveControls: () => invokeTauri<void>("peek_live_controls"),
   peekLiveStatus: (statusWidthCss: number) =>
     invokeTauri<void>("peek_live_controls", { statusWidthCss }),
+  resetPlatePosition: () => invokeTauri<void>("reset_plate_position"),
   openSubtitleProviderHelp: (provider: string) =>
     invokeTauri<void>("open_subtitle_provider_help", { provider }),
   openAreaSelector: () => invokeTauri<void>("open_area_selector"),

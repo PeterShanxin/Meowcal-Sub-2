@@ -5,7 +5,9 @@
 The next app release candidate bundles Meowcal Core 0.3.7. This entry describes
 the candidate. The currently published Sub 2 release is v0.4.3.
 
-- While a session runs, only the subtitle strip stays on screen. The dot in the corner is gone: move the pointer over the strip to open the timing, region, settings and stop controls beside it. The tray's **Open App** and Alt+Tab open them too.
+- While a session runs, only the subtitle strip stays on screen. The dot in the corner is gone: move the pointer to the capture region or over the strip to open the timing, region, settings and stop controls. They also show for a few seconds when a session starts. The tray's **Open App** and Alt+Tab open them too.
+- Move and resize the capture region while you watch: drag the frame that appears around it with the controls. Clicks inside it still reach the player.
+- Drag the subtitle strip to where you want to read it. The app remembers the place. **Reset position** or a double-click puts it back beside the region.
 - A short status beside the strip says when the subtitle file matches the video, with the title and episode, and when there is no match yet and AI translates the screen. It goes away by itself, and the live controls keep showing it.
 - The strip no longer carries a **SUB** or **AI** mark. Lines from the local model stay in italics and slightly dimmer.
 - Stopping a session gives the studio window back at the size it had, instead of slightly larger each time.
@@ -40,7 +42,9 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 
 下一次妙影 2 发行的候选版本将附带 Meowcal Core 0.3.7。以下是候选版本的变化。当前已发布的妙影 2 版本为 v0.4.3。
 
-- 会话进行时，屏幕上只留字幕条，角落里的小圆点没有了。把鼠标移到字幕条上，旁边会出现时间调整、选区、设置和停止；托盘菜单的**打开应用**或 Alt+Tab 也能打开。
+- 会话进行时，屏幕上只留字幕条，角落里的小圆点没有了。把鼠标移到捕获区域或字幕条上，会出现时间调整、选区、设置和停止；会话开始时也会显示几秒。托盘菜单的**打开应用**或 Alt+Tab 也能打开。
+- 看片时可以直接调整捕获区域：控制栏打开时，拖动区域的边框就能移动或改变大小。框内的点击仍然交给播放器。
+- 可以把字幕条拖到你喜欢的位置，应用会记住。选择**恢复位置**或双击字幕条，就能放回捕获区域旁边。
 - 字幕匹配上视频时，字幕条旁边会短暂显示片名和集数；暂时没匹配上、先由 AI 翻译屏幕文字时也会说明。提示自己消失，之后在控制栏里随时能看到。
 - 字幕条上不再有“字幕”或“AI”角标。本地模型翻译的行仍然是斜体，颜色稍暗。
 - 停止同步后，工作室窗口会恢复原来的大小，不再每次变大一点。

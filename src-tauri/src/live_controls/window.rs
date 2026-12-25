@@ -3,7 +3,9 @@
 use tauri::WebviewWindow;
 
 use super::bounds::Part;
-use crate::overlay_window::Rect;
+#[cfg(windows)]
+use crate::capture_exclusion;
+use crate::overlay_window::{raise_topmost, Rect};
 
 /// A minimized window cannot open over the video, and `unminimize` would take
 /// the keyboard from the player.
@@ -44,6 +46,24 @@ pub fn is_covered(window: &WebviewWindow, at: Rect) -> Result<bool, String> {
 #[cfg(not(windows))]
 pub fn is_covered(_window: &WebviewWindow, _at: Rect) -> Result<bool, String> {
     Ok(false)
+}
+
+/// Put the studio in front of a topmost player that would hide the settings the
+/// viewer just opened from the controls.
+pub fn come_in_front(window: &WebviewWindow) -> Result<(), String> {
+    let at = window.inner_position().map_err(|e| e.to_string())?;
+    let size = window.inner_size().map_err(|e| e.to_string())?;
+    let studio = Rect {
+        x: at.x,
+        y: at.y,
+        width: size.width as i32,
+        height: size.height as i32,
+    };
+    if window.is_focused().unwrap_or(false) && is_covered(window, studio)? {
+        window.set_always_on_top(true).map_err(|e| e.to_string())?;
+        raise_topmost(window)?;
+    }
+    Ok(())
 }
 
 /// Cut the window down to a pill over this part of the controls.
@@ -101,7 +121,8 @@ pub fn clip(_window: &WebviewWindow, _part: Part) -> Result<(), String> {
     Ok(())
 }
 
-/// Give the window its whole shape back, for when it is the studio again.
+/// Give the window its whole shape back, and its place in screenshots, for when
+/// it is the studio again.
 pub fn unclip(window: &WebviewWindow) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -110,6 +131,7 @@ pub fn unclip(window: &WebviewWindow) -> Result<(), String> {
         unsafe {
             SetWindowRgn(hwnd, None, true);
         }
+        capture_exclusion::exclude(hwnd, false);
     }
     #[cfg(not(windows))]
     let _ = window;

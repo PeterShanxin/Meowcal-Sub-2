@@ -14,6 +14,7 @@ from meocosub2.languages import (
     selected_ocr_language,
     subtitle_code,
 )
+from meocosub2.plate_position import PlatePosition, normalize_plate_position
 
 DEFAULT_CAPTURE_INTERVAL_MS = 250
 DEFAULT_OVERLAY_PORT = 8766 if os.environ.get("MEOCOSUB2_DISTRIBUTION") == "store" else 8765
@@ -81,6 +82,7 @@ class AppConfig:
     overlay_shadow_strength: float = 0.45
     overlay_offset_pct: int = 10
     overlay_animation_ms: int = 220
+    plate_position: PlatePosition | None = None
     debug_mode: bool = False
     ui_language: str = "system"
 
@@ -201,6 +203,7 @@ def load_config(path: Path | None = None) -> AppConfig:
         overlay_shadow_strength=data.get("overlay", {}).get("shadow_strength", 0.45),
         overlay_offset_pct=data.get("overlay", {}).get("offset_pct", 10),
         overlay_animation_ms=data.get("overlay", {}).get("animation_ms", 220),
+        plate_position=normalize_plate_position(data.get("plate", {}).get("position")),
         debug_mode=_coerce_bool(data.get("debug", {}).get("mode", False), False),
         ui_language=normalize_ui_language(data.get("ui", {}).get("language")),
     )
@@ -274,6 +277,7 @@ def save_config(config: AppConfig, path: Path | None = None) -> None:
             "offset_pct": config.overlay_offset_pct,
             "animation_ms": config.overlay_animation_ms,
         },
+        "plate": {"position": config.plate_position or {}},
         "debug": {
             "mode": config.debug_mode,
         },
@@ -357,6 +361,7 @@ def config_to_payload(config: AppConfig) -> dict[str, object]:
             "port": config.overlay_port,
             **overlay_style_payload(config),
         },
+        "plate": {"position": config.plate_position},
         "debug": {
             "mode": config.debug_mode,
         },
@@ -417,6 +422,7 @@ def config_from_payload(payload: dict[str, object], fallback: AppConfig | None =
     sync = payload.get("sync", {})
     overlay = payload.get("overlay", {})
     ui = payload.get("ui", {})
+    plate = payload.get("plate", {})
 
     if not isinstance(subtitle_sources, dict):
         subtitle_sources = {}
@@ -436,6 +442,8 @@ def config_from_payload(payload: dict[str, object], fallback: AppConfig | None =
         overlay = {}
     if not isinstance(ui, dict):
         ui = {}
+    if not isinstance(plate, dict):
+        plate = {}
 
     # Payload merges are intentionally partial because the dashboard can persist
     # one subsection at a time, such as language-only saves.
@@ -550,6 +558,7 @@ def config_from_payload(payload: dict[str, object], fallback: AppConfig | None =
         overlay_animation_ms=_coerce_int(
             overlay.get("animationMs", base.overlay_animation_ms), base.overlay_animation_ms
         ),
+        plate_position=normalize_plate_position(plate.get("position", base.plate_position)),
         debug_mode=_coerce_bool(
             payload.get("debug", {}).get("mode", base.debug_mode), base.debug_mode
         ),

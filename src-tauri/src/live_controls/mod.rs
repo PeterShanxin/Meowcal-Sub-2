@@ -1,32 +1,38 @@
 //! The live controls: what the studio window is while a session runs.
 //!
 //! The window is clipped to nothing at rest, so the subtitle plate is all that
-//! is on screen. The controls open beside the plate when the pointer moves over
-//! the plate, when the viewer brings the app forward, and for a moment when a
-//! session reports a warning. When a session starts, or finds or loses its place
-//! in the subtitle file, a narrower pill says so in the same spot.
+//! is on screen. The controls open when the pointer moves over the plate or near
+//! the capture region, when the viewer brings the app forward, and for a moment
+//! when a session starts or reports a warning. While they are open the plate and
+//! the region can be dragged. When a session finds or loses its place in the
+//! subtitle file, a narrower pill beside the plate says so.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
+};
 
-use crate::log_shell_event;
-use crate::overlay_window::{cursor_position, raise_topmost, PlacedPlate, Rect};
+use crate::live_edit::{LiveEdit, SharedPlate};
+use crate::overlay_window::{cursor_position, raise_topmost, Rect};
+use crate::{capture_exclusion, log_shell_event};
 
 mod bounds;
 mod visibility;
 mod window;
-use bounds::Part;
+use bounds::{Part, Spots};
 use visibility::{Seen, View, Visibility};
-pub use window::unclip;
 use window::{clip, is_covered, restore_without_focus};
+pub use window::{come_in_front, unclip};
 
 /// How long the controls stay up after the capture selector closes.
 pub const RESELECT_PEEK: Duration = Duration::from_secs(4);
 /// How long they stay up on their own to show a new warning.
 pub const WARNING_PEEK: Duration = Duration::from_secs(8);
 
+/// How long they show at the start of a session, with what can be dragged.
+const WELCOME_PEEK: Duration = Duration::from_secs(4);
 /// Time to read one short status.
 const STATUS_PEEK: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(90);
@@ -40,6 +46,8 @@ const DRAW: Duration = Duration::from_millis(40);
 pub enum Request {
     /// Show them for this long.
     Peek(Duration),
+    /// Show them for this long as a session starts, status included.
+    Welcome(Duration),
     /// Show only the session's status, which needs this width in CSS pixels.
     Status(f64),
     /// Keep them up until the app loses focus or the pointer visits and leaves.
@@ -54,6 +62,9 @@ pub struct LiveControls {
     generation: Arc<Mutex<u64>>,
     request: Arc<Mutex<Option<Request>>>,
     live: Arc<AtomicBool>,
+    /// The capture selector is open, and nothing else may be on screen.
+    selecting: Arc<AtomicBool>,
+    edit: LiveEdit,
 }
 
 impl LiveControls {
@@ -73,12 +84,34 @@ impl LiveControls {
         }
     }
 
+    /// Clear the screen for the capture selector, or come back from it. The
+    /// selector draws on a still of the screen, which must not have them in it.
+    pub fn select_region(&self, app: &AppHandle, selecting: bool) {
+        self.selecting.store(selecting, Ordering::SeqCst);
+        if selecting {
+            let edit = self.edit.clone();
+            let _ = app.run_on_main_thread(move || edit.hide());
+        }
+    }
+
+    /// Runs on the UI thread, like `start`.
     pub fn stop(&self) {
         self.live.store(false, Ordering::SeqCst);
         let _ = self.retire_watcher();
+        self.edit.hide();
         if let Ok(mut slot) = self.request.lock() {
             *slot = None;
         }
+    }
+
+    /// Undo `come_in_front` when the viewer goes back to the player.
+    pub fn yield_when_left(&self, window: &WebviewWindow) {
+        let (live, studio) = (Arc::clone(&self.live), window.clone());
+        window.on_window_event(move |event| {
+            if matches!(event, WindowEvent::Focused(false)) && !live.load(Ordering::SeqCst) {
+                let _ = studio.set_always_on_top(false);
+            }
+        });
     }
 
     /// Ends the current watcher and returns the ticket of the next one.
@@ -103,10 +136,16 @@ impl LiveControls {
         &self,
         app: &AppHandle,
         window: &WebviewWindow,
-        plate: Arc<Mutex<Option<PlacedPlate>>>,
+        plate: SharedPlate,
     ) -> Result<(), String> {
         let ticket = self.retire_watcher()?;
         clip(window, Part::default())?;
+        // A warning that is already waiting shows them for longer.
+        if let Ok(mut slot) = self.request.lock() {
+            if !matches!(*slot, Some(Request::Peek(_))) {
+                *slot = Some(Request::Welcome(WELCOME_PEEK));
+            }
+        }
         self.live.store(true, Ordering::SeqCst);
         tauri::async_runtime::spawn(watch(app.clone(), self.clone(), ticket, plate));
         Ok(())
@@ -117,46 +156,69 @@ impl LiveControls {
 ///
 /// The pointer is polled because the plate lets clicks through to the player
 /// and never hears about it, and because webview leave events can be missed.
-async fn watch(
-    app: AppHandle,
-    controls: LiveControls,
-    ticket: u64,
-    plate: Arc<Mutex<Option<PlacedPlate>>>,
-) {
+async fn watch(app: AppHandle, controls: LiveControls, ticket: u64, plate: SharedPlate) {
     let mut visibility = Visibility::default();
     let mut shown: Option<Rect> = None;
     let mut view = View::Closed;
     let mut uncovered = Part::default();
+    let mut editing = false;
     while controls.is_current(ticket) {
         let placed = plate.lock().ok().and_then(|plate| *plate);
         if let (Some(placed), Some(window)) = (placed, app.get_webview_window("main")) {
             let pointer = cursor_position();
+            let mut spots = Spots::of(&placed);
             // They follow a plate that changes size, except out from under the pointer.
-            let at = shown
-                .filter(|at| pointer.is_some_and(|point| at.holds(point)))
-                .unwrap_or_else(|| bounds::beside(&placed));
+            if let Some(at) = shown.filter(|at| pointer.is_some_and(|point| at.holds(point))) {
+                (spots.by_plate, spots.by_region) = (at, at);
+            }
             let seen = Seen {
                 pointer,
                 focused: window.is_focused().unwrap_or(false),
                 scale: placed.scale,
+                dragging: controls.edit.is_held(),
                 request: controls
                     .request
                     .lock()
                     .ok()
                     .and_then(|mut slot| slot.take()),
             };
-            let over = placed.visible_rect();
-            let next = visibility.update(Instant::now(), seen, over, at);
+            let next = if controls.selecting.load(Ordering::SeqCst) {
+                visibility.close();
+                View::Closed
+            } else {
+                visibility.update(Instant::now(), seen, &spots)
+            };
+            edit_in_place(
+                &app,
+                &controls,
+                ticket,
+                &plate,
+                editing,
+                visibility.is_open(),
+            );
+            editing = visibility.is_open();
+            let at = match next {
+                View::Controls => visibility.controls(&spots),
+                _ => spots.by_plate,
+            };
             let part = match next {
                 View::Closed => uncovered.shut(),
-                View::Status(css) => Part::status(at, over, css * placed.scale),
+                View::Status(css) => Part::status(at, spots.plate, css * placed.scale),
                 View::Controls => Part::whole(at),
             };
             if view == View::Closed {
                 uncovered = part.shut();
             }
             if next != View::Closed {
-                keep_in_place(&app, &controls, ticket, at, over, uncovered);
+                let region = placed.anchor.region_rect();
+                keep_in_place(
+                    &app,
+                    &controls,
+                    ticket,
+                    at,
+                    (spots.plate, region),
+                    uncovered,
+                );
                 shown = Some(at);
             }
             if (next, part) != (view, uncovered) {
@@ -177,6 +239,30 @@ async fn watch(
         }
         tokio::time::sleep(POLL).await;
     }
+}
+
+/// Keep what can be dragged outlined for as long as the controls are open.
+fn edit_in_place(
+    app: &AppHandle,
+    controls: &LiveControls,
+    ticket: u64,
+    plate: &SharedPlate,
+    was_open: bool,
+    open: bool,
+) {
+    if !open && !was_open {
+        return;
+    }
+    let (handle, plate) = (app.clone(), Arc::clone(plate));
+    let shared = controls.clone();
+    on_window(app, controls, ticket, "edit", move |_| {
+        if open && !shared.selecting.load(Ordering::SeqCst) {
+            shared.edit.show(&handle, &plate)
+        } else {
+            shared.edit.hide();
+            Ok(())
+        }
+    });
 }
 
 /// Change how much of the window is uncovered, a frame at a time.
@@ -202,7 +288,7 @@ fn keep_in_place(
     controls: &LiveControls,
     ticket: u64,
     at: Rect,
-    plate: Rect,
+    (plate, region): (Rect, Rect),
     uncovered: Part,
 ) {
     on_window(app, controls, ticket, "place", move |window| {
@@ -232,6 +318,7 @@ fn keep_in_place(
                 clip(window, uncovered)?;
             }
         }
+        capture_exclusion::keep_from_motion(window, at, region)?;
         let visible = uncovered.of(at);
         if uncovered.width == 0 || visible.overlaps(plate) || is_covered(window, visible)? {
             raise_topmost(window)?;

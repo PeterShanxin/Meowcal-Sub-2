@@ -10,6 +10,7 @@ path = "lib.rs"
 # verify-linux.sh copies src-tauri/Cargo.lock here, which picks the versions.
 [dependencies]
 reqwest = { version = "*", default-features = false, features = ["native-tls"] }
+serde = { version = "*", features = ["derive"] }
 serde_json = "*"
 tauri = "*"
 tokio = { version = "*", features = ["io-util", "macros", "net", "rt", "sync", "time"] }

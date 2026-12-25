@@ -16,7 +16,7 @@ interface LiveControlsView {
   leftCss: number;
 }
 
-/** The studio window while a session runs: the controls beside the plate.
+/** The studio window while a session runs: the controls beside the plate or region.
  *
  * The shell owns when they are on screen and clips the window to match, so this
  * page draws them the same way whether or not anyone can see them.
@@ -34,6 +34,8 @@ export function LiveControls({
   onAdjustBias,
   onStop,
   onSelectRegion,
+  plateMoved,
+  onResetPlate,
   onOpenSettings,
 }: {
   match: SubtitleMatch;
@@ -42,6 +44,8 @@ export function LiveControls({
   onAdjustBias: (deltaMs: number) => void;
   onStop: () => void;
   onSelectRegion: () => void;
+  plateMoved: boolean;
+  onResetPlate: () => void;
   onOpenSettings: () => void;
 }): JSX.Element {
   // Where the shell cuts out the status, or null while it shows the controls.
@@ -96,6 +100,13 @@ export function LiveControls({
             <button type="button" onClick={onSelectRegion}>
               {t("Region")}
             </button>
+            {plateMoved && (
+              <button type="button" onClick={onResetPlate}>
+                {t("Reset position")}
+              </button>
+            )}
+          </div>
+          <div className="live-controls-group">
             <button type="button" onClick={onOpenSettings}>
               {t("Settings")}
             </button>

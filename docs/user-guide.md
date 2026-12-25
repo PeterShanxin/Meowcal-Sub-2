@@ -190,8 +190,8 @@ ahead. Stopping and restarting the same prepared session keeps its answers.
    opens on the screen. Drag a box around the player's subtitle area and choose
    **Confirm**. Choose **Switch display** if the player is on another screen, or
    **Cancel** to return without starting.
-6. The studio becomes the subtitle strip. For a moment, **Matching subtitles**
-   shows beside it. Use your player to
+6. The studio becomes the subtitle strip. For a few seconds the live controls show
+   beside it, with a frame around the capture region. Use your player to
    play, pause, or seek. The app uses visible captions to check the position when
    following a file. With no files, the next readable cue triggers translation.
 7. When finished, move the pointer over the strip and choose **Stop sync**. The prepared session stays
@@ -339,17 +339,32 @@ else or import it into another session.
 ## Adjust while watching
 
 While a session runs, only the subtitle strip stays on screen. Move the pointer
-over the strip to open the live controls beside it. They close when the pointer
-moves away. When no line is showing, choose **Open App** in the tray menu, or switch
-to Meowcal Sub 2 with Alt+Tab. The controls then stay open until you go back to
-the player, and Tab and Enter work in them.
+to the capture region or over the strip to open the live controls. They close a
+moment after the pointer moves away. You can also choose **Open App** in the tray
+menu, or switch to Meowcal Sub 2 with Alt+Tab. The controls then stay open until
+you go back to the player, and Tab and Enter work in them.
+
+While the controls are open, the region and the strip have an outline and can be
+dragged:
+
+- Drag the **frame around the region** to move it. Its corners and the thicker
+  marks in the middle of each side resize it. Clicks inside the frame still go to
+  the player.
+- Drag the **strip** to where you want to read it. It cannot cover the region. The
+  app remembers the place for later sessions and other screens. To put the strip
+  back beside the region, choose **Reset position** or double-click the strip.
+
+Both stay on the screen they are on. To change screens, use **Region**.
+
+The outlines do not appear in screenshots and screen recordings. Neither does a
+strip placed high over the picture, in the area the app watches to notice a pause.
 
 Lines from the subtitle file are upright. A line that the local model translated
 is in italics and slightly dimmer.
 
-When you use a subtitle file, a short status beside the strip tells you how the
-match is going, then goes away. The live controls show the same status whenever
-they are open:
+When you use a subtitle file, the live controls show how the match is going. When
+that changes while they are closed, a short status beside the strip says so, then
+goes away:
 
 - **Matching subtitles**: the app is looking for its place in the file.
 - **Matched**, with the title and episode: at least two different lines on screen
@@ -361,8 +376,9 @@ A session without a subtitle file shows **AI translating**.
 
 The live controls are:
 
-- **Region** reselects the capture box without ending the session. Use it after
-  you move the player or change monitors.
+- **Region** draws a new capture box without ending the session. Use it after you
+  change monitors. For a small correction, drag the frame instead.
+- **Reset position** puts a strip you moved back beside the region.
 - **Settings** changes capture, language, and subtitle appearance options.
 - **+** shows subtitles earlier and **−** shows them later. Use small steps and
   watch the next few cues. The timing control cannot repair a file from a
