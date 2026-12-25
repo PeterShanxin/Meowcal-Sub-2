@@ -1,6 +1,7 @@
 """What the studio remembers of the titles a viewer started."""
 
 import json
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -159,6 +160,23 @@ def test_a_damaged_file_starts_an_empty_history(tmp_path, content):
     history.record(_state(_work("Lanterns"), "film:Lanterns"))
     stored = json.loads((tmp_path / "watch-history.json").read_text(encoding="utf-8"))
     assert [title["title"] for title in stored] == ["Lanterns"]
+
+
+def test_a_history_that_is_locked_for_a_moment_is_kept(tmp_path, monkeypatch):
+    WatchHistory(tmp_path / "config.toml").record(_state(_work("Lanterns"), "film:Lanterns"))
+    read, refusals = Path.read_bytes, [PermissionError()]
+
+    def locked_once(path):
+        if path.name == "watch-history.json" and refusals:
+            raise refusals.pop()
+        return read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", locked_once)
+    history = WatchHistory(tmp_path / "config.toml")
+    history.record(_state(_work("Harbor"), "film:Harbor"))
+    assert not refusals
+    stored = WatchHistory(tmp_path / "config.toml").titles([])
+    assert [title.title for title in stored] == ["Harbor", "Lanterns"]
 
 
 def test_a_history_that_cannot_be_saved_does_not_stop_the_session(tmp_path, monkeypatch, caplog):

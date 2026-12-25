@@ -12,7 +12,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, TypeAdapter
 
 from meocosub2.config import default_config_path
-from meocosub2.config_store import replace_file
+from meocosub2.config_store import replace_file, retry
 from meocosub2.subtitle_sources.utils import canonical_imdb_id
 
 if TYPE_CHECKING:
@@ -113,7 +113,7 @@ class WatchHistory:
 
     def _load(self) -> list[WatchedTitle]:
         try:
-            return _stored.validate_json(self._path.read_bytes())
+            return _stored.validate_json(retry(self._path.read_bytes))
         except FileNotFoundError:
             return []
         except (OSError, ValueError) as error:
