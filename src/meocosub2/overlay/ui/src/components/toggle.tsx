@@ -12,12 +12,7 @@ export function Toggle({
 }): JSX.Element {
   return (
     <label className="toggle">
-      <input
-        type="checkbox"
-        role="switch"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span className="toggle-track" />
       <span className="toggle-label">{label}</span>
     </label>

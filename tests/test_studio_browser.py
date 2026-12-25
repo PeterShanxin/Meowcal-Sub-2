@@ -235,7 +235,7 @@ def test_the_overlay_can_be_put_in_recordings_from_the_keyboard(search_server):
         page.get_by_role("button", name="Open settings", exact=True).click()
         dialog = page.get_by_role("dialog", name="Settings", exact=True)
         dialog.get_by_role("button", name="Overlay style", exact=True).click()
-        switch = dialog.get_by_role("switch", name="Show overlay in recordings and streams")
+        switch = dialog.get_by_role("checkbox", name="Show overlay in recordings and streams")
         expect(switch).not_to_be_checked()
         expect(dialog.get_by_text("showInScreenCapture")).to_have_count(0)
         switch.focus()
