@@ -16,7 +16,7 @@
     "src/meocosub2/overlay/ui/src/styles/theme.css": 700,
     "src/meocosub2/subtitle_sources/aggregator.py": 1485,
     "src/meocosub2/subtitle_sources/subdl.py": 649,
-    "src/meocosub2/sync.py": 1009,
+    "src/meocosub2/sync.py": 1013,
     "src/meocosub2/timeline.py": 522
   },
   "lintBudgets": {

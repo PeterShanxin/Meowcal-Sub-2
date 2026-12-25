@@ -52,6 +52,7 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `sync.py` | 1009 | 1013 | Match a caption again after a language change, because it can hold two lines of the file. |
 | `overlay/controller.py` | 2081 | 2082 | List a file that a language change found only once. |
 | `config.py` | 566 | 576 | Store whether the overlay is shown in recordings and streams. |
 | `overlay/ui/src/app.tsx` | 1767 | 1771 | Tell the shell whether to show the overlay in recordings when a session starts. |
