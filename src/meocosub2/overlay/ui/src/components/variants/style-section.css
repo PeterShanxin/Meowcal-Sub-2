@@ -96,3 +96,7 @@ fieldset.settings-row {
 .style-reset {
   margin-top: 16px;
 }
+
+.style-reset + .settings-group {
+  margin-top: 28px;
+}
