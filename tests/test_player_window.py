@@ -211,6 +211,9 @@ def test_only_windows_of_ours_that_a_capture_shows_are_reported(monkeypatch):
     assert player.captured_windows() == {(-760, 70, 440, 44), (-800, 60, 640, 300)}
     clip[100] = (0, 0, 0, 0)
     assert player.captured_windows() == {(-800, 60, 640, 300)}
+    # The studio, whole again, can be behind the video.
+    del clip[100]
+    assert player.captured_windows() == {(-800, 60, 640, 300)}
     out_of_capture.add(200)
     assert player.captured_windows() == set()
     assert api.SetThreadDpiAwarenessContext.call_args_list[-1].args == (17,)

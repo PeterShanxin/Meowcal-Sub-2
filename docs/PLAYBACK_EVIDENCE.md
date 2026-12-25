@@ -26,7 +26,9 @@ The subtitle strip and the live controls are not in the captured picture. When t
 viewer shows them in recordings, `captured_windows` reports where they are, before
 and after each capture, and the comparisons leave out what either thumbnail has
 under them. A new line on the strip is then neither motion nor the end of a still
-picture. A patch with less than an eighth of it in view does not count.
+picture. A patch with less than a quarter of it in view does not count, and with too
+few patches in view to show motion the picture is not called still either. The studio
+that is opened during a session is a window like any other, and is not left out.
 
 WASAPI reads session PID, stream state and peak levels, twice per second with a
 250 ms caller deadline. Enumeration is bounded, COM references are worker-local
