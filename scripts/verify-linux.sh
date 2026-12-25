@@ -38,6 +38,7 @@ python=.venv/bin/python
 # a browser test missing from this list still runs.
 browser_tests=(
   tests/test_branding.py
+  tests/test_live_panels_browser.py
   tests/test_studio_browser.py
   tests/test_subtitle_editor_browser.py
 )

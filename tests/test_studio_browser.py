@@ -1099,7 +1099,7 @@ def test_match_status_fits_the_pill_and_the_live_controls(tmp_path, language):
             "episode": 2,
         }
     ]
-    with _studio(server, 500, 44) as page:
+    with _studio(server, 620, 44) as page:
         page.add_init_script(
             """window.asked = [];
             window.__TAURI__ = {
@@ -1132,7 +1132,7 @@ def test_match_status_fits_the_pill_and_the_live_controls(tmp_path, language):
         seen = episode.bounding_box()
         assert seen["x"] + seen["width"] <= status["x"] + status["width"]
         stop = page.locator(".live-controls-stop").bounding_box()
-        assert stop["x"] + stop["width"] <= 500 - 8
+        assert stop["x"] + stop["width"] <= 620 - 8
 
 
 @pytest.mark.parametrize("language", ["en", "zh-CN"])
@@ -1142,7 +1142,9 @@ def test_every_match_status_fits_beside_the_live_controls(tmp_path, language):
     state = server.controller._state
     state.status = "running"
     state.warning_message = "PP-OCRv6 could not start. Using Windows OCR."
-    with _studio(server, 500, 44) as page:
+    # The most buttons there can be.
+    server.controller.config.plate_position = {"x": 0.5, "y": 0.2, "edge": "top"}
+    with _studio(server, 620, 44) as page:
         for match in ("matching", "matched", "unmatched", "translating"):
             state.subtitle_match = match
             page.goto(urljoin(page.url, f"/?token={TEST_TOKEN}&desktopLaunch=1"))
@@ -1152,6 +1154,48 @@ def test_every_match_status_fits_beside_the_live_controls(tmp_path, language):
             room = status.evaluate("(el) => [el.scrollWidth, el.clientWidth]")
             assert room[0] <= room[1], (match, room)
             assert status.bounding_box()["height"] <= 44, match
+            last = page.locator(".live-controls-warn").bounding_box()
+            assert last["x"] + last["width"] <= 620 - 8, match
+
+
+def test_a_moved_plate_can_be_put_back_from_the_live_controls(tmp_path):
+    server = _prepared_server(tmp_path)
+    server.controller._state.status = "running"
+    server.controller.config.plate_position = {"x": 0.4, "y": 0.25, "edge": "bottom"}
+    with _studio(server, 620, 280) as page:
+        page.add_init_script(
+            """window.calls = [];
+            window.__TAURI__ = {
+              core: { invoke: async (command, args) => {
+                window.calls.push([command, args]);
+                return null;
+              } },
+              event: { listen: async () => () => {} },
+            };"""
+        )
+        # The page applies its first state only once the languages are there too.
+        page.goto(
+            urljoin(page.url, f"/?token={TEST_TOKEN}&desktopLaunch=1"), wait_until="networkidle"
+        )
+        style = page.get_by_role("button", name="Style", exact=True)
+        reset = page.get_by_role("button", name="Reset position")
+        style.click()
+        reset.click()
+        # The controls follow the plate only once no panel holds them.
+        expect(style).to_have_attribute("aria-expanded", "false")
+        calls = dict(page.evaluate("window.calls"))
+        assert "reset_plate_position" in calls
+        assert calls["enter_live_mode"]["platePosition"] == {"x": 0.4, "y": 0.25, "edge": "bottom"}
+
+        # The shell saves the change, and the button goes with it.
+        page.request.put(
+            urljoin(page.url, "/api/config"),
+            headers={"X-Meowcal-Token": TEST_TOKEN},
+            data={"plate": {"position": None}},
+        )
+        style.click()
+        expect(page.get_by_role("button", name="More settings")).to_be_visible()
+        expect(reset).to_have_count(0)
 
 
 def test_plate_restores_the_current_line_and_silence_after_reconnecting(search_server):
@@ -1253,6 +1297,39 @@ def test_plate_fits_its_window_to_the_line_and_carries_no_mark(search_server):
         short, longer = page.evaluate("window.fits")
         assert short["widthCss"] < longer["widthCss"] < 900
         assert short["heightCss"] == longer["heightCss"]
+
+
+def test_a_line_stays_on_the_plate_until_the_viewer_lets_go_of_it(search_server):
+    with _studio(search_server, 900, 500) as page:
+        page.add_init_script(
+            """window.fits = [];
+            window.__TAURI__ = {
+              core: { invoke: async (command, size) => { window.fits.push(size ?? null); } },
+              event: { listen: async (name, handler) => {
+                if (name === "plate-held") window.held = (payload) => handler({ payload });
+              } },
+            };"""
+        )
+        sent = []
+        page.route_web_socket("**/ws/app*", lambda ws: sent.append(ws))
+        page.goto(urljoin(page.url, f"/overlay?token={TEST_TOKEN}"))
+
+        def say(text):
+            sent[-1].send(json.dumps({"type": "subtitle", "text": text, "source": "matched"}))
+
+        plate = page.locator("#plate")
+        say("Short")
+        expect(plate).to_have_text("Short")
+        page.evaluate("window.held(true)")
+        say("The next line")
+        expect(plate).to_have_text("The next line")
+        say("")
+        page.wait_for_timeout(100)
+        expect(plate).to_have_text("The next line")
+        page.evaluate("window.held(false)")
+        expect(plate).to_have_class("plate is-empty")
+        # Told there is no line, the shell leaves the plate where it was.
+        page.wait_for_function("window.fits.at(-1) === null")
 
 
 @pytest.mark.parametrize(

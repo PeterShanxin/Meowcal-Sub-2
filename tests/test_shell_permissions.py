@@ -49,6 +49,8 @@ def command_grants(
         ("main", "enter_live_mode", True),
         ("main", "exit_live_mode", True),
         ("main", "peek_live_controls", True),
+        ("main", "set_live_panel", True),
+        ("main", "reset_plate_position", True),
         ("main", "stop_translation", True),
         ("main", "get_api_base", True),
         ("main", "check_app_update", True),

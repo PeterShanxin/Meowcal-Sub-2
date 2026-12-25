@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { t, useLocale } from "../i18n";
 import { displayName } from "../i18n/language-names";
+import type { LanguageOption } from "../lib/types";
 import { useStore } from "../state/store";
 import "./language-picker.css";
 
@@ -9,6 +10,25 @@ interface Props {
   pair: { source: string; target: string };
   onChoose: (code: string) => void;
   settings?: boolean;
+}
+
+/** By any name it goes by: in the interface, in English, in itself, or its code. */
+export function findLanguages<T extends LanguageOption>(
+  options: readonly T[],
+  query: string,
+  locale: string,
+): T[] {
+  const term = query.trim().toLocaleLowerCase(locale);
+  return options.filter((o) =>
+    [
+      displayName(o.tag, o.label, locale),
+      o.label,
+      displayName(o.tag, o.label, o.tag),
+      o.code,
+      o.tag,
+      ...o.aliases,
+    ].some((s) => s.toLocaleLowerCase(locale).includes(term)),
+  );
 }
 
 export function LanguagePicker({ side, pair, onChoose, settings = false }: Props) {
@@ -24,16 +44,7 @@ export function LanguagePicker({ side, pair, onChoose, settings = false }: Props
   const selected = options.find((o) => o.code.toLowerCase() === value.toLowerCase());
   const label = source ? t("Source language") : t("Target language");
   const term = query.trim().toLocaleLowerCase(locale);
-  const matches = options.filter((o) =>
-    [
-      displayName(o.tag, o.label, locale),
-      o.label,
-      displayName(o.tag, o.label, o.tag),
-      o.code,
-      o.tag,
-      ...o.aliases,
-    ].some((s) => s.toLocaleLowerCase(locale).includes(term)),
-  );
+  const matches = findLanguages(options, query, locale);
   const canSwap = catalog?.sources.some((o) => o.code.toLowerCase() === pair.target.toLowerCase());
   const custom =
     settings &&

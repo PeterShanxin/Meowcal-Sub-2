@@ -218,5 +218,13 @@ export const api = {
     request<{ session: BackendSnapshot["prepared_session"] }>("POST", "/api/session/prepare", body),
   startSession: (intent: StartIntent) =>
     request<{ status: string }>("POST", "/api/session/start", intent),
+  changeTargetLanguage: (language: string) =>
+    request<{ targetFileId: string | null; usesFile: boolean }>(
+      "POST",
+      "/api/session/target-language",
+      { language },
+    ),
+  previewStyle: (overlay: Record<string, unknown>, sample: boolean) =>
+    request<{ status: string }>("POST", "/api/overlay/style-preview", { overlay, sample }),
   stopSession: () => request<{ status: string }>("POST", "/api/session/stop"),
 };

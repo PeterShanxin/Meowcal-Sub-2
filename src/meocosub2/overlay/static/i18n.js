@@ -38,6 +38,7 @@
       en: "Could not switch display: {error}",
       "zh-CN": "无法切换显示器：{error}",
     },
+    "plate.sample": { en: "Subtitles look like this", "zh-CN": "字幕会是这样" },
   };
 
   // "system" follows the display language, as in the studio.

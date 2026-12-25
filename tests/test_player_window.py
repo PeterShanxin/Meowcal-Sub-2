@@ -110,6 +110,29 @@ def test_crop_outside_client_or_failed_dpi_scope_is_unknown(monkeypatch):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows callback ABI")
+@pytest.mark.parametrize(
+    ("cover", "found"),
+    [("meowcal-sub-2-shell.exe", True), ("Meowcal Sub 2.exe", True), ("notepad.exe", False)],
+)
+def test_our_own_controls_over_the_picture_do_not_hide_the_player(monkeypatch, cover, found):
+    system = WindowSystem(browser=True)
+    system.install(monkeypatch)
+    system.api.WindowFromPoint.side_effect = [100, 100, 100, 100, 200, 200]
+
+    def pid(window, pointer):
+        ctypes.cast(pointer, ctypes.POINTER(wintypes.DWORD))[0] = 7 if window == 200 else 42
+        return 1
+
+    system.api.GetWindowThreadProcessId.side_effect = pid
+    names = {7: cover.casefold(), 42: "chrome.exe"}
+    monkeypatch.setattr(player, "_process_name", names.get)
+    result = player.find_visual_context((-600, 400, 400, 60))
+    assert (result is not None) == found
+    if found:
+        assert result.process_id == 42
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows callback ABI")
 @pytest.mark.parametrize("blocked", ["desktop", "upper-cover", "subtitle-cover", None])
 def test_visual_context_checks_both_bands_and_restores_thread_dpi(monkeypatch, blocked):
     system = WindowSystem(browser=True)

@@ -2,15 +2,15 @@
 
 use std::time::{Duration, Instant};
 
-use super::bounds::Part;
+use super::bounds::{Part, Place, Spots};
 use super::{Request, STATUS_PEEK};
 use crate::overlay_window::Rect;
 
-/// A pointer crossing the plate on its way elsewhere does not open the controls.
+/// A pointer crossing on its way elsewhere does not open the controls.
 const ARRIVE: Duration = Duration::from_millis(150);
 /// Time to come back after slipping off the controls.
-const LINGER: Duration = Duration::from_millis(500);
-/// A pointer parked on the plate this long is not asking for the controls.
+const LINGER: Duration = Duration::from_millis(1200);
+/// A pointer parked on the plate or by the region this long is not asking for the controls.
 const IDLE: Duration = Duration::from_secs(3);
 
 /// What the watcher reads on each poll.
@@ -18,11 +18,15 @@ pub struct Seen {
     pub pointer: Option<(i32, i32)>,
     pub focused: bool,
     pub request: Option<Request>,
+    /// The viewer is dragging the plate or the region.
+    pub dragging: bool,
+    /// The height of the open panel in physical pixels, or zero.
+    pub panel: i32,
     /// Physical pixels per CSS pixel on the monitor of the plate.
     pub scale: f64,
 }
 
-/// What is on screen beside the plate.
+/// What is on screen of the studio window.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum View {
     Closed,
@@ -45,11 +49,15 @@ impl View {
 #[derive(Default)]
 pub struct Visibility {
     open: bool,
+    /// The pointer opened them from the region rather than from the plate.
+    by_region: bool,
     pointer: Option<(i32, i32)>,
     moved_at: Option<Instant>,
     arrived_at: Option<Instant>,
     left_at: Option<Instant>,
     peek_until: Option<Instant>,
+    /// When the look at the controls that opens a session ends.
+    welcome_until: Option<Instant>,
     /// The width of the status on screen, and when it goes.
     status: Option<(f64, Instant)>,
     held: bool,
@@ -59,10 +67,39 @@ pub struct Visibility {
 }
 
 impl Visibility {
-    /// What should be on screen now, given that the controls go at `controls`.
-    pub fn update(&mut self, now: Instant, seen: Seen, plate: Rect, controls: Rect) -> View {
+    /// Whether the plate and the region can be dragged, which is while the
+    /// controls are open and while they are out of the way of a drag.
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// Where the controls are, or would be.
+    pub fn controls(&self, spots: &Spots) -> Place {
+        if self.by_region {
+            spots.by_region
+        } else {
+            spots.by_plate
+        }
+    }
+
+    /// Start over, as when the capture selector covers the screen.
+    pub fn close(&mut self) {
+        *self = Self {
+            pointer: self.pointer,
+            focused: self.focused,
+            ..Self::default()
+        };
+    }
+
+    /// What should be on screen now.
+    pub fn update(&mut self, now: Instant, seen: Seen, spots: &Spots) -> View {
         match seen.request {
+            Some(Request::Welcome(length)) => self.welcome_until = Some(now + length),
             Some(Request::Peek(length)) => self.peek_until = Some(now + length),
+            // The controls say the same as the status. They stay for a change.
+            Some(Request::Status(_)) if self.welcome_until.is_some_and(|until| now < until) => {
+                self.welcome_until = self.welcome_until.max(Some(now + STATUS_PEEK));
+            }
             Some(Request::Status(width)) => {
                 // A warning on screen covers the status, which then follows it.
                 let from = self.peek_until.map_or(now, |until| until.max(now));
@@ -71,15 +108,24 @@ impl Visibility {
             Some(Request::Hold) => self.held = true,
             None => {}
         }
-        let peeking = self.peek_until.is_some_and(|until| now < until);
+        if seen.dragging {
+            self.moved_at = Some(now);
+            self.left_at = Some(now);
+            return View::Closed;
+        }
+        let peeking = [self.peek_until, self.welcome_until]
+            .into_iter()
+            .flatten()
+            .any(|until| now < until);
         let status = self
             .status
             .filter(|(_, until)| now < *until)
             .map(|(width, _)| width);
 
-        let pill =
-            status.map(|width| Part::status(controls, plate, width * seen.scale).of(controls));
-        let over = self.pointer_asks(now, seen.pointer, plate, pill, controls);
+        let pill = status.map(|width| {
+            Part::status(spots.by_plate, spots.plate, width * seen.scale).of(spots.by_plate)
+        });
+        let over = self.pointer_asks(now, &seen, pill, spots);
         let left = self.arrived_at.is_some() && !over;
         if over {
             self.arrived_at.get_or_insert(now);
@@ -97,10 +143,20 @@ impl Visibility {
         }
 
         let since = |at: Option<Instant>| at.map(|at| now.duration_since(at));
+        let was_open = self.open;
         self.open = self.held
             || peeking
             || (over && (self.open || since(self.arrived_at) >= Some(ARRIVE)))
-            || (self.open && since(self.left_at).is_some_and(|gone| gone < LINGER));
+            || (self.open && since(self.left_at).is_some_and(|gone| gone < LINGER))
+            // The viewer is choosing something, and looks at the plate for it.
+            || (self.open && seen.panel > 0 && seen.focused);
+        if !was_open {
+            // From here on they stay put, also when the pointer goes to the other.
+            self.by_region = over
+                && seen.pointer.is_some_and(|point| {
+                    spots.near_region.holds(point) && !spots.plate.holds(point)
+                });
+        }
         match status {
             _ if self.open => View::Controls,
             Some(width) => View::Status(width),
@@ -111,27 +167,32 @@ impl Visibility {
     fn pointer_asks(
         &mut self,
         now: Instant,
-        pointer: Option<(i32, i32)>,
-        plate: Rect,
+        seen: &Seen,
         status: Option<Rect>,
-        controls: Rect,
+        spots: &Spots,
     ) -> bool {
-        let previous = std::mem::replace(&mut self.pointer, pointer);
-        let Some(point) = pointer else {
+        let previous = std::mem::replace(&mut self.pointer, seen.pointer);
+        let Some(point) = seen.pointer else {
             return false;
         };
         if previous.is_some_and(|previous| previous != point) {
             self.moved_at = Some(now);
         }
+        let controls = self.controls(spots).with_panel(seen.panel);
         if self.open && controls.holds(point) {
             return true;
         }
-        let area = if self.open {
-            plate.union(controls)
+        let next_to = if self.by_region {
+            spots.near_region
         } else {
-            plate
+            spots.plate
         };
-        (area.holds(point) || status.is_some_and(|status| status.holds(point)))
+        // Includes the gap the pointer crosses on its way to the controls.
+        let on_the_way = self.open && next_to.union(controls).holds(point);
+        (on_the_way
+            || spots.plate.holds(point)
+            || spots.near_region.holds(point)
+            || status.is_some_and(|status| status.holds(point)))
             && self
                 .moved_at
                 .is_some_and(|moved| now.duration_since(moved) < IDLE)
@@ -139,209 +200,4 @@ impl Visibility {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const PLATE: Rect = Rect {
-        x: 600,
-        y: 800,
-        width: 600,
-        height: 70,
-    };
-    const CONTROLS: Rect = Rect {
-        x: 710,
-        y: 878,
-        width: 384,
-        height: 44,
-    };
-    const AWAY: (i32, i32) = (50, 50);
-    const ON_PLATE: (i32, i32) = (900, 830);
-    const ON_CONTROLS: (i32, i32) = (900, 900);
-
-    struct Session {
-        visibility: Visibility,
-        now: Instant,
-        pointer: (i32, i32),
-        focused: bool,
-    }
-
-    impl Session {
-        /// A session whose opening peek is over, with the player in front.
-        fn new() -> Self {
-            let mut session = Self {
-                visibility: Visibility::default(),
-                now: Instant::now(),
-                pointer: AWAY,
-                focused: false,
-            };
-            assert!(!session.after(0));
-            session
-        }
-
-        fn ask(&mut self, millis: u64, request: Option<Request>) -> bool {
-            self.view(millis, request) == View::Controls
-        }
-
-        fn view(&mut self, millis: u64, request: Option<Request>) -> View {
-            self.now += Duration::from_millis(millis);
-            let seen = Seen {
-                pointer: Some(self.pointer),
-                focused: self.focused,
-                request,
-                scale: 1.0,
-            };
-            self.visibility.update(self.now, seen, PLATE, CONTROLS)
-        }
-
-        fn after(&mut self, millis: u64) -> bool {
-            self.ask(millis, None)
-        }
-
-        fn move_to(&mut self, pointer: (i32, i32)) -> bool {
-            self.pointer = pointer;
-            self.after(90)
-        }
-
-        fn open_from_the_plate(&mut self) {
-            self.move_to(ON_PLATE);
-            assert!(self.after(160));
-        }
-    }
-
-    #[test]
-    fn the_pointer_opens_them_from_the_plate_and_leaving_closes_them() {
-        let mut session = Session::new();
-        session.open_from_the_plate();
-        assert!(session.move_to(ON_CONTROLS));
-        assert!(session.move_to(AWAY));
-        assert!(session.after(400));
-        assert!(!session.after(200));
-    }
-
-    #[test]
-    fn a_pointer_passing_over_the_plate_does_not_open_them() {
-        let mut session = Session::new();
-        assert!(!session.move_to(ON_PLATE));
-        assert!(!session.move_to(AWAY));
-        assert!(!session.after(500));
-    }
-
-    #[test]
-    fn a_pointer_parked_on_the_plate_lets_them_close_until_it_moves() {
-        let mut session = Session::new();
-        session.open_from_the_plate();
-        session.after(3000);
-        assert!(!session.after(600));
-        assert!(!session.after(5000));
-        session.pointer.0 += 1;
-        session.after(90);
-        assert!(session.after(160));
-    }
-
-    #[test]
-    fn a_pointer_resting_on_the_controls_keeps_them_open() {
-        let mut session = Session::new();
-        session.open_from_the_plate();
-        session.move_to(ON_CONTROLS);
-        assert!(session.after(20_000));
-    }
-
-    #[test]
-    fn a_plate_appearing_under_a_still_pointer_does_not_open_them() {
-        let mut session = Session::new();
-        session.visibility = Visibility::default();
-        session.pointer = ON_PLATE;
-        assert!(!session.after(90));
-        assert!(!session.after(1000));
-    }
-
-    #[test]
-    fn a_peek_ends_by_itself() {
-        let mut session = Session::new();
-        assert!(session.ask(90, Some(Request::Peek(Duration::from_secs(4)))));
-        assert!(session.after(3900));
-        assert!(!session.after(200));
-    }
-
-    #[test]
-    fn bringing_the_app_forward_holds_them_until_it_loses_focus() {
-        let mut session = Session::new();
-        session.focused = true;
-        assert!(session.after(90));
-        assert!(session.after(60_000));
-        session.focused = false;
-        assert!(!session.after(90));
-    }
-
-    #[test]
-    fn asking_from_the_tray_holds_them_when_the_app_already_has_focus() {
-        let mut session = Session::new();
-        session.focused = true;
-        session.after(90);
-        session.visibility.held = false;
-        assert!(!session.after(90));
-        assert!(session.ask(90, Some(Request::Hold)));
-        assert!(session.after(60_000));
-        session.focused = false;
-        assert!(!session.after(90));
-    }
-
-    #[test]
-    fn clicking_a_control_does_not_hold_them_after_the_pointer_leaves() {
-        let mut session = Session::new();
-        session.open_from_the_plate();
-        session.move_to(ON_CONTROLS);
-        session.focused = true;
-        assert!(session.after(90));
-        session.move_to(AWAY);
-        assert!(!session.after(600));
-    }
-
-    #[test]
-    fn a_status_shows_alone_and_goes_by_itself() {
-        let mut session = Session::new();
-        let status = View::Status(200.0);
-        assert_eq!(session.view(90, Some(Request::Status(200.0))), status);
-        assert_eq!(session.view(2900, None), status);
-        assert_eq!(session.view(200, None), View::Closed);
-    }
-
-    #[test]
-    fn a_status_during_a_warning_shows_after_it() {
-        let mut session = Session::new();
-        assert!(session.ask(90, Some(Request::Peek(Duration::from_secs(8)))));
-        assert!(session.ask(2000, Some(Request::Status(200.0))));
-        assert_eq!(session.view(6100, None), View::Status(200.0));
-        assert_eq!(session.view(3000, None), View::Closed);
-    }
-
-    #[test]
-    fn the_pointer_opens_the_controls_from_a_status() {
-        let mut session = Session::new();
-        session.view(90, Some(Request::Status(200.0)));
-        // Beside the status, where nothing is on screen.
-        session.pointer = (CONTROLS.x + 10, 900);
-        assert_eq!(session.view(400, None), View::Status(200.0));
-        session.pointer = ON_CONTROLS;
-        session.view(90, None);
-        assert_eq!(session.view(160, None), View::Controls);
-    }
-
-    #[test]
-    fn a_status_does_not_replace_open_controls() {
-        let mut session = Session::new();
-        session.open_from_the_plate();
-        assert!(session.ask(90, Some(Request::Status(200.0))));
-        session.move_to(AWAY);
-        assert_eq!(session.view(600, None), View::Status(200.0));
-    }
-
-    #[test]
-    fn focus_returning_during_a_peek_does_not_hold_them() {
-        let mut session = Session::new();
-        session.ask(90, Some(Request::Peek(Duration::from_secs(4))));
-        session.focused = true;
-        assert!(session.after(90));
-        assert!(!session.after(4000));
-    }
-}
+mod tests;

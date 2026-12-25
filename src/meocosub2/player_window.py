@@ -24,6 +24,9 @@ DESKTOP_PLAYERS = frozenset(
     )
 )
 
+# Our own shell, in a checkout or installed and in the portable package.
+SHELLS = frozenset(("meowcal-sub-2-shell.exe", "meowcal sub 2.exe"))
+
 
 @dataclass(frozen=True)
 class PlayerWindow:
@@ -124,6 +127,17 @@ def _single_player_window(user, process_id: int) -> bool:
     return count == 1 and visited < 512
 
 
+def _is_ours(user, window) -> bool:
+    """The live controls, or the plate while it can be dragged.
+
+    They are small, never over the capture region, and out of the screen capture
+    where they would be over the picture watched for motion.
+    """
+    pid = wintypes.DWORD()
+    user.GetWindowThreadProcessId(window, ctypes.byref(pid))
+    return _process_name(pid.value) in SHELLS
+
+
 def find_player_window(region: tuple[int, ...]) -> PlayerWindow | None:
     """Reject occlusion, browsers, multiple same-process players and bad crops."""
     if os.name != "nt" or len(region) != 4 or min(region[2:]) <= 0:
@@ -202,13 +216,13 @@ def find_visual_context(region: tuple[int, ...]) -> VisualContext | None:
         if observed is None:
             return None
         x, y, width, height = observed
-        if any(
+        above = [
             user.GetAncestor(
                 user.WindowFromPoint(wintypes.POINT(x + width * part // 4, y + height // 4)), 2
             )
-            != window
             for part in (1, 2, 3)
-        ):
+        ]
+        if any(root != window and not _is_ours(user, root) for root in above):
             return None
         pid = wintypes.DWORD()
         user.GetWindowThreadProcessId(window, ctypes.byref(pid))

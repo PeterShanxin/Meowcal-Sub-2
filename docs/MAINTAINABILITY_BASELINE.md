@@ -52,6 +52,14 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `src-tauri/src/main.rs` | 1001 | 975 | Move turning the studio window into the live controls and back to `live_controls/studio.rs`. |
+| `overlay/controller.py` | 2123 | 2081 | Move the running session to `live_session.py` and title identity to `title_identity.py`, and change the target language of a running session. How that language is prepared is in `target_language.py`. |
+| `sync.py` | 991 | 1009 | Swap a session's answers under its own lock, clock and matching index when the target language changes. |
+| `overlay/ui/src/app.tsx` | 1733 | 1740 | Tell the shell when a session was stopped next to the video, and name the language on the live controls. |
+| `src-tauri/src/main.rs` | 1051 | 1001 | Move changing the capture region to `capture_region.rs`. |
+| `src-tauri/src/overlay_window.rs` | 334 | none | Move where the plate goes to `plate_placement.rs`. The file is under the limit for new files. |
+| `config.py` | 557 | 566 | Keep where the viewer put the plate. Its checks are in `plate_position.py`. |
+| `overlay/ui/src/app.tsx` | 1730 | 1733 | Hand that place to the shell and to the live controls. |
 | `sync.py` | 984 | 991 | Report whether the subtitle file fits the video after each capture. The decision is in `match_status.py`. |
 | `overlay/controller.py` | 2115 | 2123 | Publish that report with the session state. |
 | `overlay/ui/src/app.tsx` | 1728 | 1730 | Hand it to the live controls. |

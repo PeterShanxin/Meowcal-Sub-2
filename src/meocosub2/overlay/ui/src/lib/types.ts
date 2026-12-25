@@ -116,6 +116,13 @@ export interface BackendProgress {
   total: number;
 }
 
+/** Where the viewer dragged the plate, which only the shell reads. */
+export interface PlatePosition {
+  x: number;
+  y: number;
+  edge: "top" | "bottom";
+}
+
 export interface BackendConfig {
   subtitleSources: {
     opensubtitles: {
@@ -142,6 +149,7 @@ export interface BackendConfig {
   };
   sync: { biasMs: number };
   overlay: Record<string, unknown>;
+  plate: { position: PlatePosition | null };
   debug: { mode: boolean };
   ui: { language: UiLanguage };
 }
