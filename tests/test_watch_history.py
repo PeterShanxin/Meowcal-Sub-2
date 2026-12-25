@@ -142,6 +142,21 @@ def test_only_a_chosen_title_is_remembered(tmp_path):
     assert history.titles([]) == []
 
 
+def test_a_film_that_got_another_match_id_is_remembered(tmp_path):
+    """A film is prepared, then a slower source supplies its IMDb id."""
+    film = _work("Lanterns", imdbId="tt0133093")
+    state = _state(film, "film before its IMDb id", target="target")
+    state["search_results"] = [
+        {"resultId": "other", "matchId": "film:Harbor"},
+        {"resultId": "source", "matchId": "film:Lanterns"},
+    ]
+    history = WatchHistory(tmp_path / "config.toml")
+    history.record(state)
+    [watched] = history.titles([film])
+    assert (watched.title, watched.matchId) == ("Lanterns", "film:Lanterns")
+    assert (watched.sourceResultId, watched.targetResultId) == ("source", "target")
+
+
 def test_the_oldest_title_makes_room(tmp_path):
     history = WatchHistory(tmp_path / "config.toml")
     for number in range(KEPT_TITLES + 1):

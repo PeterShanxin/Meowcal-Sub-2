@@ -132,7 +132,14 @@ class WatchHistory:
     def record(self, state: dict[str, Any]) -> None:
         """Put the title of the starting session first. A session without one leaves no trace."""
         prepared = state["prepared_session"]
-        found = _find_watched(state["search_works"], prepared["feature_id"])
+        match_id = prepared["feature_id"]
+        found = _find_watched(state["search_works"], match_id)
+        if found is None and match_id is not None:
+            # A source that answers late can change a film's match id. Its files keep theirs.
+            files = {prepared["source_file_id"], prepared["target_file_id"]}
+            matches = (r["matchId"] for r in state["search_results"] if r["resultId"] in files)
+            match_id = next(matches, None)
+            found = _find_watched(state["search_works"], match_id)
         if found is None:
             return
         work, season, episode = found
@@ -142,7 +149,7 @@ class WatchHistory:
             query=state["title"],
             posterUrl=work["posterUrl"],
             workId=None,
-            matchId=prepared["feature_id"],
+            matchId=match_id,
             season=season,
             episode=episode,
             next=next_episode(work, season, episode),
