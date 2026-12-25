@@ -99,11 +99,12 @@ def pause_seen(limit=16):
             if paused and state is PlaybackState.STOPPED: return round(at - paused, 2), sum(x == "ADVANCING" for x in states), len(states)
             if paused and at - paused > limit: return None, sum(x == "ADVANCING" for x in states), len(states)
             await asyncio.sleep(max(0, 0.25 - (time.monotonic() - at)))
-    result = asyncio.run(go()); stop.unlink(missing_ok=True); time.sleep(0.5); return result
+    box = {}; t = threading.Thread(target=lambda: box.update(r=asyncio.run(go()))); t.start(); t.join(); result = box['r']; stop.unlink(missing_ok=True); time.sleep(0.5); return result
 
 
 def run(pw):
     s.connect(pw); user.SetCursorPos(*AWAY)
+    subprocess.run(['taskkill', '/f', '/im', 'StartMenuExperienceHost.exe'], capture_output=True); move((W // 2, H // 2), .1); click(); move(AWAY, .1)
     user.ShowWindow(wintypes.HWND(s.main), 0); time.sleep(0.8); base = gdi_shot(); user.ShowWindow(wintypes.HWND(s.main), 5); time.sleep(0.5)
     pick_switch(None if case == "before" else False); click(); time.sleep(0.4)
     begin()

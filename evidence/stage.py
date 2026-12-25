@@ -128,7 +128,7 @@ class Stage:
 
     def __init__(self, repo, out, region, player=("player.py",), topmost=False, language="zh-CN"):
         def quiet():
-            while True: subprocess.run(["taskkill", "/f", "/im", "wsl.exe"], capture_output=True); time.sleep(0.7)
+            while True: subprocess.run(["taskkill", "/f", "/im", "wsl.exe", "/im", "StartMenuExperienceHost.exe", "/im", "SearchHost.exe"], capture_output=True); time.sleep(0.7)
         threading.Thread(target=quiet, daemon=True).start()
         def hide():
             # The runner's own terminals come up over the player.
