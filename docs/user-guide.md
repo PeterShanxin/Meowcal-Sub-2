@@ -227,8 +227,8 @@ Checking a source and preparing it share the same download for that search.
   list puts **Translation inside the source file** first. It has exact timing and
   needs no download. The app skips credit lines from the file's makers, such as staff names and
   website addresses.
-- **Better targets.** After preparation, the card can suggest another target file
-  that answers more lines. Choose **Use it** to prepare with that file.
+- **Better targets.** A moment after preparation, the card can suggest another
+  target file that answers more lines. Choose **Use it** to prepare with that file.
 - **Target timing is unverified.** This note means that no shared human
   subtitle text confirmed that the source and target files use the same clock.
   Watch the first minutes and correct the target file in the editor if needed.

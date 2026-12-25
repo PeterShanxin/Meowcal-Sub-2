@@ -17,7 +17,9 @@ from meocosub2.subtitle_sources.types import (
 class OpenSubtitlesProvider:
     provider_code = "opensubtitles"
     provider_label = "OpenSubtitles"
-    capabilities = ProviderCapabilities(search=True, download=True, requires_auth=True)
+    capabilities = ProviderCapabilities(
+        search=True, download=True, requires_auth=True, small_allowance=True
+    )
 
     def __init__(self, config: AppConfig) -> None:
         self.config = config

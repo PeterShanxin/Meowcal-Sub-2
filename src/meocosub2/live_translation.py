@@ -140,8 +140,6 @@ async def prepare_session_translation(*, required: bool) -> str:
 
 
 async def restore_session_translation(runtime: PreparedRuntime, ocr_warning: str) -> str:
-    if not engine.translation_was_released():
-        return ocr_warning
     has_file_answer = bool(runtime.target_lines) or any(
         line.translated
         for candidate in runtime.source_candidates

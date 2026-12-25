@@ -310,16 +310,18 @@ a shell rebuild.
 4. **Selection.** The viewer picks a work and an episode. Selecting an episode
    runs one exact lookup for that episode. The studio then lists Source and
    Target results by opaque IDs. Choosing a Source reads it once to find a
-   carried translation before the Target list is shown. If no source is
+   carried translation before the Target list is shown, and starts the work every
+   Target needs (see [Early preparation](#early-preparation)). If no source is
    configured or no title is found, **Translate on-screen subtitles** prepares
    Path 4 directly with no catalog or file IDs.
 5. **Download and validation.** Preparation loads the chosen files and
    checks each one (see [Subtitle checks and editing](#subtitle-checks-and-editing)).
 6. **Preparation.** With both files, the backend builds the source candidates
-   and target presentation track, checks their clock offset, and weighs alternative
-   targets within a fixed budget. The [session mode](#session-modes) determines
-   engine requirements and whether there are gaps to fill. The studio shows
-   **Session ready**.
+   and target presentation track and checks their clock offset. The
+   [session mode](#session-modes) determines engine requirements and whether
+   there are gaps to fill. The studio shows **Session ready**. When the chosen
+   target leaves gaps, the backend then weighs alternative targets within a fixed
+   budget and adds the result to the card.
 7. **Capture.** In the shell, **Start OCR and sync** opens the capture selector,
    and confirming a region starts the session. Browser mode starts with the saved
    region. The backend resolves the OCR engine when the session starts.
@@ -388,8 +390,8 @@ choosing another work still blocks starting the previous session.
 Preparing a choice belongs to the search and request that selected it. Manual
 source and target files must belong to the chosen title before any download.
 A newer choice or search supersedes earlier work, including its progress,
-errors and idle translation. Inspection and preparation share a single source
-download per result within the search. A failed download can be retried.
+errors and idle translation. Inspection, preparation and comparison share a
+single download per result within the search. A failed download can be retried.
 The studio preserves a bilingual file's carried translation when catalog
 enrichment identifies the same title under a new ID.
 
@@ -491,6 +493,21 @@ scheduler reads the same clock with zero file offset, including paused positions
 and blank intervals. An incomplete pass keeps live translation available.
 Stopping retains completed answers for the same prepared source. Editing or
 replacing it creates a new track. Generated answers stay in session memory.
+
+### Early preparation
+
+Choosing a Source starts two things while the viewer reads the Target list:
+
+- **The translation engine.** A cold start takes several seconds, and the engine
+  is released after five idle minutes. `translation_warmup.py` owns the start, so
+  the picks that follow join it. A session with human answers is ready without
+  waiting for it; a warning appears if the engine cannot start. A session that
+  depends on local translation waits. **Start** always waits for the engine.
+  Engine setup and repair end an early start first.
+- **The recommended Target files**, unless the source carries its own translation.
+  A provider whose `ProviderCapabilities` declare `small_allowance`
+  (OpenSubtitles) is left out, because each of its downloads has to be a file the
+  viewer asked for.
 
 ### Session modes
 
