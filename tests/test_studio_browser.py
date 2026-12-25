@@ -230,6 +230,23 @@ def test_ocr_engine_choice_survives_settings_save_and_reload(search_server):
             dialog.get_by_role("button", name="Close settings", exact=True).click()
 
 
+def test_the_overlay_can_be_put_in_recordings_from_the_keyboard(search_server):
+    with _studio(search_server, 1280, 900) as page:
+        page.get_by_role("button", name="Open settings", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Settings", exact=True)
+        dialog.get_by_role("button", name="Overlay style", exact=True).click()
+        switch = dialog.get_by_role("switch", name="Show overlay in recordings and streams")
+        expect(switch).not_to_be_checked()
+        expect(dialog.get_by_text("showInScreenCapture")).to_have_count(0)
+        switch.focus()
+        page.keyboard.press("Space")
+        expect(switch).to_be_checked()
+        with page.expect_response("**/api/config") as saved:
+            dialog.get_by_role("button", name="Save changes", exact=True).click()
+        assert saved.value.json()["overlay"]["showInScreenCapture"] is True
+        assert search_server.controller.config.overlay_in_screen_capture
+
+
 @pytest.mark.parametrize("has_target", [True, False])
 def test_no_source_requires_explicit_ocr_choice_before_preparing_target(
     search_server, monkeypatch, has_target
@@ -1162,6 +1179,7 @@ def test_a_moved_plate_can_be_put_back_from_the_live_controls(tmp_path):
     server = _prepared_server(tmp_path)
     server.controller._state.status = "running"
     server.controller.config.plate_position = {"x": 0.4, "y": 0.25, "edge": "bottom"}
+    server.controller.config.overlay_in_screen_capture = True
     with _studio(server, 620, 280) as page:
         page.add_init_script(
             """window.calls = [];
@@ -1186,6 +1204,7 @@ def test_a_moved_plate_can_be_put_back_from_the_live_controls(tmp_path):
         calls = dict(page.evaluate("window.calls"))
         assert "reset_plate_position" in calls
         assert calls["enter_live_mode"]["platePosition"] == {"x": 0.4, "y": 0.25, "edge": "bottom"}
+        assert calls["enter_live_mode"]["recorded"] is True
 
         # The shell saves the change, and the button goes with it.
         page.request.put(

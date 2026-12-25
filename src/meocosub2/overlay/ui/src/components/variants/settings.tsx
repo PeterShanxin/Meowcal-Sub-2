@@ -23,11 +23,13 @@ import { AccelerationSettings } from "../automatic-translation";
 import { LanguagePicker } from "../language-picker";
 import { useStore } from "../../state/store";
 import { Kbd } from "../primitives";
+import { Toggle } from "../toggle";
 import { chooseDraftLanguage, useSettingsDraft } from "./settings-draft";
 import { ProviderKeyLink } from "./provider-key-link";
 import type { AssetRepair } from "../../hooks/use-asset-repair";
 import { RepairSection } from "./repair-section";
 import { UpdatesSection } from "./updates-section";
+import "./settings.css";
 
 type SectionId =
   | "appearance"
@@ -620,60 +622,6 @@ function NumberInput({
   );
 }
 
-function Toggle({
-  checked,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-}): JSX.Element {
-  return (
-    <label
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        cursor: "pointer",
-        padding: "8px 0",
-      }}
-    >
-      <span
-        style={{
-          width: 34,
-          height: 20,
-          borderRadius: 10,
-          background: checked ? "var(--accent-tint)" : "rgba(255,255,255,0.06)",
-          border: `1px solid ${checked ? "var(--accent-ring)" : "rgba(255,255,255,0.08)"}`,
-          position: "relative",
-          transition: "background 0.2s",
-        }}
-      >
-        <span
-          style={{
-            position: "absolute",
-            top: 2,
-            left: checked ? 16 : 2,
-            width: 14,
-            height: 14,
-            borderRadius: 7,
-            background: checked ? "var(--accent-hex)" : "#6a6a76",
-            transition: "left 0.2s, background 0.2s",
-          }}
-        />
-      </span>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        style={{ display: "none" }}
-      />
-      <span style={{ fontSize: 13, color: "var(--text-body)" }}>{label}</span>
-    </label>
-  );
-}
-
 interface SectionProps {
   draft: BackendConfig;
   update: (patch: (c: BackendConfig) => BackendConfig) => void;
@@ -1047,33 +995,31 @@ function CaptureSection({ draft, update }: SectionProps): JSX.Element {
 }
 
 function OverlaySection({ draft, update }: SectionProps): JSX.Element {
-  const overlay = draft.overlay as Record<string, unknown>;
-  const entries = Object.entries(overlay).filter(([k]) => k !== "port" && !k.startsWith("_"));
+  const { port, showInScreenCapture, ...style } = draft.overlay;
+  const change = (key: string, value: unknown): void =>
+    update((cfg) => ({ ...cfg, overlay: { ...cfg.overlay, [key]: value } }));
   return (
     <>
       <Heading eyebrow={t("Overlay")} title={t("How should subtitles look?")} />
-      <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: -14, marginBottom: 18 }}>
-        {t(
-          "In live mode the main window becomes the subtitle surface. These values tune font, color, blur, animation, and position.",
-        )}
-      </p>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
-        <Field label={t("Overlay port")} hint={t("Read-only; restart to change")}>
-          <TextInput value={String(overlay.port ?? "8765")} onChange={() => {}} />
-        </Field>
-        {entries.map(([key, value]) => (
+      <Toggle
+        checked={showInScreenCapture === true}
+        onChange={(v) => change("showInScreenCapture", v)}
+        label={t("Show overlay in recordings and streams")}
+      />
+      <div className="settings-group">
+        {Object.entries(style).map(([key, value]) => (
           <Field key={key} label={key}>
             <TextInput
               value={String(value ?? "")}
-              onChange={(v) =>
-                update((cfg) => ({
-                  ...cfg,
-                  overlay: { ...(cfg.overlay as Record<string, unknown>), [key]: coerce(value, v) },
-                }))
-              }
+              onChange={(v) => change(key, coerce(value, v))}
             />
           </Field>
         ))}
+      </div>
+      <div className="settings-group">
+        <Field label={t("Overlay port")} hint={t("Read-only; restart to change")}>
+          <TextInput value={String(port ?? "8765")} onChange={() => {}} readOnly />
+        </Field>
       </div>
     </>
   );

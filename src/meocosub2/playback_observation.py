@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Iterable
+from math import ceil, floor
+from typing import NamedTuple
 
 from PIL import Image, ImageChops, ImageStat
 
@@ -18,9 +21,39 @@ MAX_SAMPLE_GAP_S = MAX_PLAYBACK_SAMPLE_GAP_S
 MIN_TEXTURE_STDDEV = 8.0
 MIN_MIDTONE_FRACTION = 0.4
 MIN_PATCH_DIFFERENCE = 6.0
+# A patch says nothing with less of it in view than this.
+MIN_PATCH_VISIBLE = 0.125
 MAX_FRAME_DIFFERENCE = 45.0
 MOTION_WINDOW_S = 1.0
 STILL_CONFIRM_S = 0.5
+
+
+class Look(NamedTuple):
+    """One thumbnail, and a mask of the part of it that is the video's."""
+
+    picture: Image.Image
+    visible: Image.Image
+
+
+def _area(visible: Image.Image) -> int:
+    return visible.histogram()[255]
+
+
+def _visible(area: tuple[int, ...], covered: Iterable[tuple[int, ...]]) -> Image.Image:
+    """Everything in `area` of the desktop that is not under one of our windows."""
+    visible = Image.new("L", SAMPLE_SIZE, 255)
+    left, top, right, bottom = area
+    across, down = SAMPLE_SIZE[0] / (right - left), SAMPLE_SIZE[1] / (bottom - top)
+    for x, y, width, height in covered:
+        box = (
+            max(0, floor((x - left) * across)),
+            max(0, floor((y - top) * down)),
+            min(SAMPLE_SIZE[0], ceil((x + width - left) * across)),
+            min(SAMPLE_SIZE[1], ceil((y + height - top) * down)),
+        )
+        if box[0] < box[2] and box[1] < box[3]:
+            visible.paste(0, box)
+    return visible
 
 
 class PlaybackObserver:
@@ -33,12 +66,12 @@ class PlaybackObserver:
     """
 
     def __init__(self) -> None:
-        self._previous: Image.Image | None = None
+        self._previous: Look | None = None
         self._region: tuple[int, ...] | None = None
         self._sampled_at: float | None = None
         self._moving_pairs = 0
         self._moving_since: float | None = None
-        self._history: deque[tuple[float, Image.Image]] = deque(maxlen=8)
+        self._history: deque[tuple[float, Look]] = deque(maxlen=8)
         self._still_since: float | None = None
         self._changing = False
         self._source_id: int | None = None
@@ -64,7 +97,9 @@ class PlaybackObserver:
         audio: AudioObservation | None = None,
         source_id: int | None = None,
         playing: bool | None = None,
+        covered: Iterable[tuple[int, ...]] = (),
     ) -> PlaybackState:
+        """`covered` is where windows of ours are in the image, on the desktop."""
         if self._previous is not None and (region != self._region or source_id != self._source_id):
             self.reset()
             return PlaybackState.INVALIDATED
@@ -93,15 +128,18 @@ class PlaybackObserver:
 
         # Exclude rectangle edges, the subtitle rows, controls, and cursor at
         # the bottom. This intentionally declines narrow letterbox-only crops.
-        sample = image.crop(
-            (
-                image.width // 10,
-                image.height // 10,
-                image.width * 9 // 10,
-                image.height * 45 // 100,
-            )
-        ).convert("L")
-        sample = sample.resize(SAMPLE_SIZE, Image.Resampling.BOX)
+        left, top, right, bottom = (
+            image.width // 10,
+            image.height // 10,
+            image.width * 9 // 10,
+            image.height * 45 // 100,
+        )
+        picture = image.crop((left, top, right, bottom)).convert("L")
+        x, y = region[:2]
+        sample = Look(
+            picture.resize(SAMPLE_SIZE, Image.Resampling.BOX),
+            _visible((x + left, y + top, x + right, y + bottom), covered),
+        )
         prior = self._previous
         adjacent = (
             prior is not None
@@ -138,14 +176,16 @@ class PlaybackObserver:
         )
 
     def _motion(
-        self, sample, prior, adjacent: bool, now: float, *, reported: bool
+        self, sample: Look, prior: Look | None, adjacent: bool, now: float, *, reported: bool
     ) -> PlaybackState:
         self._changing = False
-        midtones = sum(sample.histogram()[32:224])
+        both = ImageChops.darker(prior.visible, sample.visible) if prior else sample.visible
+        midtones = sum(sample.picture.histogram(sample.visible)[32:224])
         if (
             not adjacent
-            or ImageStat.Stat(sample).stddev[0] < MIN_TEXTURE_STDDEV
-            or midtones < SAMPLE_SIZE[0] * SAMPLE_SIZE[1] * MIN_MIDTONE_FRACTION
+            or not _area(both)
+            or ImageStat.Stat(sample.picture, sample.visible).stddev[0] < MIN_TEXTURE_STDDEV
+            or midtones < _area(sample.visible) * MIN_MIDTONE_FRACTION
         ):
             self._moving_pairs = 0
             self._moving_since = None
@@ -154,7 +194,8 @@ class PlaybackObserver:
                 return PlaybackState.INVALIDATED
             return PlaybackState.UNCERTAIN
 
-        adjacent_difference = ImageStat.Stat(ImageChops.difference(prior, sample)).mean[0]
+        difference = ImageChops.difference(prior.picture, sample.picture)
+        adjacent_difference = ImageStat.Stat(difference, both).mean[0]
         if adjacent_difference < 0.05:
             self._moving_pairs = 0
             self._moving_since = None
@@ -175,23 +216,28 @@ class PlaybackObserver:
         return PlaybackState.ADVANCING if self._moving_pairs >= 2 else PlaybackState.UNCERTAIN
 
     @staticmethod
-    def _distributed_change(baseline: Image.Image, sample: Image.Image) -> bool:
-        difference = ImageChops.difference(baseline, sample)
-        if ImageStat.Stat(difference).mean[0] > MAX_FRAME_DIFFERENCE:
+    def _distributed_change(baseline: Look, sample: Look) -> bool:
+        difference = ImageChops.difference(baseline.picture, sample.picture)
+        visible = ImageChops.darker(baseline.visible, sample.visible)
+        if not _area(visible) or (
+            ImageStat.Stat(difference, visible).mean[0] > MAX_FRAME_DIFFERENCE
+        ):
             return False
         changed: list[tuple[int, int]] = []
         patch_width, patch_height = SAMPLE_SIZE[0] // 4, SAMPLE_SIZE[1] // 2
         for row in range(2):
             for column in range(4):
-                patch = difference.crop(
-                    (
-                        column * patch_width,
-                        row * patch_height,
-                        (column + 1) * patch_width,
-                        (row + 1) * patch_height,
-                    )
+                box = (
+                    column * patch_width,
+                    row * patch_height,
+                    (column + 1) * patch_width,
+                    (row + 1) * patch_height,
                 )
-                if ImageStat.Stat(patch).mean[0] >= MIN_PATCH_DIFFERENCE:
+                patch, seen = difference.crop(box), visible.crop(box)
+                if (
+                    _area(seen) >= patch_width * patch_height * MIN_PATCH_VISIBLE
+                    and ImageStat.Stat(patch, seen).mean[0] >= MIN_PATCH_DIFFERENCE
+                ):
                     changed.append((row, column))
         if len(changed) < 3 or len({row for row, _ in changed}) < 2:
             return False

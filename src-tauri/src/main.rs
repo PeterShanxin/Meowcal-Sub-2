@@ -558,6 +558,7 @@ fn enter_live_mode(
     shell: State<'_, ShellState>,
     region: Vec<i32>,
     plate_position: Option<PlatePin>,
+    recorded: bool,
 ) -> Result<(), String> {
     log_shell_event(
         "window.live.enter_requested",
@@ -567,7 +568,7 @@ fn enter_live_mode(
         .try_into()
         .map_err(|_| "capture region must contain four coordinates".to_string())?;
     // The controls open beside the plate, so without one the studio stays as it is.
-    show_subtitle_plate(&app, &shell, region, plate_position)?;
+    show_subtitle_plate(&app, &shell, region, plate_position, recorded)?;
     let window = main_window(&app)?;
     let bounds = live_controls::take_over(&window)?;
     *shell
@@ -585,8 +586,9 @@ fn show_subtitle_plate(
     shell: &ShellState,
     region: [i32; 4],
     pin: Option<PlatePin>,
+    recorded: bool,
 ) -> Result<(), String> {
-    let placed = overlay_window::show(app, region, pin).inspect_err(|error| {
+    let placed = overlay_window::show(app, region, pin, recorded).inspect_err(|error| {
         log_shell_event("overlay.show.failed", serde_json::json!({ "error": error }))
     })?;
     *shell.plate.lock().map_err(|_| "plate lock poisoned")? = Some(placed);

@@ -11,6 +11,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - Move and resize the capture region while you watch: drag the frame that appears around it with the controls. Clicks inside it still reach the player.
 - Drag the subtitle strip to where you want to read it. The app remembers the place. A double-click, or **Reset position** under **Style**, puts it back beside the region.
 - Change the subtitle style and the target language on the live controls, without going back to the app. The strip shows each style as you choose it. Another language keeps the place in the film, and uses a subtitle file for the title when there is one.
+- The subtitle strip and the live controls stay out of screenshots, recordings and streams, wherever you put them. To show them there, turn on **Settings → Overlay style → Show overlay in recordings and streams**.
 - **Stop sync** on the live controls leaves the app in the taskbar instead of opening it over the video.
 - A short status beside the strip says when the subtitle file matches the video, with the title and episode, and when there is no match yet and AI translates the screen. It goes away by itself, and the live controls keep showing it.
 - The strip no longer carries a **SUB** or **AI** mark. Lines from the local model stay in italics and slightly dimmer.
@@ -50,6 +51,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - 看片时可以直接调整捕获区域：控制栏打开时，拖动区域的边框就能移动或改变大小。框内的点击仍然交给播放器。
 - 可以把字幕条拖到你喜欢的位置，应用会记住。双击字幕条，或在**样式**里选择**恢复位置**，就能放回捕获区域旁边。
 - 字幕样式和译文语言可以直接在实时控制栏上改，不用回到应用。改样式时字幕条会马上变样。换语言后，字幕仍跟着影片当前的位置；这部作品有对应语言的字幕文件就用文件，没有就由 AI 翻译。
+- 字幕条和实时控制栏放在哪里，都不会出现在截图、录屏和串流里。想录进去，请打开**设置 → 字幕浮层样式 → 在录屏和串流中显示浮窗**。
 - 在实时控制栏上停止同步后，应用留在任务栏，不会弹出来挡住画面。
 - 字幕匹配上视频时，字幕条旁边会短暂显示片名和集数；暂时没匹配上、先由 AI 翻译屏幕文字时也会说明。提示自己消失，之后在控制栏里随时能看到。
 - 字幕条上不再有“字幕”或“AI”角标。本地模型翻译的行仍然是斜体，颜色稍暗。

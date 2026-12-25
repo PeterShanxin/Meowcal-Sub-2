@@ -289,8 +289,9 @@ a shell rebuild.
   plate that take a drag. Pixels inside the region are transparent to clicks. At
   rest those windows do not exist, and every click reaches the player.
   `capture_region.rs` hides a plate that has to move while the backend changes
-  regions. `capture_exclusion.rs` takes our windows out of screen capture where the
-  backend watches the picture for motion.
+  regions. `capture_exclusion.rs` keeps the plate and the live controls out of screen
+  capture, or in it when `[overlay] show_in_screen_capture` is on. A plate over the
+  region, where nothing else fits, stays out of it either way.
 
 ### End-to-end sequence
 

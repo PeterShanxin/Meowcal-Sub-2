@@ -52,6 +52,10 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `config.py` | 566 | 576 | Store whether the overlay is shown in recordings and streams. |
+| `overlay/ui/src/app.tsx` | 1767 | 1771 | Tell the shell whether to show the overlay in recordings when a session starts. |
+| `src-tauri/src/main.rs` | 975 | 977 | Take that setting with the start of a session. |
+| `overlay/ui/src/components/variants/settings.tsx` | 1355 | 1301 | Move the switch to `components/toggle.tsx`. |
 | `overlay/ui/src/app.tsx` | 1740 | 1767 | Give the search, selection and keyboard paths to the watch history. Its state is in `hooks/use-watch-history.ts`. |
 | `overlay/ui/src/components/palette.tsx` | 1484 | 1480 | Move the poster to `work-poster.tsx` and list the watched titles from `watch-history.tsx`. |
 | `overlay/controller.py` | 2081 | 2080 | Keep an episode without subtitles selectable, and record the title of a session that starts. |

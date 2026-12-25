@@ -129,3 +129,50 @@ def test_letterbox_with_changing_subtitles_stays_uncertain() -> None:
         draw.text((190, 45), text * 4, fill=255)
         draw.text((190, 75), text * 4, fill=255)
         assert observer.observe(with_subtitle, REGION, second * 0.25) is PlaybackState.UNCERTAIN
+
+
+# Where a strip with two rows can be over a 1280 by 720 picture, one row at a time.
+STRIP = {1: (300, 200, 680, 60), 2: (240, 160, 800, 100)}
+
+
+def watched_frame(offset: int, line: int) -> Image.Image:
+    blocks = bytes(64 + (x + y) % 2 * 80 for y in range(18) for x in range(32))
+    scene = Image.frombytes("L", (32, 18), blocks).resize((1280, 720), Image.Resampling.NEAREST)
+    image = ImageChops.offset(scene, offset, 0)
+    x, y, width, height = STRIP[line % 2 + 1]
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((x, y, x + width - 1, y + height - 1), fill=20)
+    for word in range(8):
+        draw.rectangle(
+            (x + 20 + word * 80, y + 10, x + 40 + word * 80 + line * 7 % 40, y + 50), fill=235
+        )
+    return image
+
+
+def test_a_captured_strip_over_the_picture_does_not_hide_a_pause() -> None:
+    region = (-1280, 40, 1280, 720)
+    covered = {line: [(x - 1280, y + 40, w, h)] for line, (x, y, w, h) in STRIP.items()}
+
+    def first_stop(masked: bool) -> float | None:
+        observer = PlaybackObserver()
+        for step in range(48):
+            at, line = step * 0.25, step // 6
+            frame = watched_frame(min(step, 6) * 16, line)
+            boxes = covered[line % 2 + 1] if masked else ()
+            state = observer.observe(frame, region, at, covered=boxes)
+            if 1 < step < 6:
+                assert state is PlaybackState.ADVANCING
+            if state is PlaybackState.STOPPED:
+                return at
+        return None
+
+    # The picture is still from 1.5 s, while the strip has a new line every 1.5 s.
+    assert first_stop(masked=False) is None
+    assert first_stop(masked=True) == 3.75
+
+
+def test_a_picture_that_is_all_covered_is_no_evidence_of_a_pause() -> None:
+    observer = PlaybackObserver()
+    for step in range(20):
+        state = observer.observe(video_frame(), REGION, step * 0.25, covered=[REGION])
+        assert state is PlaybackState.UNCERTAIN

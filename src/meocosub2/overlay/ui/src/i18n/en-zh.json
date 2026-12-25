@@ -249,7 +249,7 @@
   "Languages (source → target)": "语言（原文 → 译文）",
   "Overlay": "字幕浮层",
   "How should subtitles look?": "字幕显示成什么样？",
-  "In live mode the main window becomes the subtitle surface. These values tune font, color, blur, animation, and position.": "实时模式下，主窗口会成为字幕显示区域。这些数值用于调整字体、颜色、模糊、动画和位置。",
+  "Show overlay in recordings and streams": "在录屏和串流中显示浮窗",
   "Overlay port": "浮层端口",
   "Read-only; restart to change": "只读；重启后才能更改",
   "On-device translation": "本机翻译",

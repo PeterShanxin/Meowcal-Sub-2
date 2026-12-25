@@ -50,8 +50,9 @@ export interface AppUpdateCheck {
 }
 
 export const tauri = {
-  enterLiveMode: (region: number[], platePosition: PlatePosition | null) =>
-    invokeTauri<void>("enter_live_mode", { region, platePosition }),
+  /** `recorded` keeps the overlay in recordings and streams. */
+  enterLiveMode: (region: number[], platePosition: PlatePosition | null, recorded: boolean) =>
+    invokeTauri<void>("enter_live_mode", { region, platePosition, recorded }),
   exitLiveMode: (quietly: boolean) => invokeTauri<void>("exit_live_mode", { quietly }),
   setLivePanel: (heightCss: number) => invokeTauri<void>("set_live_panel", { heightCss }),
   peekLiveControls: () => invokeTauri<void>("peek_live_controls"),

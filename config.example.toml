@@ -47,6 +47,8 @@ blur_px = 20
 shadow_strength = 0.45
 offset_pct = 10
 animation_ms = 220
+# Show the subtitle strip and the live controls in recordings and streams.
+show_in_screen_capture = false
 
 [debug]
 mode = false

@@ -22,6 +22,12 @@ comparison captures slower distributed motion than adjacent-frame differences.
 The thresholds were checked against the authored FFplay reproduction and the
 negative cursor/control/letterbox/cut/black-frame cases.
 
+The subtitle strip and the live controls are not in the captured picture. When the
+viewer shows them in recordings, `captured_windows` reports where they are, before
+and after each capture, and the comparisons leave out what either thumbnail has
+under them. A new line on the strip is then neither motion nor the end of a still
+picture. A patch with less than an eighth of it in view does not count.
+
 WASAPI reads session PID, stream state and peak levels, twice per second with a
 250 ms caller deadline. Enumeration is bounded, COM references are worker-local
 and released, and a timed-out reader cannot accumulate further workers. No

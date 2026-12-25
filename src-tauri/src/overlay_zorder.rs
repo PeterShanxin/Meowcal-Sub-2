@@ -9,9 +9,10 @@ pub fn show(
     app: &AppHandle,
     region: [i32; 4],
     pin: Option<PlatePin>,
+    recorded: bool,
 ) -> Result<PlacedPlate, String> {
     let (anchor, scale) = anchor_for(app, region)?;
-    let plate = PlacedPlate::new(anchor, scale, pin);
+    let plate = PlacedPlate::new(anchor, scale, pin, recorded);
     show_at(app, &plate)?;
     Ok(plate)
 }

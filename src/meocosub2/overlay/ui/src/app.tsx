@@ -269,7 +269,11 @@ export function App(): JSX.Element {
       // Read at call time rather than from the closure: the region can be
       // re-drawn between renders, and the plate is placed against it.
       const saved = store.get().config;
-      void tauri.enterLiveMode(saved?.capture.region ?? [], saved?.plate.position ?? null);
+      void tauri.enterLiveMode(
+        saved?.capture.region ?? [],
+        saved?.plate.position ?? null,
+        saved?.overlay.showInScreenCapture === true,
+      );
     } else if (previous === "live") {
       void tauri.exitLiveMode(stoppedBesideVideo.current);
     }
