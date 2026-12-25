@@ -199,6 +199,19 @@ fn step_back_from_a_plate_whose_text_grows() {
     assert_eq!(moved.bar.x, at.bar.x);
 }
 
+/// Moving down does not help next to a plate. The places are worked out again.
+#[test]
+fn beside_a_plate_that_grows_wider_there_is_a_place_clear_of_it() {
+    let mut placed = placed([660, 780, 600, 70], 400.0);
+    let at = beside_plate(&placed);
+    assert_eq!(at.bar.x, placed.visible_rect().x + 400 + 8);
+    placed.fit(592.0, 103.0);
+    assert!(at.clear_of(&placed).bar.overlaps(placed.visible_rect()));
+    assert!(!beside_plate(&placed)
+        .window()
+        .overlaps(placed.visible_rect()));
+}
+
 #[test]
 fn a_panel_scales_and_never_leaves_the_monitor() {
     for scale in [1.0, 1.25, 1.75, 2.0] {

@@ -27,7 +27,7 @@ use apply::{animate, edit_in_place, keep_in_place, Near};
 use bounds::{Part, Place, Spots};
 pub use studio::{give_back, take_over, StudioBounds};
 use visibility::{Seen, View, Visibility};
-use window::clip;
+use window::{button_is_down, clip};
 
 /// How long the controls stay up after the capture selector closes.
 pub const RESELECT_PEEK: Duration = Duration::from_secs(4);
@@ -184,12 +184,15 @@ async fn watch(app: AppHandle, controls: LiveControls, ticket: u64, plate: Share
             let panel = (panel_css * placed.scale).round() as i32;
             let mut spots = Spots::of(&placed);
             // They follow a plate that changes size, except out from under the
-            // pointer or while a panel is open.
+            // pointer or while a panel is open. A panel the plate has grown under
+            // moves too, but never away from a slider that is being dragged.
             if let Some(at) = shown.filter(|at| {
                 panel > 0 || pointer.is_some_and(|point| uncovered.of(*at).holds(point))
             }) {
                 let at = if panel > 0 { at.clear_of(&placed) } else { at };
-                (spots.by_plate, spots.by_region) = (at, at);
+                if panel == 0 || !at.bar.overlaps(spots.plate) || button_is_down() {
+                    (spots.by_plate, spots.by_region) = (at, at);
+                }
             }
             let seen = Seen {
                 pointer,

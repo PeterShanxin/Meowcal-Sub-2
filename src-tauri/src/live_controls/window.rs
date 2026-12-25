@@ -27,6 +27,22 @@ pub fn restore_without_focus(_window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the viewer is holding a mouse button, for example on a slider.
+#[cfg(windows)]
+pub fn button_is_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+
+    // These are the physical buttons, and the viewer may have swapped them.
+    [VK_LBUTTON, VK_RBUTTON]
+        .into_iter()
+        .any(|button| unsafe { GetAsyncKeyState(i32::from(button.0)) } < 0)
+}
+
+#[cfg(not(windows))]
+pub fn button_is_down() -> bool {
+    false
+}
+
 /// Whether another window, such as a topmost player, is over any of the controls.
 #[cfg(windows)]
 pub fn is_covered(window: &WebviewWindow, at: Rect) -> Result<bool, String> {
