@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
 
-use super::frame::{dragged, grab_at, plate_outline, region_frame, Grab};
+use super::frame::{dragged, grab_at, plate_cover, region_frame, Grab};
 use super::window::Layer;
 use super::{Handle, Pointer, SharedPlate};
 use crate::overlay_window::{self, PlacedPlate, PlatePin, Rect};
@@ -27,7 +27,7 @@ struct Hands {
     plate: SharedPlate,
     held: Arc<AtomicBool>,
     region: Layer,
-    outline: Layer,
+    cover: Layer,
     /// What the windows show now: the region, and the plate unless it is empty.
     drawn: Option<(Rect, Option<Rect>)>,
     press: Option<Press>,
@@ -62,7 +62,7 @@ pub fn show(app: &AppHandle, plate: &SharedPlate, held: &Arc<AtomicBool>) -> Res
             plate: Arc::clone(plate),
             held: Arc::clone(held),
             region: Layer::new(Handle::Region)?,
-            outline: Layer::new(Handle::Plate)?,
+            cover: Layer::new(Handle::Plate)?,
             drawn: None,
             press: None,
         };
@@ -141,9 +141,9 @@ impl Hands {
             match plate {
                 Some(plate) => {
                     self.draw_plate(plate, &placed)?;
-                    self.outline.show();
+                    self.cover.show();
                 }
-                None => self.outline.hide(),
+                None => self.cover.hide(),
             }
             self.drawn = Some((region, plate));
         }
@@ -160,7 +160,7 @@ impl Hands {
         if covered {
             overlay_window::raise(&self.app)?;
             self.region.raise();
-            self.outline.raise();
+            self.cover.raise();
         }
         Ok(())
     }
@@ -173,8 +173,7 @@ impl Hands {
 
     fn draw_plate(&self, plate: Rect, placed: &PlacedPlate) -> Result<(), String> {
         let monitor = placed.anchor.monitor_rect();
-        self.outline
-            .draw(&plate_outline(plate, monitor, placed.scale))
+        self.cover.draw(&plate_cover(plate, monitor, placed.scale))
     }
 
     fn press(&mut self, handle: Handle, at: (i32, i32)) -> Result<(), String> {
@@ -238,7 +237,7 @@ impl Hands {
                 let (app, plate) = (self.app.clone(), Arc::clone(&self.plate));
                 let held = Arc::clone(&self.held);
                 // The plate is about to move out from under it.
-                self.outline.hide();
+                self.cover.hide();
                 tauri::async_runtime::spawn(async move {
                     // It is logged there, and the frame goes back to the region
                     // that is in use.

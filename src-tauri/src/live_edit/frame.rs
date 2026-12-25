@@ -1,4 +1,4 @@
-//! The lines drawn around what can be dragged, and what each part of them does.
+//! What takes the pointer for a drag, and the frame drawn around the region.
 
 use crate::overlay_window::Rect;
 
@@ -133,11 +133,10 @@ pub fn region_frame(region: Rect, monitor: Rect, scale: f64) -> Picture {
     })
 }
 
-/// The outline around the plate, all of which can be dragged.
-pub fn plate_outline(plate: Rect, monitor: Rect, scale: f64) -> Picture {
-    /// The plate's own corners, and the space between it and the line.
+/// Takes the pointer all over the plate, with nothing to see.
+pub fn plate_cover(plate: Rect, monitor: Rect, scale: f64) -> Picture {
+    /// The plate's own corners.
     const RADIUS_CSS: f64 = 28.0;
-    const SPACE_CSS: f64 = 2.0;
     let radius = (RADIUS_CSS * scale).min(f64::from(plate.height.min(plate.width)) / 2.0);
     let half = (
         f64::from(plate.width) / 2.0 - radius,
@@ -147,15 +146,13 @@ pub fn plate_outline(plate: Rect, monitor: Rect, scale: f64) -> Picture {
         f64::from(plate.x) + f64::from(plate.width) / 2.0,
         f64::from(plate.y) + f64::from(plate.height) / 2.0,
     );
-    let room = ((SPACE_CSS + 3.0) * scale).ceil() as i32;
-    picture(plate.grown(room), monitor, |x, y| {
+    picture(plate, monitor, |x, y| {
         let dx = ((x - middle.0).abs() - half.0).max(0.0);
         let dy = ((y - middle.1).abs() - half.1).max(0.0);
-        let away = dx.hypot(dy) - radius;
-        if away <= 0.0 {
+        if dx.hypot(dy) <= radius {
             CLICKABLE
         } else {
-            line(away, SPACE_CSS * scale, 1.5 * scale, scale)
+            0
         }
     })
 }
@@ -253,11 +250,12 @@ mod tests {
     }
 
     #[test]
-    fn the_whole_plate_can_be_dragged() {
-        let picture = plate_outline(REGION, MONITOR, 1.5);
-        assert!(alpha(&picture, 950, 845) > 0);
-        assert!(alpha(&picture, 950, 845) < 3);
-        assert!(alpha(&picture, 950, REGION.y - 4) > 200);
+    fn the_whole_plate_can_be_dragged_and_nothing_is_drawn_on_it() {
+        let picture = plate_cover(REGION, MONITOR, 1.5);
+        assert_eq!(picture.at, REGION);
+        assert_eq!(alpha(&picture, 950, 845), 1);
+        assert_eq!(alpha(&picture, 950, REGION.y), 1);
+        assert!(picture.pixels.iter().all(|pixel| pixel >> 24 <= 1));
     }
 
     #[test]
