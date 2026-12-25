@@ -9,7 +9,7 @@ jobs:
       matrix:
         include:
           - { os: windows-2025, take: before, ref: 8ecf855b7af3e283af54e054f39494ee7e0eaa65 }
-          - { os: windows-2025, take: after, ref: d7b78b46fc274a017f520e203cf91516cb3cff64 }
+          - { os: windows-2025, take: after, ref: c99fb7a59c320cc13527e2bcde8a8e379c002ffd }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
