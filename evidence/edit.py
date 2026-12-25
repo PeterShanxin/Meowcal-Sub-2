@@ -9,7 +9,7 @@ W, H = ImageGrab.grab().size; k = user.GetDpiForSystem() / 96
 print("screen", W, H, "build", sys.getwindowsversion().build, "case", case, "scale", k)
 c = lambda css: int(round(css * k))
 REGION = [W // 2 - c(300), H - c(300), c(600), c(70)]
-clicks = Path(out).resolve().parent / f"clicks-{steps}-{case}.txt"; clicks.parent.mkdir(parents=True, exist_ok=True); clicks.write_text(""); os.environ["CLICKS"] = str(clicks)
+clicks = Path(out).resolve().parent / f"clicks-{steps}-{case}.txt"; clicks.parent.mkdir(parents=True, exist_ok=True); clicks.write_text(""); os.environ["STILL"] = "1"; os.environ["CLICKS"] = str(clicks)
 s = Stage(repo, out, REGION, ("player.py", REGION[1] + REGION[3] // 2), topmost=case == "topmost")
 AWAY = (80, 100)
 region = lambda: list(s.controller.config.capture_region)
@@ -21,20 +21,25 @@ box = lambda r: (r[0], r[1], r[0] + r[2], r[1] + r[3])
 
 class Watch(threading.Thread):
     """Grab the region as the backend does, all the time, and compare it with the player alone."""
-    def __init__(self, base): super().__init__(daemon=True); self.base, self.on, self.worst, self.count, self.seen = base, True, (0, None), 0, []; self.start()
+    def __init__(self, base): super().__init__(daemon=True); self.base, self.on, self.worst, self.count, self.seen = base, True, (0, None), 0, []; self.pause = False; self.start()
     def run(self):
         import mss
         with mss.mss() as grabber:
             while self.on:
                 r = region(); image = grabber.grab({"left": r[0], "top": r[1], "width": r[2], "height": r[3]})
                 image = Image.frombytes("RGB", image.size, image.bgra, "raw", "BGRX"); self.count += 1
-                if r != region(): continue
+                if r != region() or self.pause: continue
                 off = ImageStat.Stat(ImageChops.difference(image, self.base.crop(box(r)))).mean; off = sum(off) / 3
                 if off > 0.05:
                     self.seen.append(("black" if not image.getbbox() else round(off, 2), r, results[-1][0]))
                     if image.getbbox(): image.save(s.out / f"seen-{len(self.seen)}.png")
                 if off > self.worst[0]:
                     self.worst = (off, r)
+
+
+def owner_drawn(p):
+    """Whether the strip's own dark plate is on screen at its left end."""
+    pixel = ImageGrab.grab(bbox=(p[0] + c(14), middle(p)[1], p[0] + c(14) + 1, middle(p)[1] + 1)).convert("RGB").getpixel((0, 0)); return max(pixel) < 45
 
 
 def leave(): move(AWAY, 0.2); return until(lambda: seen_rect(s.main) is None and not hands(), 14)
@@ -54,7 +59,7 @@ def run(pw):
     click(); time.sleep(0.3); fg = user.GetForegroundWindow(); info("foreground is the player", owner(AWAY)[1] == fg)
     r = region(); inside = (r[0] + r[2] // 3, r[1] + r[3] // 2)
     check("the pointer opens them from the region", hover(inside) is not None); s.shot("region-open")
-    p = s.plate(); bar = s.opened(); check("off the region and the strip", bar and not overlap(bar, box(r)) and not overlap(bar, p), (bar, p, r))
+    p = s.plate(); check("the strip is in front of the player", owner_drawn(p)); bar = s.opened(); check("off the region and the strip", bar and not overlap(bar, box(r)) and not overlap(bar, p), (bar, p, r))
     n = pressed(); click(); time.sleep(0.2); check("a click inside the region reaches the player", pressed() == n + 1, pressed() - n)
     n = pressed(); edge = (r[0] + r[2] // 4, r[1] - c(4)); move(edge, 0.2); click(); time.sleep(0.2); check("a click on its frame does not", pressed() == n and region() == r)
     drag(edge, (edge[0] + c(40), edge[1] - c(60)), 0.7); done = until(lambda: region() != r, 3); time.sleep(0.6); r2 = region()
@@ -69,7 +74,7 @@ def run(pw):
     target = (W // 2 - c(200), int(H * 0.2)); drag(m, target, 1.0); time.sleep(0.5); q = s.plate(); s.shot("strip-moved")
     check("the strip goes where it is dragged", abs(middle(q)[0] - target[0]) <= 3 and abs(middle(q)[1] - target[1]) <= 3, (q, target))
     check("the place is saved", s.controller.config.plate_position is not None, s.controller.config.plate_position)
-    check("the region stays", region() == r3); check("the player still has the keyboard", user.GetForegroundWindow() == fg)
+    check("the region stays", region() == r3); now = user.GetForegroundWindow(); t = ctypes.create_unicode_buffer(200); user.GetClassNameW(wintypes.HWND(now), t, 200); check("the player still has the keyboard", now == fg, t.value)
     s.say("末班车早就开走了，\n可我还是没有走。"); time.sleep(0.6); q2 = s.plate(); check("two rows keep the edge away from the region", abs(q2[3] - q[3]) <= 2 and abs(middle(q2)[0] - middle(q)[0]) <= 2, (q, q2)); s.shot("strip-two-rows")
     s.say("我在旧车站等了你一整夜。"); time.sleep(0.4)
     leave(); check("the region still opens them, next to itself", hover((r3[0] + r3[2] // 3, r3[1] + r3[3] // 2)) is not None); bar = s.opened()
@@ -81,8 +86,8 @@ def run(pw):
     m = middle(s.plate()); hover(m); move(m, 0.1); down(); move((m[0], m[1] - c(120)), 0.3); s.say(""); time.sleep(0.3)
     text = s.page("/overlay").locator("#line").inner_text(); up(); time.sleep(0.5); check("a held strip keeps its line", text != "", ""); s.say("我在旧车站等了你一整夜。"); time.sleep(0.5)
     # it is remembered
-    kept = s.plate(); s.do(s.controller.stop_session()); time.sleep(1.5); check("nothing is left after stopping", not hands() and not user.IsWindowVisible(wintypes.HWND(s.strip)))
-    s.begin("matched"); time.sleep(0.8); s.say("我在旧车站等了你一整夜。"); time.sleep(0.8); again = s.plate(); check("the next session starts with it there", all(abs(a - b) <= 3 for a, b in zip(kept, again)), (kept, again)); s.shot("remembered")
+    kept = s.plate(); watch.pause = True; time.sleep(0.2); s.do(s.controller.stop_session()); time.sleep(1.5); check("nothing is left after stopping", not hands() and not user.IsWindowVisible(wintypes.HWND(s.strip)))
+    s.begin("matched"); time.sleep(0.8); s.say("我在旧车站等了你一整夜。"); time.sleep(0.8); watch.pause = False; again = s.plate(); check("the next session starts with it there", all(abs(a - b) <= 3 for a, b in zip(kept, again)), (kept, again)); s.shot("remembered")
     # back to automatic
     hover(middle(again)); move(s.at("恢复位置"), 0.3); time.sleep(0.2); s.shot("reset-button"); click(); time.sleep(0.8); auto = s.plate(); r = region()
     check("the button puts it back", s.controller.config.plate_position is None and abs(auto[1] - r[1] - r[3] - c(12)) <= 3, (auto, r))
@@ -98,6 +103,7 @@ def run(pw):
     key(0x1B); time.sleep(1); check("and closes on Escape", not user.IsWindowVisible(wintypes.HWND(sel)))
     # settings
     leave(); hover((r[0] + r[2] // 3, r[1] + r[3] // 2)); move(s.at("设置"), 0.3); time.sleep(0.2); click(); time.sleep(1.5); s.shot("settings")
+    check("settings are in front", owner((middle(rect(s.main))[0], rect(s.main)[1] + 200))[1] == s.main)
     check("settings open from the controls", s.studio.get_by_role("dialog").count() > 0 and rect(s.main)[3] - rect(s.main)[1] > c(300), rect(s.main)); check("with nothing left over the player", not hands())
     key(0x1B); time.sleep(1.5); check("closing them returns to the session", user.IsWindowVisible(wintypes.HWND(s.strip)) and rect(s.main)[3] - rect(s.main)[1] < c(100), rect(s.main))
 

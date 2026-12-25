@@ -12,6 +12,7 @@ c.create_text(W // 2, y, text="I waited for you at the old station all night.", 
 def tick():
     now = time.time()
     for i, h in enumerate(hills):
+        if os.environ.get("STILL"): break
         x = (now * (30 + 25 * i) + 400 * i) % (W + 500) - 500; c.coords(h, x, 120 + 150 * i, x + 480, 340 + 150 * i)
     root.after(33, tick)
 clicks = open(os.environ.get("CLICKS", os.devnull), "a", buffering=1)

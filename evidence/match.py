@@ -1,0 +1,60 @@
+"""A real session, with real capture and Windows OCR: does it keep its place while things are dragged?"""
+import os, sys, time, traceback, json, asyncio
+from stage import *
+from playwright.sync_api import sync_playwright
+repo, out, steps, case = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+W, H = ImageGrab.grab().size; k = user.GetDpiForSystem() / 96; c = lambda css: int(round(css * k))
+print("screen", W, H, "build", sys.getwindowsversion().build, "case", case, "scale", k)
+REGION = [max(10, W // 2 - 480), H - c(230), min(960, W - 20), 80]
+FILE = ["We should have left before the storm came in", "Nobody told me the last ferry was cancelled", "Then we walk to the lighthouse and wait", "My brother kept the keys in a biscuit tin",
+        "You painted the kitchen while I was asleep", "The radio only plays when it rains outside", "I counted eleven gulls on the fishing boat", "Please close the window before you go out",
+        "He wrote her name on every envelope", "The baker opens at five even on Sundays", "Your coat is still hanging behind the door", "We never found out who sent the flowers",
+        "Take the second road after the stone bridge", "There were footprints down to the water"]
+stamp = lambda ms: "%02d:%02d:%02d,%03d" % (ms // 3600000, ms // 60000 % 60, ms // 1000 % 60, ms % 1000)
+def srt(path, texts): path.write_text("\n".join(f"{i + 1}\n{stamp(i * 2600)} --> {stamp(i * 2600 + 2200)}\n{t}\n" for i, t in enumerate(texts)), encoding="utf-8"); return path
+s = Stage(repo, out, REGION, None)
+from meocosub2 import engine
+from meocosub2.models import PreparedRuntime, SourceSubtitleCandidate
+from meocosub2.subtitles import align_subtitles, load_subtitle_file
+class Stub:
+    async def translate(self, text, *a, **kw): await asyncio.sleep(0.3); return "AI：" + text[:12]
+    async def translate_from_file(self, text, *a, **kw): return await self.translate(text)
+    async def close(self): pass
+async def open_stub(*a, **kw): return Stub(), Stub()
+async def no_embedding(): raise engine.EngineInstallError("no embedding here")
+s.cm.open_live_translator = open_stub; s.cm.engine.ensure_embedding_ready = no_embedding
+cfg = s.controller.config; cfg.ocr_engine = "auto"; cfg.source_language = "en"
+log = []; emit = s.controller._emit_app_event
+async def spy(kind, payload):
+    if kind == "subtitle": log.append((time.time(), payload.get("text") or "", payload.get("source")))
+    if kind == "state" and (not states or states[-1] != s.controller._state.subtitle_match): states.append(s.controller._state.subtitle_match)
+    await emit(kind, payload)
+states = []; s.controller._emit_app_event = spy
+
+
+def run(pw):
+    s.connect(pw); user.SetCursorPos(60, 60); work = s.out / "work"
+    src = load_subtitle_file(srt(work / "file.srt", FILE)); dst = load_subtitle_file(srt(work / "file.zh.srt", [f"第{i + 1}句的译文" for i in range(len(FILE))]))
+    s.controller._prepared_runtime = PreparedRuntime("subtitle_pair", target_lines=dst, source_candidates=[SourceSubtitleCandidate("source-1", "file.srt", "Local", "en", str(work / "file.srt"), align_subtitles(src, dst))])
+    (work / "lines.json").write_text(json.dumps(FILE), encoding="utf-8")
+    s.play(("realplayer.py", work / "lines.json", REGION[1] + REGION[3] // 2)); time.sleep(1.0); s.do(s.controller.start_session(), 60); began = time.time()
+    at = lambda sec: time.sleep(max(0, began + sec - time.time()))
+    if case == "hands":
+        at(9); r = s.controller.config.capture_region; edge = (r[0] + r[2] // 4, r[1] - c(4)); move(edge, 0.4); until(s.opened, 2); time.sleep(0.4); s.shot("hands-open")
+        drag(edge, (edge[0] + c(12), edge[1] - c(12)), 0.8); time.sleep(1); print("region", r, s.controller.config.capture_region); move((60, 60)); s.shot("hands-region")
+        at(17); m = middle(s.plate()); move(m, 0.4); until(s.opened, 2); time.sleep(0.4); drag(m, (W // 2, REGION[1] - c(170)), 1.2); time.sleep(0.6); s.shot("hands-strip"); print("place", s.controller.config.plate_position); move((60, 60))
+        at(25); r = s.controller.config.capture_region; move((r[0] + r[2] // 2, r[1] + r[3] // 2), 0.4); time.sleep(3); s.shot("hands-hover"); move((60, 60))
+    at(2.6 * len(FILE) + 1.5); s.do(s.controller.stop_session(), 30)
+    shown = [(round(t - began, 1), x, src) for t, x, src in log if x]
+    lines = list(dict.fromkeys(x for _, x, src in shown if src != "translated" and not x.startswith("AI")))
+    print("STATES", states); print("SHOWN", shown)
+    check("most of the file was shown", len(lines) >= len(FILE) - 4, lines); check("the file matched and stayed matched", "matched" in states and "unmatched" not in states[states.index("matched"):], states)
+    late = [x for t, x, _ in shown if t > 8 and x.startswith("AI")]; info("AI lines after the first 8 s", late)
+
+
+code = 1
+try:
+    with sync_playwright() as pw: run(pw)
+except BaseException: traceback.print_exc(); s.shot("error"); results.append(("no error", False))
+finally: code = s.close()
+os._exit(1 if code else 0)
