@@ -2,7 +2,7 @@
 
 use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
 
-use super::window::{clip, come_in_front, unclip};
+use super::window::{clip, come_in_front, restore_without_focus, unclip};
 
 /// The studio window as the viewer left it.
 #[derive(Clone, Copy)]
@@ -15,6 +15,12 @@ pub struct StudioBounds {
 /// Take the frame off, and return what `give_back` needs.
 pub fn take_over(window: &WebviewWindow) -> Result<StudioBounds, String> {
     let read = || -> tauri::Result<StudioBounds> {
+        if window.is_minimized()? {
+            // It has no size until it is restored, and a place off every screen.
+            // Clipped first, it does not appear over the video.
+            let _ = clip(window, None);
+            let _ = restore_without_focus(window);
+        }
         let maximized = window.is_maximized()?;
         if maximized {
             window.unmaximize()?;
