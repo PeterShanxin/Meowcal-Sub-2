@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from meocosub2.core_client import CoreClientError
 from meocosub2.engine import EngineInstallError
 from tests.test_bilingual_session import BILINGUAL_SRT
 from tests.test_controller import _pair_controller, _srt
@@ -90,14 +91,21 @@ async def test_the_source_pick_starts_the_engine_once_for_the_session(tmp_path, 
     await controller.shutdown()
 
 
-async def test_an_engine_that_cannot_start_leaves_no_gap_count(tmp_path, mocker):
+@pytest.mark.parametrize(
+    "error, warning",
+    [
+        (EngineInstallError("Local translation is not installed yet."), "not installed"),
+        (CoreClientError("The bundled Meowcal Core executable is missing."), "is missing"),
+    ],
+)
+async def test_an_engine_that_cannot_start_says_so_on_the_card(tmp_path, mocker, error, warning):
     controller, warm, _ = _controller(tmp_path, mocker)
     fill = mocker.patch("meocosub2.overlay.controller.fill_before_the_session", AsyncMock())
-    warm.side_effect = EngineInstallError("Local translation is not installed yet.")
+    warm.side_effect = error
     await controller.prepare_session(*PAIR)
     await asyncio.gather(controller._follow_up, controller._prefill_task)
     state = controller.state_snapshot()
-    assert "not installed" in state["warning_message"]
+    assert warning in state["warning_message"]
     assert state["gap_fill"] is None
     assert warm.await_count == 1
     fill.assert_not_awaited()

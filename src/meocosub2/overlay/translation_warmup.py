@@ -9,7 +9,16 @@ from __future__ import annotations
 import asyncio
 from contextlib import suppress
 
+from meocosub2.core_client import CoreClientError
 from meocosub2.live_translation import prepare_session_translation
+
+
+async def _warm() -> str:
+    try:
+        return await prepare_session_translation(required=False)
+    except CoreClientError as error:
+        # Nobody waits for this start, so an installation without Core says so here.
+        return str(error)
 
 
 class TranslationWarmup:
@@ -26,7 +35,7 @@ class TranslationWarmup:
         """The start under way, or a new one. It answers with a warning if the engine cannot run."""
         if self._task is None or self._task.done():
             self._interrupted = False
-            self._task = asyncio.create_task(prepare_session_translation(required=False))
+            self._task = asyncio.create_task(_warm())
         return self._task
 
     async def stop(self) -> None:
