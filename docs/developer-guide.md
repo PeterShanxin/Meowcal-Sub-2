@@ -699,6 +699,10 @@ a restart loads it. The shell reads the port and language with the same
 fallback. A missing configuration is a reset: the app starts with its defaults.
 All three files can hold provider credentials.
 
+If the backend cannot read the watch history at startup, it tries again when
+you start a title or remove one. While the file is locked, new titles stay in
+memory. Once the read succeeds, the backend saves them ahead of older titles.
+
 ## Pinned Meowcal Core
 
 [config/meowcal-core.lock.json](../config/meowcal-core.lock.json) pins a released

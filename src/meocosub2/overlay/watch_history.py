@@ -109,18 +109,31 @@ def _find_watched(
 class WatchHistory:
     def __init__(self, config_path: Path | None) -> None:
         self._path = (config_path or default_config_path()).with_name("watch-history.json")
-        self._titles = self._load()
+        self._titles: list[WatchedTitle] = []
+        self._unread = True
+        self._load_if_needed()
 
-    def _load(self) -> list[WatchedTitle]:
+    def _load_if_needed(self) -> None:
+        if not self._unread:
+            return
         try:
-            return _stored.validate_json(retry(self._path.read_bytes))
+            stored = _stored.validate_json(retry(self._path.read_bytes))
         except FileNotFoundError:
-            return []
+            stored = []
         except (OSError, ValueError) as error:
             logger.warning("Could not read the watch history (%s)", type(error).__name__)
-            return []
+            self._unread = isinstance(error, OSError)
+            return
+
+        self._unread = False
+        # Sessions started while the file was locked take precedence over older episodes.
+        recent = [title.model_dump() for title in self._titles]
+        older = [title for title in stored if not any(_is_same_title(title, w) for w in recent)]
+        self._titles = [*self._titles, *older][:KEPT_TITLES]
 
     def _save(self) -> None:
+        if self._unread:
+            return
         content = json.dumps(_stored.dump_python(self._titles), ensure_ascii=False, indent=2)
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -158,11 +171,13 @@ class WatchHistory:
             sourceResultId=prepared["source_file_id"],
             targetResultId=prepared["target_file_id"],
         )
+        self._load_if_needed()
         others = [title for title in self._titles if not _is_same_title(title, work)]
         self._titles = [watched, *others][:KEPT_TITLES]
         self._save()
 
     def remove(self, title_id: str) -> None:
+        self._load_if_needed()
         self._titles = [title for title in self._titles if title.id != title_id]
         self._save()
 
