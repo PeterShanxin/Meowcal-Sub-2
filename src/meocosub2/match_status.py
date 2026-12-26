@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from types import MappingProxyType
 from typing import Literal
 
 from rapidfuzz import fuzz
@@ -55,7 +56,11 @@ class MatchStatus:
         self._model_lines_shown = False
 
     async def observe(
-        self, anchored: bool, detail: dict[str, object], new_line: bool, model_line: bool
+        self,
+        anchored: bool,
+        detail: Mapping[str, object] = MappingProxyType({}),
+        new_line: bool = False,
+        model_line: bool = False,
     ) -> None:
         state = self._next(anchored, detail, new_line, model_line)
         if state != self.state:
@@ -64,7 +69,7 @@ class MatchStatus:
                 await self._report(state)
 
     def _next(
-        self, anchored: bool, detail: dict[str, object], new_line: bool, model_line: bool
+        self, anchored: bool, detail: Mapping[str, object], new_line: bool, model_line: bool
     ) -> MatchState:
         if anchored:
             # The clock names a line on every read; only a match carries a score.

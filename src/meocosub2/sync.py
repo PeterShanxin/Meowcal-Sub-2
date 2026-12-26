@@ -24,6 +24,7 @@ from meocosub2.match_status import AGREEING_LINES, MatchReport, MatchStatus
 from meocosub2.matcher import BOTH, FOLLOW_GRACE_MS, SubtitleMatcher
 from meocosub2.models import MatchResult, SourceSubtitleCandidate, SubtitleLine, SubtitlePair
 from meocosub2.ocr_fallback import run_ocr_fallback
+from meocosub2.plate import Plate
 from meocosub2.playback_capture import PlaybackCapture, PlaybackCaptureError
 from meocosub2.playback_observation import PlaybackObserver
 from meocosub2.presentation import PresentationTrack
@@ -624,6 +625,7 @@ async def run_session_loop(
     playback_capture = PlaybackCapture(PlaybackObserver())
     target = session.target if isinstance(session, DirectTranslationSession) else None
     match_status = MatchStatus(match_report, 0 if target is not None else AGREEING_LINES)
+    plate = Plate(broadcast, match_status)
     screen = _Screen()
     pending: asyncio.Task[None] | None = None
     pending_cue: tuple[str, int, int] | None = None
@@ -636,7 +638,7 @@ async def run_session_loop(
             return False
         screen.text = text
         screen.matched = source == MATCHED
-        await broadcast(text, source)
+        await plate.draw(text, source)
         if text:
             diagnostics.displayed(diagnostics.cue.get())
         return True
@@ -646,7 +648,7 @@ async def run_session_loop(
             return
         # A matched line is the better answer for this read; a translation that
         # arrives after it is stale by the time it lands.
-        if source == TRANSLATED and screen.matched:
+        if source == TRANSLATED and (screen.matched or session.anchored):
             return
         await show(text, source)
 
@@ -667,7 +669,7 @@ async def run_session_loop(
         screen.matched = keep_cue
         if screen.text:
             screen.text = ""
-            await broadcast("", MATCHED)
+            await plate.draw("", MATCHED)
 
     async def render_from_the_clock() -> None:
         """Play the file forward, once a match has said where the video is.
@@ -690,6 +692,7 @@ async def run_session_loop(
             )
             nudge.clear()
             diagnostics.cue.set(diagnostics.CueTiming())
+            await match_status.observe(session.anchored)
             if not session.anchored:
                 if target is not None:
                     diagnostics.cue.set(target.live_timing)
@@ -798,6 +801,7 @@ async def run_session_loop(
         # outright. Letting the clock answer again would swap the line mid-cue,
         # as soon as the prediction crossed into the next one.
         resolution = await session.match(ocr_text, follow=fresh)
+        await match_status.observe(session.anchored, resolution.detail if resolution else {})
         if resolution is None:
             if not fresh:
                 # A read of a cue already on screen only gets a second chance at
@@ -984,6 +988,7 @@ async def run_session_loop(
             await match_status.observe(
                 session.anchored, detail, change is LineChange.NEW, model_line
             )
+            await plate.follow_status()
 
             if debug_broadcast is not None:
                 await debug_broadcast(
