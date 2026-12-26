@@ -15,6 +15,7 @@ English produced by pairing a separate target file against it differed on 25% to
 from __future__ import annotations
 
 import logging
+import re
 from typing import NamedTuple
 
 from meocosub2.credits import credit_positions, is_address
@@ -76,6 +77,9 @@ def split_bilingual(
     script the source language is written in, not by which row comes first,
     because files disagree about the order.
 
+    Rows that are plainly in another language than the target are still taken off
+    the dialogue, but answer nothing.
+
     Nothing is written until the whole file has been read. A monolingual file
     carrying a translated credit or a sign would otherwise be left with a
     handful of cues holding answers, which preparation reads as a translation
@@ -111,9 +115,10 @@ def split_bilingual(
             lines[:] = [line for position, line in enumerate(lines) if position not in excluded]
             for position, line in enumerate(lines):
                 line.index = position
+        refused = _in_another_language([other for *_, other in divisions], target_language)
         for _, line, own, other in divisions:
             line.text = own
-            line.translated = other
+            line.translated = "" if refused else other
             line.translation_source = "human"
         logger.debug(
             "Subtitle file carries its own translation on %d of %d cues; excluded %d cues",
@@ -121,6 +126,8 @@ def split_bilingual(
             report.total_cues,
             report.total_cues - len(lines),
         )
+        if refused:
+            return BilingualReport(report.total_cues, 0)
     return report
 
 
@@ -171,6 +178,32 @@ TRADITIONAL_ONLY = frozenset(
     "們這個來時為說對會過還沒問讓誰給嗎錢裡見開關門間話認識謝請現應該樣點頭發東車馬魚鳥"
     "兒聽覺寫讀書買賣樂歡愛媽爺親邊遠進運動辦勞務實業經結紅紙線終級絕難電腦氣"
 )
+
+
+_KANA = "\u3041-\u3096\u30a1-\u30fa"
+_HANGUL = "\uac00-\ud7af"
+_CHINESE_ROW = re.compile(f"^[^{_KANA}{_HANGUL}\n]+$", re.MULTILINE)
+# What shows that a cue can be in a language. For Cantonese, everyday characters
+# that written Mandarin seldom or never uses.
+_SIGN_OF = {
+    "ja": re.compile(f"[{_KANA}]"),
+    "ko": re.compile(f"[{_HANGUL}]"),
+    "yue": re.compile("[嘅咗喺哋嗰冇嚟啲嘢咁佢唔係㗎畀睇搵諗攞啱瞓]"),
+    "zh": _CHINESE_ROW,
+    "zht": _CHINESE_ROW,
+}
+
+
+def _in_another_language(texts: list[str], language: str) -> bool:
+    """Whether fewer than a quarter of the translated cues can be in `language`.
+
+    Weaker than `not is_written_in`, because the viewer chose this file: real
+    Japanese and Cantonese have cues without a sign of their own, and a cue can
+    hold Chinese beside the language asked for. Simplified and Traditional
+    answer for each other, as in the search results.
+    """
+    sign = _SIGN_OF.get(language.lower().replace("_", "-").split("-")[0])
+    return sign is not None and sum(bool(sign.search(text)) for text in texts) < len(texts) / 4
 
 
 def is_written_in(texts: list[str], language: str) -> bool:

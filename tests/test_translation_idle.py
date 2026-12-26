@@ -7,7 +7,9 @@ from unittest.mock import Mock
 import pytest
 
 from meocosub2 import engine, native_ocr
+from meocosub2.core_client import CoreError
 from meocosub2.engine import idle
+from tests import test_core_client
 from tests.test_controller import _prepare_pair_with_a_gap
 from tests.test_core_client import client_factory as client_factory
 
@@ -274,4 +276,34 @@ async def test_idle_after_deep_repair_forces_prepared_session_to_restore_transla
     assert engine.translation_was_released()
     await engine.ensure_ready()
     assert processes[1].warm
+    engine.shutdown()
+
+
+@pytest.mark.parametrize("failed", [False, True])
+async def test_the_next_start_loads_translation_again_after_a_recalibration(
+    clock, transport, monkeypatch, failed
+):
+    advertised = test_core_client.CORE_CAPABILITIES | {"automaticProfile"}
+    monkeypatch.setattr(test_core_client, "CORE_CAPABILITIES", advertised)
+
+    def respond(process, frame):
+        if frame["method"] != "configureAutomatic":
+            reply(process, frame)
+        elif failed:
+            process.warm = False
+            process.send(frame["id"], error={"code": "CALIBRATION", "message": "Trial failed"})
+        else:
+            process.warm = True
+            process.send(frame["id"], result={"selected": "cpu"})
+
+    processes = transport(respond)
+    await engine.ensure_ready()
+    if failed:
+        with pytest.raises(CoreError, match="Trial failed"):
+            await engine.automatic_profile("calibrate")
+    else:
+        await engine.automatic_profile("calibrate")
+        clock.advance(301)
+        assert not processes[0].alive
+    assert engine.translation_was_released()
     engine.shutdown()

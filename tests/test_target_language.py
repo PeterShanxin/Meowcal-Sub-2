@@ -6,8 +6,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 
+from meocosub2.auth import TOKEN_HEADER
 from meocosub2.bilingual import is_written_in, split_bilingual
 from meocosub2.config import load_config
 from meocosub2.engine import EngineInstallError
@@ -21,8 +23,9 @@ from meocosub2.subtitle_sources import (
     AggregatedTitleMatch,
 )
 from meocosub2.subtitles import align_subtitles, load_subtitle_file
-from tests.conftest import studio_client
+from tests.conftest import TEST_TOKEN, studio_client
 from tests.test_subtitle_editor import editor_server
+from tests.test_watch_history import _state, _work
 
 JAPANESE = (
     "1\n00:00:01,000 --> 00:00:02,000\n\u4eba\u5de5\u5b57\u5e55\u4e00\n\n"
@@ -115,6 +118,17 @@ async def running(tmp_path: Path, mocker, runtime: PreparedRuntime | None = None
     return server
 
 
+async def change_on_the_live_controls(server, language: str) -> int:
+    # In the loop that runs the session, where TestClient would use its own.
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(server.app),
+        base_url="http://testserver",
+        headers={TOKEN_HEADER: TEST_TOKEN},
+    ) as client:
+        answer = await client.post("/api/session/target-language", json={"language": language})
+    return answer.status_code
+
+
 async def until(condition) -> None:
     async with asyncio.timeout(5):
         while not condition():
@@ -186,6 +200,55 @@ async def test_a_file_for_the_same_episode_is_found_and_used(tmp_path, mocker, s
     await controller.stop_session()
 
 
+@pytest.mark.parametrize("language", ["ja", "zht"])
+async def test_the_history_remembers_the_files_that_were_on_screen_last(
+    tmp_path, mocker, screen, translators, language
+):
+    server = await running(tmp_path, mocker)
+    controller, history = server.controller, server.controller.watch_history
+    series = _work("Paper Lanterns", {1: [2, 3]})
+    series["seasons"][0]["episodes"][0]["matchId"] = "episode"
+    history.record(_state(_work("Harbor"), "film:Harbor"))
+    controller._state.search_works = [series]
+    history.record(controller.state_snapshot())
+    path = tmp_path / "found.srt"
+    path.write_text(JAPANESE, encoding="utf-8")
+    controller._aggregator = SimpleNamespace(
+        search_catalog=AsyncMock(
+            return_value=AggregatedSearchCatalog(matches=[], results=[result("found", language)])
+        ),
+        download=AsyncMock(return_value=path),
+    )
+
+    for code, file_id in [(language, "found"), ("zh", "target-1"), ("ko", None)]:
+        assert await change_on_the_live_controls(server, code) == 200
+        assert [title.title for title in history.titles([])] == ["Paper Lanterns", "Harbor"]
+        watched = history.titles([])[0]
+        assert (watched.sourceResultId, watched.targetResultId) == ("source-1", file_id)
+        assert (watched.episode, watched.next.episode) == (2, 3)
+
+    await controller.stop_session()
+
+
+async def test_a_change_that_the_history_cannot_take_still_counts(
+    tmp_path, mocker, screen, translators
+):
+    server = await running(tmp_path, mocker)
+    controller = server.controller
+    controller._state.search_works = [_work("Paper Lanterns", primaryMatchId="episode")]
+    mocker.patch("meocosub2.overlay.watch_history.replace_file", side_effect=PermissionError)
+    assert await change_on_the_live_controls(server, "ja") == 200
+    assert [title.title for title in controller.watch_history.titles([])] == ["Paper Lanterns"]
+
+    async def lookup_ends() -> None:
+        """An episode lookup clears the prepared session, also while another one runs."""
+        controller._state.prepared_session = None
+
+    mocker.patch.object(controller, "_emit_app_state", lookup_ends)
+    assert await change_on_the_live_controls(server, "ko") == 200
+    await controller.stop_session()
+
+
 async def test_a_session_that_reads_the_screen_goes_on_in_the_new_language(
     tmp_path, mocker, screen, translators
 ):
@@ -247,6 +310,35 @@ async def test_the_old_language_stays_when_nothing_can_translate(
             await controller.change_target_language(language)
     assert controller.config.target_language == "zh"
     assert controller._state.last_subtitle == "你好世界"
+    await controller.stop_session()
+
+
+@pytest.mark.parametrize("found", [None, "english"])
+async def test_a_file_without_a_language_is_not_taken_for_english(
+    tmp_path, mocker, screen, translators, found
+):
+    controller = (await running(tmp_path, mocker)).controller
+    controller._state.prepared_session.source_language = "ja"
+    unknown = result("unknown", "", match_id="episode", download_count=9)
+    controller._search_catalog.results.append(unknown)
+    path = tmp_path / "found.srt"
+    path.write_text(JAPANESE, encoding="utf-8")
+    controller._aggregator = SimpleNamespace(
+        search_catalog=AsyncMock(
+            return_value=AggregatedSearchCatalog(
+                matches=[], results=[result(found, "en")] if found else []
+            )
+        ),
+        download=AsyncMock(return_value=path),
+    )
+    await shows(controller, "你好世界")
+
+    answer = await controller.change_target_language("en")
+
+    assert (answer["targetFileId"], answer["usesFile"]) == (found, bool(found))
+    await shows(controller, "人工字幕一" if found else "en:Hello world")
+    # The viewer can still pick it from the list.
+    assert "unknown" in [item["resultId"] for item in controller._state.search_results]
     await controller.stop_session()
 
 

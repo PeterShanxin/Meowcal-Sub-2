@@ -159,6 +159,30 @@ async def test_a_source_that_turns_out_not_to_be_bilingual_still_prepares(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("target_file_id", [None, "__source__"])
+async def test_the_next_episode_does_not_show_chinese_rows_as_japanese(
+    tmp_path: Path, mocker, target_file_id: str | None
+) -> None:
+    """The viewer changed a Chinese and English episode to Japanese, then goes on."""
+    controller, download = _bilingual_pair(tmp_path, mocker)
+    controller._state.source_language, controller._state.target_language = "en", "ja"
+
+    report = await controller.inspect_source("result-1", "match-1")
+    payload = await controller.prepare_session(
+        mode="subtitle_pair",
+        feature_id="match-1",
+        source_file_id="result-1",
+        target_file_id=target_file_id,
+    )
+
+    assert report["carriesTranslation"] is False
+    assert payload["used_translation"] is True
+    lines = controller._prepared_runtime.source_candidates[0].pair.source_lines
+    assert [line.text for line in lines] == ["Hello there", "Goodbye now"]
+    assert [line.translated for line in lines] == ["", ""]
+
+
+@pytest.mark.asyncio
 async def test_a_chosen_target_leaves_its_gaps_to_the_source_own_words(
     tmp_path: Path, mocker
 ) -> None:

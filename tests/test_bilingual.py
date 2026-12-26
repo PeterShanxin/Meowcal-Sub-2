@@ -1,5 +1,7 @@
 """Reading a bilingual subtitle file as a source and a translation at once."""
 
+import pytest
+
 from meocosub2.bilingual import split_bilingual
 from meocosub2.gapfill import unanswered
 from meocosub2.matcher import SubtitleMatcher
@@ -193,3 +195,52 @@ def test_a_file_below_the_gate_is_left_completely_untouched() -> None:
     assert not report.is_bilingual
     assert lines[9].text == "片尾曲\nEnd credits"
     assert all(line.translated == "" for line in lines)
+
+
+CHINESE = ["这艘纸船漂过了桥", "你好", "我们还在等他", "鬼灭の刃", "不要走", "谁开的门"]
+TRADITIONAL = ["這艘紙船漂過了橋", "你好", "我們還在等他", "關係", "不要走", "誰開的門"]
+JAPANESE = ["紙の船が通った", "了解", "彼を待っている", "誰だ", "行くな", "ドアを開けて"]
+MOSTLY_KANJI = [
+    "全艦前進",
+    "敵艦隊発見",
+    "第三小隊応答せよ",
+    "作戦開始",
+    "了解",
+    "政府は対策を決定",
+]
+KOREAN = ["종이배가 지나갔다", "안녕", "그를 기다린다", "가자", "가지 마", "누가 열었어"]
+CANTONESE = ["隻紙船漂過咗條橋", "早晨", "我哋等緊佢", "多謝", "唔好走", "邊個開門"]
+
+
+def beside(*columns: list[str]) -> list[str]:
+    return ["\n".join(rows) for rows in zip(*columns, strict=True)]
+
+
+@pytest.mark.parametrize(
+    ("rows", "languages"),
+    [
+        (CHINESE, {"zh", "zht", "zh-hk"}),
+        (TRADITIONAL, {"zh", "zht", "zh-hk"}),
+        (JAPANESE, {"ja"}),
+        (MOSTLY_KANJI, {"zh", "zht", "zh-hk", "ja"}),
+        (KOREAN, {"ko"}),
+        (CANTONESE, {"zh", "zht", "zh-hk", "yue"}),
+        (beside(CHINESE, TRADITIONAL, JAPANESE), {"zh", "zht", "zh-hk", "ja"}),
+        (beside(CHINESE, KOREAN), {"zh", "zht", "zh-hk", "ko"}),
+        (beside(TRADITIONAL, CANTONESE), {"zh", "zht", "zh-hk", "yue"}),
+    ],
+)
+def test_rows_in_another_language_are_not_taken_for_the_target(
+    rows: list[str], languages: set[str]
+) -> None:
+    kept = set()
+    for target in ("zh", "zht", "zh-hk", "ja", "ko", "yue"):
+        lines = cues(*(f"The paper boat\n{row}" for row in rows))
+        report = split_bilingual(lines, "en", target)
+        carried = [line.translated for line in lines]
+        # Refused rows still leave the dialogue on its own.
+        assert [line.text for line in lines] == ["The paper boat"] * len(rows)
+        assert (carried, report.split_cues) in [(rows, len(rows)), ([""] * len(rows), 0)]
+        if report.is_bilingual:
+            kept.add(target)
+    assert kept == languages

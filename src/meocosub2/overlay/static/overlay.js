@@ -95,7 +95,10 @@
       else if (message.type === "style") {
         applyStyle(message.style);
         sample = message.sample ?? sample;
+        // A held line that has ended still goes when the viewer lets go of it.
+        const ended = clearAfterwards;
         show(current, currentSource);
+        clearAfterwards ||= ended;
       } else if (message.type === "state") {
         setPreference(message.state?.config?.ui?.language);
         if (message.state?.status !== "running") {

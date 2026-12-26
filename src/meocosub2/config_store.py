@@ -44,7 +44,7 @@ def damaged_path(path: Path) -> Path:
     return path.with_name(f"{path.stem}.corrupt{path.suffix}")
 
 
-def _retry(action: Callable[[], T]) -> T:
+def retry(action: Callable[[], T]) -> T:
     for _ in range(ATTEMPTS - 1):
         try:
             return action()
@@ -56,7 +56,7 @@ def _retry(action: Callable[[], T]) -> T:
 
 
 def _read(path: Path) -> dict[str, Any]:
-    content = _retry(path.read_bytes)
+    content = retry(path.read_bytes)
     try:
         document = tomllib.loads(content.decode("utf-8"))
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
@@ -77,7 +77,7 @@ def replace_file(path: Path, write: Callable[[BinaryIO], object]) -> None:
             write(handle)
             handle.flush()
             os.fsync(handle.fileno())
-        _retry(lambda: os.replace(staged, target))
+        retry(lambda: os.replace(staged, target))
     finally:
         staged.unlink(missing_ok=True)
 
