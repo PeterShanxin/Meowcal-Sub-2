@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import py_compile
 import struct
 from pathlib import Path
 
 import pytest
 
-from scripts.check_windows_package import NAME_DATA, check_package, pe_machine
+from scripts.check_windows_package import NAME_DATA, check_bytecode, check_package, pe_machine
 
 
 def write_pe(path: Path, machine: int) -> None:
@@ -69,3 +70,27 @@ def test_rejects_private_build_provenance_in_an_otherwise_complete_package(
     provenance.write_text('{"url":"file:///C:/private-build/app.whl"}', encoding="utf-8")
     with pytest.raises(ValueError, match="build-machine paths"):
         check_package(tmp_path, "arm64")
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [None, py_compile.PycInvalidationMode.TIMESTAMP, py_compile.PycInvalidationMode.UNCHECKED_HASH],
+)
+def test_rejects_a_backend_module_without_checked_bytecode(
+    tmp_path: Path, mode: py_compile.PycInvalidationMode | None
+) -> None:
+    source = tmp_path / "package" / "module.py"
+    source.parent.mkdir()
+    source.write_text("VALUE = 1\n", encoding="utf-8")
+    compiled = source.parent / "__pycache__/module.cpython-314.pyc"
+    if mode is not None:
+        py_compile.compile(str(source), cfile=str(compiled), invalidation_mode=mode)
+    with pytest.raises(ValueError, match="Checked-hash bytecode is missing: package/module.py"):
+        check_bytecode(tmp_path)
+
+    py_compile.compile(
+        str(source),
+        cfile=str(compiled),
+        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH,
+    )
+    check_bytecode(tmp_path)
