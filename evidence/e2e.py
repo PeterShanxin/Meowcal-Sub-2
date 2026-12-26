@@ -63,6 +63,7 @@ def launch(pw):
         for page in [p for c in browser.contexts for p in c.pages]:
             page.wait_for_timeout(100)
             if "desktopLaunch" in page.url and page.locator('input[data-palette="true"]').count():
+                page.on("requestfailed", lambda r: print("REQUEST FAILED", r.method, r.url.split("?")[0], r.failure, flush=True))
                 return child, browser, page
         time.sleep(0.5)
     shot("no-studio")

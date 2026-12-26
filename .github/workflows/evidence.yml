@@ -11,12 +11,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: windows-2022, arch: x64, kind: net }
-          - { runner: windows-11-arm, arch: arm64, kind: net }
+          - { runner: windows-2022, arch: x64, kind: use }
           - { runner: windows-11-arm, arch: arm64, kind: use }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", RUN_ID: "51896214065", SHA: "a9b5a15b8a6f6398087b1cb388ce75f500a421b0" }
+    timeout-minutes: 90
+    env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", RUN_ID: "51905707294", SHA: "cb3ef464e8559281448090a106f39805be2f8857" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -26,7 +25,7 @@ jobs:
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          for i in $(seq 1 100); do
+          for i in $(seq 1 260); do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[].name' | grep -q "windows-${{ matrix.arch }}-$SHA" && exit 0
             sleep 15
           done
@@ -115,7 +114,7 @@ jobs:
         shell: bash
         run: |
           git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
-          mkdir -p "shots/${{ matrix.arch }}-050"
-          cp "$RUNNER_TEMP"/e2e/shots/*.png "$RUNNER_TEMP"/e2e/five/*.png "shots/${{ matrix.arch }}-050/" || true
+          mkdir -p "shots/${{ matrix.arch }}-final2"
+          cp "$RUNNER_TEMP"/e2e/shots/*.png "$RUNNER_TEMP"/e2e/five/*.png "shots/${{ matrix.arch }}-final2/" || true
           git add shots; git commit -qm "temp: pictures ${{ matrix.arch }}" || true
           for i in 1 2 3 4 5; do git pull -q --rebase origin tmp/250-evidence && git push -q origin HEAD:tmp/250-evidence && break; sleep 5; done

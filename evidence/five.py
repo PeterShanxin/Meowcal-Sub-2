@@ -216,6 +216,10 @@ with sync_playwright() as pw:
     dialog.get_by_role("button", name="Large", exact=True).click()
     time.sleep(1)
     shot("1a-interface-size-large")
+    box = lambda l: l.evaluate("e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, innerWidth, innerHeight]; }")
+    whole = lambda b: b[0] >= 0 and b[1] >= 0 and b[2] <= b[4] + 1 and b[3] <= b[5] + 1
+    places = [box(dialog), box(dialog.get_by_role("button", name="Large", exact=True)), box(studio.locator("[aria-label='Open settings']"))]
+    check("at the largest size, Settings and its button are inside the window", all(whole(b) for b in places), str(places))
     studio.keyboard.press("Escape")
     time.sleep(1)
 
@@ -238,6 +242,7 @@ with sync_playwright() as pw:
     check("the test session reads the screen and has a translated file",
           prepared["session_mode"] == "ocr_fallback" and prepared["target_file_name"] == FILE)
 
+    check("at the largest size, Start is inside the window", whole(box(start)), str(box(start)))
     player = subprocess.Popen([sys.executable, str(Path(__file__).with_name("player.py")), str(work), "hold"])
     time.sleep(2)
     uncover()
