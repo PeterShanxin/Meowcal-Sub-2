@@ -60,8 +60,8 @@ body {
   white-space: pre-line;
 }
 
-/* A line the local model translated because no subtitle line matched yet. It is
-   less trustworthy than the file's own line, so it does not look the same. */
+/* Any line shown before the subtitle file is known to match. It is less
+   trustworthy than one after that, so it does not look the same. */
 .line.is-provisional {
   color: color-mix(in srgb, var(--plate-color, #fff) 82%, transparent);
   font-style: italic;

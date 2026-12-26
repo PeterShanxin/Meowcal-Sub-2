@@ -840,23 +840,26 @@ async def test_a_read_that_matches_nothing_is_translated_and_marked_as_such() ->
 
 @pytest.mark.asyncio
 async def test_a_matched_line_is_marked_as_coming_from_the_file() -> None:
-    session = CandidateSession([make_candidate("a", paired_lines())], config(), never_translates())
-    assert await drive_with_source(session, config(), ["Hello there"]) == [("你好", "matched")]
+    line = "Hello there, and welcome back"
+    lines = [SubtitleLine(0, 0, 3000, line, "你好，欢迎回来")]
+    session = CandidateSession([make_candidate("a", lines)], config(), never_translates())
+    assert await drive_with_source(session, config(), [line]) == [("你好，欢迎回来", "matched")]
 
 
 @pytest.mark.asyncio
 async def test_a_cue_that_matches_on_a_later_read_stops_being_provisional() -> None:
     client = MagicMock()
     client.translate = AsyncMock(return_value="临时翻译")
+    line = "Hello there, and welcome back"
     session = CandidateSession(
-        [make_candidate("a", paired_lines())],
+        [make_candidate("a", [SubtitleLine(0, 0, 3000, line, "你好，欢迎回来")])],
         config(),
         translator_factory(LiveTranslator(client, "en", "zh")),
     )
     # The first read is too damaged to match and gets a translation; the same
     # cue read again is clean, and the file's line replaces it.
-    broadcasts = await drive_with_source(session, config(), ["He11o 1here", "Hello there"])
-    assert broadcasts[-1] == ("你好", "matched")
+    broadcasts = await drive_with_source(session, config(), ["He11o 1here, aud we1c0me", line])
+    assert broadcasts == [("临时翻译", "translated"), ("你好，欢迎回来", "matched")]
 
 
 @pytest.mark.asyncio
@@ -928,9 +931,9 @@ async def test_the_clock_places_nothing_before_a_match_anchors_it() -> None:
 @pytest.mark.asyncio
 async def test_a_followed_line_keeps_trying_to_match_until_one_confirms_it() -> None:
     session = CandidateSession([make_candidate("a", episode_lines())], config(), never_translates())
-    shown = await drive_with_source(session, config(), ["Hello there", "utterly different words"])
-    # Both reads put a line from the file on the plate, the second by position.
-    assert [source for _, source in shown] == ["matched", "matched"]
+    # The second read matches nothing, and the clock keeps the file's line there.
+    shown = await drive(session, config(), ["Hello there", "utterly different words"])
+    assert shown == ["你好"]
 
 
 @pytest.mark.asyncio

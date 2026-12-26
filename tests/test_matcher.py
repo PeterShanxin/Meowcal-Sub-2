@@ -1,3 +1,5 @@
+import pytest
+
 from meocosub2.matcher import (
     BOTH,
     FOLLOW_GRACE_MS,
@@ -679,3 +681,20 @@ def test_nothing_has_started_before_the_first_cue() -> None:
     matcher = SubtitleMatcher(make_lines())
 
     assert matcher.position_at(-5_000) == 0
+
+
+@pytest.mark.parametrize(
+    ("line", "read", "telling"),
+    [
+        ("Nobody told me the last ferry was cancelled", None, True),
+        ("Nobody told me the last ferry was cancelled", "Nobody told me the last fery was", False),
+        ("What are you doing?", None, False),
+        ("末班船取消了没人告诉我", None, True),
+        ("末班船取消了没人告诉我\nNobody told me", "末班船取消了没人告诉我", True),
+        ("你怎么来了", None, False),
+    ],
+    ids=["long", "part of a long line", "stock", "Chinese", "bilingual cue", "Chinese stock"],
+)
+def test_only_a_long_line_read_whole_tells_the_file(line, read, telling) -> None:
+    result = SubtitleMatcher([SubtitleLine(0, 0, 1000, line)]).match(read or line)
+    assert result is not None and result.telling is telling

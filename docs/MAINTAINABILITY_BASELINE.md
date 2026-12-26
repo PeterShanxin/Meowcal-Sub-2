@@ -231,6 +231,9 @@ controller from 2,156 to 2,144 lines and the capture loop from 983 to 950.
 Reading and writing the settings file moved to `config_store.py`, which reduces
 `config.py` from 567 lines to 557.
 
+Drawing file lines in the look that the match status calls for raises `sync.py`
+from 1,011 to 1,016 lines; `plate.py` owns the look.
+
 Recognizer packs raise `overlay/controller.py` from 2,110 to 2,111 lines for
 refreshing the installed pack list when a session starts.
 
