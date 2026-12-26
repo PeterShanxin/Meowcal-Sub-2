@@ -1410,9 +1410,9 @@ export function App(): JSX.Element {
         aria-hidden={settingsVisible}
         className={phase === "live" ? undefined : "studio-page"}
         onScroll={(event) => {
-          event.currentTarget
-            .querySelector<HTMLElement>(".language-menu:popover-open")
-            ?.hidePopover();
+          const page = event.currentTarget;
+          const menu = page.querySelector<HTMLElement>(".language-menu:popover-open");
+          if (menu && Number(menu.dataset.openScrollTop) !== page.scrollTop) menu.hidePopover();
         }}
         style={{
           position: "absolute",
