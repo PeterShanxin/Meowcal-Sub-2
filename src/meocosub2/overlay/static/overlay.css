@@ -32,6 +32,11 @@ body {
   background: var(--plate-bg, rgba(0, 0, 0, 0.75));
   color: var(--plate-color, #fff);
   overflow: hidden;
+}
+
+/* Only a plate with a line on it fades. Once the line is gone the plate is just
+   its own padding, and fading that shows an empty pill over the video. */
+.plate:not(.is-empty) {
   transition: opacity var(--plate-fade, 160ms) ease;
 }
 
@@ -55,8 +60,8 @@ body {
   white-space: pre-line;
 }
 
-/* A line the local model translated because no subtitle line matched yet. It is
-   less trustworthy than the file's own line, so it does not look the same. */
+/* Any line shown before the subtitle file is known to match. It is less
+   trustworthy than one after that, so it does not look the same. */
 .line.is-provisional {
   color: color-mix(in srgb, var(--plate-color, #fff) 82%, transparent);
   font-style: italic;

@@ -73,6 +73,8 @@ class MatchResult:
     # Which signals agreed on this line: "text", "semantic", or "both". The
     # clock treats a line both signals picked as evidence enough to anchor on.
     confidence: str = ""
+    # Whether this one read is enough to know that the file belongs to the video.
+    telling: bool = False
 
 
 @dataclass
