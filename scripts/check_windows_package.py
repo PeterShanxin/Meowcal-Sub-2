@@ -28,6 +28,17 @@ def pe_machine(path: Path) -> int:
         return struct.unpack("<H", handle.read(2))[0]
 
 
+def check_bytecode(site_packages: Path) -> None:
+    """Every module needs the bytecode that spares each launch a compilation."""
+    for source in site_packages.rglob("*.py"):
+        compiled = source.parent / "__pycache__" / f"{source.stem}.cpython-314.pyc"
+        # The second word holds the flags: 3 is a hash that Python checks against the source.
+        if not compiled.is_file() or compiled.read_bytes()[4:8] != b"\x03\0\0\0":
+            raise ValueError(
+                f"Checked-hash bytecode is missing: {source.relative_to(site_packages).as_posix()}"
+            )
+
+
 def check_package(package: Path, architecture: str) -> None:
     expected = {"x64": 0x8664, "arm64": 0xAA64}[architecture]
     for relative in ("Meowcal Sub 2.exe", "backend/python.exe", "core/meowcal-core.exe"):
@@ -54,6 +65,7 @@ def check_package(package: Path, architecture: str) -> None:
     for scripts_folder in ("bin", "Scripts"):
         if (package / "backend/Lib/site-packages" / scripts_folder).exists():
             raise ValueError("Unused console launchers must not expose build-machine paths.")
+    check_bytecode(package / "backend/Lib/site-packages")
 
 
 if __name__ == "__main__":
