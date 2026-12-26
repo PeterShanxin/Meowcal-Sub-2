@@ -71,9 +71,11 @@ async def _catalog(self, query, languages):
 
 
 @contextlib.contextmanager
-def _studio(app, width, height, locale="en-US"):
+def _studio(app, width, height, locale="en-US", *, scrollbars=False):
     with running_studio(app) as url, sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(
+            ignore_default_args=["--hide-scrollbars"] if scrollbars else []
+        )
         try:
             page = browser.new_page(viewport={"width": width, "height": height}, locale=locale)
             page.set_default_timeout(7000)
@@ -1096,6 +1098,66 @@ def test_up_arrow_with_more_subtitles_than_titles(search_server, monkeypatch, ta
         focused = page.locator('[data-cursor-row="2"]')
         expect(focused).to_have_css("background-color", "rgba(242, 199, 143, 0.12)")
         assert errors == []
+
+
+@pytest.fixture
+def ready_page(search_server, monkeypatch):
+    async def catalog(self, query, languages):
+        movies = [_match(str(i), f"Lantern {i}", "movie") for i in range(8)]
+        return ProviderSearchCatalog(
+            matches=movies,
+            results=[
+                _result(movie, f"{movie.title}.{lang}.srt", lang)
+                for movie in movies
+                for lang in ("en", "zh")
+            ],
+        )
+
+    monkeypatch.setattr(SubdlProvider, "search_catalog", catalog)
+    with _studio(search_server, 1024, 600) as page:
+        search = _search(page, "Lantern")
+        page.get_by_text("Lantern 1", exact=True).click()
+        page.get_by_text("Lantern 1.en.srt").click()
+        page.get_by_text("Lantern 1.zh.srt").click()
+        expect(page.get_by_role("button", name="Start OCR and sync")).to_be_enabled()
+        page.get_by_role("button", name="Titles 8").click()
+        search.fill("Lantern ")
+        expect(page.locator(".work-row")).to_have_count(8)
+        yield page
+
+
+@pytest.mark.parametrize("key", ["ArrowDown", "Control+k"])
+def test_keyboard_brings_the_title_or_search_back_into_view(ready_page, key):
+    search = ready_page.locator('input[data-palette="true"]')
+    ready_page.get_by_role("button", name="Edit subtitles", exact=True).scroll_into_view_if_needed()
+    expect(search).to_be_focused()
+    expect(search).not_to_be_in_viewport()
+    ready_page.keyboard.press(key)
+    target = search if key == "Control+k" else ready_page.locator('.work-row[data-focused="true"]')
+    expect(target).to_be_in_viewport(ratio=1)
+
+
+def test_scrolling_the_page_closes_the_language_menu(ready_page):
+    source = ready_page.get_by_role("button", name="Source language: EN", exact=True)
+    source.click()
+    menu = ready_page.locator(".language-menu:popover-open")
+    expect(menu).to_be_visible()
+    ready_page.mouse.move(20, 300)
+    ready_page.mouse.wheel(0, 600)
+    expect(source).not_to_be_in_viewport()
+    expect(menu).to_be_hidden()
+
+
+def test_large_start_button_fits_the_narrow_palette(search_server):
+    search_server.controller.config.subdl_api_key = ""
+    with _studio(search_server, 320, 600, scrollbars=True) as page:
+        page.evaluate("localStorage.setItem('meocosub2.fontScale', 'large')")
+        page.goto(f"{page.url.split('?')[0]}?token={TEST_TOKEN}")
+        page.get_by_role("button", name="Translate on-screen subtitles").click()
+        start = page.get_by_role("button", name="Start OCR and sync")
+        expect(start).to_be_enabled()
+        start.scroll_into_view_if_needed()
+        expect(start).to_be_in_viewport(ratio=1)
 
 
 def test_a_narrow_window_keeps_the_prepared_session_usable(search_server):
