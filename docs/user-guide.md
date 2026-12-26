@@ -9,7 +9,7 @@ own presentation timings. When a cue has no human translation, the local
 translation engine can fill it. Without a matching source, OCR reads can be
 translated directly.
 
-This guide covers v0.4.3. See the [release notes](releases/v0.4.3.md) for downloads and upgrade instructions.
+This guide covers v0.5.0. See the [release notes](releases/v0.5.0.md) for downloads and upgrade instructions.
 
 ## Install and first launch
 
@@ -101,11 +101,11 @@ clears the current selection and runs the last search again.
 
 The OCR language follows the source language.
 
-#### Translation targets (unreleased)
+#### Translation targets
 
 Local translation offers 36 targets. Mongolian and Kazakh are held back until the model answers them in Cyrillic. Quality varies by language pair.
 
-Arabic, Bengali, Burmese, Cantonese, Chinese (Simplified), Chinese (Traditional), Czech, Dutch, English, Filipino, French, German, Gujarati, Hebrew, Hindi, Indonesian, Italian, Japanese, Kazakh, Khmer, Korean, Malay, Marathi, Mongolian, Persian, Polish, Portuguese, Russian, Spanish, Tamil, Telugu, Thai, Tibetan, Turkish, Ukrainian, Urdu, Uyghur, Vietnamese.
+Arabic, Bengali, Burmese, Cantonese, Chinese (Simplified), Chinese (Traditional), Czech, Dutch, English, Filipino, French, German, Gujarati, Hebrew, Hindi, Indonesian, Italian, Japanese, Khmer, Korean, Malay, Marathi, Persian, Polish, Portuguese, Russian, Spanish, Tamil, Telugu, Thai, Tibetan, Turkish, Ukrainian, Urdu, Uyghur, Vietnamese.
 
 In either language menu, search by name or code. The source menu offers the languages
 Core can read: English, Simplified and Traditional Chinese, Japanese, Korean,
@@ -118,7 +118,7 @@ language tag, such as `en-US`, under **On-screen text language**. If Core is una
 the app starts, the studio keeps your saved pair. Restore the bundled Core and
 restart the app to reload the choices.
 
-### Check & Repair (unreleased)
+### Check & Repair
 
 Open **Settings → Check & Repair**, then select **Check & Repair**. A translation or OCR setup error in the studio also has a **Check & Repair** button that starts the check immediately.
 
@@ -166,7 +166,7 @@ subtitles remain available after a match, but untranslated gaps cannot be
 filled." These choices need the engine: **Local translation**, **OCR fallback only**, and
 **Use on-screen OCR**.
 
-On main, **Local translation** lets you start watching as soon as the session
+**Local translation** lets you start watching as soon as the session
 is ready. With a monolingual source, the app translates the current line first
 and works on other lines in the background. When every line is ready, playback
 uses their saved times automatically, even if you have paused or skipped
@@ -201,7 +201,7 @@ Each start asks for the capture region. Include the complete visible subtitle
 lines and exclude player controls and other text. Keep the Meowcal strip and its
 controls outside the region so OCR does not read the app's own translation.
 
-### Continue a title you watched (unreleased)
+### Continue a title you watched
 
 The start screen lists the titles you watched under **Recently watched**, newest
 first, with the last episode of each.
@@ -229,7 +229,7 @@ for the next step. Arrow keys outside the palette keep their usual behavior.
 
 ### Choosing subtitle files
 
-On main, changing your subtitle choice during preparation keeps the newer choice.
+Changing your subtitle choice during preparation keeps the newer choice.
 Checking a source and preparing it share the same download for that search.
 
 - **Release.** Prefer a file named for the same release as your video (for
@@ -259,7 +259,7 @@ These choices appear after you select a movie or an episode.
 | Path 1 · Dual-track playback | Yes | Yes | Choose both files, preferably for the same cut. | After the screen text matches the source, the strip follows the target file's start and end times. One source line can span two successive target cues with a blank interval between them. |
 | Path 2 · Target-track playback | No | Yes | Choose **Use on-screen OCR**, then the target file. | The strip translates what you see while it looks for your place. Once several different lines agree on where you are, it plays the target file from that point. For example, the next line can appear even if the screen reader misses it. After a jump it checks the new scene and shows live answers until it finds your place again. |
 | Path 3 · Source-track translation | Yes | No | For a bilingual source, choose **Translation inside the source file**. For a monolingual source, choose **Local translation**. | Carried translations use source timings. You can watch immediately with live translations while the app translates the remaining lines. The finished target follows Path 1 from your current position. |
-| Path 4 · Live screen translation | No | No | Choose **Use on-screen OCR**, then **OCR fallback only**. | The local engine translates readable text in the selected region. On main, confirmed captions appear in order, with time to read late translations. A large backlog skips old captions to catch up. After a seek, the strip needs text from the new scene. Between Chinese and English, a name that the app recognizes keeps one translation until you stop. The first lines with a name can differ, and a name that appears only once is translated on its own. |
+| Path 4 · Live screen translation | No | No | Choose **Use on-screen OCR**, then **OCR fallback only**. | The local engine translates readable text in the selected region. Confirmed captions appear in order, with time to read late translations. A large backlog skips old captions to catch up. After a seek, the strip needs text from the new scene. Between Chinese and English, a name that the app recognizes keeps one translation until you stop. The first lines with a name can differ, and a name that appears only once is translated on its own. |
 
 Both modes without a source file need the local translation engine. Signs and
 title cards inside the region can also be translated. With no files at all, a watermark that
@@ -288,15 +288,15 @@ when a session starts.
   Otherwise, it uses PP-OCRv6. The other languages use the first reader Core
   lists for them that is available: PP-OCRv6 for Czech, Dutch, Filipino,
   Indonesian, Italian, Malay, Polish, and Portuguese, or a recognizer pack for
-  Kazakh, Mongolian, Russian, Tamil, Thai, and Ukrainian. For Korean, the next
-  release tries the installed Korean recognizer pack first when you have a
+  Kazakh, Mongolian, Russian, Tamil, Thai, and Ukrainian. For Korean, it
+  tries the installed Korean recognizer pack first when you have a
   source subtitle file. Without a source file, Automatic prefers Windows OCR
   even if you have a target file. It also accepts a compatible Windows pack,
   such as Simplified Chinese for Traditional Chinese text, because PP-OCRv6
   reads more scene text.
 - **Lighter (Windows OCR)** always uses Windows OCR and its language packs.
 - **More accurate (PP-OCRv6)** uses PP-OCRv6 or an installed recognizer pack for the languages
-  above. In the next release it tries the Korean pack even without a source file.
+  above. It tries the Korean pack even without a source file.
   If the pack is missing or fails to start, it tries Windows OCR.
 
 PP-OCRv6 is included in Core and needs no Windows language pack. In the
@@ -407,7 +407,8 @@ The live controls are:
   translate if there is none. The old language stays until the new one is ready.
   The app keeps its place in the source subtitles. A session without a source
   subtitle file starts matching again in the new language. To change the source
-  language, stop sync and choose it in the app.
+  language, stop sync and choose it in the app. While a session runs, Settings
+  does not change languages.
 - **+** shows subtitles earlier and **−** shows them later. Use small steps and
   watch the next few cues. The timing control cannot repair a file from a
   different cut of the video.
@@ -416,7 +417,7 @@ The live controls are:
 
 A panel closes when you click the player, press Esc or select its button again.
 
-**Unreleased — idle model release.** After you stop sync, the translation model stays ready for a quick restart. Five minutes without translation activity releases its inference resources. Active background translation can finish first. The next session loads the model from your saved downloads and Automatic calibration.
+After you stop sync, the translation model stays ready for a quick restart. Five minutes without translation activity releases its inference resources. Active background translation can finish first. The next session loads the model from your saved downloads and Automatic calibration.
 
 When the session has a warning, for example an OCR engine fallback, the live
 controls open by themselves for a few seconds and show it. After that, they have

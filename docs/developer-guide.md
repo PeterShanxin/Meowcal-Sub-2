@@ -344,7 +344,7 @@ a shell rebuild.
 
 A session that starts with a chosen title puts it first in the watch history
 (`overlay/watch_history.py`), with the episode, the chosen files and the query
-that found it. Going back to a title runs that query again and then the same
+that found it. A change of language on the live controls writes it again. Going back to a title runs that query again and then the same
 selection steps. The next episode comes from the listing at that time. Without
 TMDb a listing holds only episodes that have subtitles, so a listed later episode
 proves the next number, and a season with a gap does not lead to the next season.
