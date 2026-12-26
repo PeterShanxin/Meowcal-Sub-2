@@ -378,11 +378,11 @@ kbd[data-dim="true"] {
 }
 
 .source-health-strip {
-  position: absolute;
-  top: 54px;
-  left: 20px;
+  position: relative;
   z-index: 6;
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
+  margin: 0 20px 8px;
   align-items: center;
   gap: 8px;
   max-width: min(560px, calc(var(--view-width) - 40px));
@@ -394,13 +394,6 @@ kbd[data-dim="true"] {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
   color: var(--text-body);
   backdrop-filter: blur(10px);
-}
-
-/* The full-width palette starts at 56px, so sit in the free left half of the
-   top bar rather than underneath it, clear of its buttons. */
-.source-health-strip[data-compact="true"] {
-  top: 14px;
-  max-width: min(560px, calc(var(--view-width) - 190px));
 }
 
 .accent-button kbd {
@@ -417,6 +410,7 @@ kbd[data-dim="true"] {
 
 @media (max-width: 640px) {
   .top-bar-detail,
+  .palette-action kbd,
   .palette-key-hints {
     display: none;
   }

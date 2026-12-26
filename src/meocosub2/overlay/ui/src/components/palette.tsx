@@ -164,12 +164,7 @@ export function Palette(props: PaletteProps): JSX.Element {
       return;
     }
     if (resultOwnsFocus.current) target.focus({ preventScroll: true });
-    const cTop = container.scrollTop;
-    const cBottom = cTop + container.clientHeight;
-    const tTop = target.offsetTop;
-    const tBottom = tTop + target.offsetHeight;
-    if (tTop < cTop) container.scrollTop = tTop;
-    else if (tBottom > cBottom) container.scrollTop = tBottom - container.clientHeight;
+    target.scrollIntoView({ block: "nearest" });
   }, [cursorIndex, tab, inputRef]);
 
   useEffect(() => {
@@ -508,14 +503,12 @@ export function Palette(props: PaletteProps): JSX.Element {
             <NextEpisodeButton history={history} />
             <button
               type="button"
-              className="accent-button"
+              className="accent-button palette-action"
               onClick={translateScreen ?? onPrimary}
               disabled={!primaryEnabled}
               title={translateScreen ? undefined : startHint}
               style={{
                 ...primaryStyle,
-                flexShrink: 0,
-                whiteSpace: "nowrap",
                 opacity: primaryEnabled ? 1 : 0.45,
                 cursor: primaryEnabled ? "pointer" : "default",
               }}
