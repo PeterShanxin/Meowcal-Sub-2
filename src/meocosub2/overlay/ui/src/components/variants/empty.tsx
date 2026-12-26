@@ -12,17 +12,18 @@ export function EmptyState({
   onOpenPalette: () => void;
 }): JSX.Element {
   return (
-    <>
-      <div
-        style={{
-          position: "absolute",
-          top: 120,
-          left: "50%",
-          transform: "translateX(-50%)",
-          textAlign: "center",
-          width: "min(560px, calc(var(--view-width) - 32px))",
-        }}
-      >
+    <div
+      style={{
+        alignSelf: "stretch",
+        width: "min(560px, calc(100% - 32px))",
+        margin: "0 auto 120px",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        gap: 16,
+      }}
+    >
+      <div style={{ textAlign: "center" }}>
         <BrandMark size={96} />
         <div
           style={{
@@ -62,11 +63,6 @@ export function EmptyState({
 
       <div
         style={{
-          position: "absolute",
-          bottom: 120,
-          left: "50%",
-          transform: "translateX(-50%)",
-          width: "min(560px, calc(var(--view-width) - 32px))",
           display: "flex",
           flexDirection: "column",
           gap: 10,
@@ -161,6 +157,6 @@ export function EmptyState({
           {t("Open command palette")} <Kbd>Ctrl K</Kbd>
         </button>
       </div>
-    </>
+    </div>
   );
 }

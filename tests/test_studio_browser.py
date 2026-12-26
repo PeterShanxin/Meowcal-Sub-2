@@ -1535,11 +1535,11 @@ def test_home_buttons_are_reachable_in_a_short_window(
         button = page.get_by_role("button", name=name)
         button.scroll_into_view_if_needed()
         box = button.bounding_box()
-        assert 0 <= box["y"] and box["y"] + box["height"] <= page.viewport_size["height"], (
+        assert box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"], (
             name,
             box,
         )
-        assert 0 <= box["x"] and box["x"] + box["width"] <= page.viewport_size["width"]
+        assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"]
         button.click()
 
     search_server.controller.config.capture_region = [0, 0, 0, 0]
