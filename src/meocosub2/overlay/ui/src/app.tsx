@@ -17,6 +17,7 @@ import { useAssetRepair } from "./hooks/use-asset-repair";
 import { useAutomaticStart } from "./hooks/use-automatic-start";
 import { useAppWebSocket } from "./hooks/use-ws";
 import { useKeybinds } from "./hooks/use-keybinds";
+import { useViewportWidth } from "./hooks/use-viewport-width";
 import { useWatchHistory } from "./hooks/use-watch-history";
 import { isTauri, tauri } from "./hooks/use-tauri";
 import { displayName } from "./i18n/language-names";
@@ -1410,8 +1411,8 @@ export function App(): JSX.Element {
     <div
       style={{
         position: "relative",
-        width: "100vw",
-        height: "100vh",
+        width: "var(--view-width)",
+        height: "var(--view-height)",
         // `clip`, not `hidden`: the decorative glows extend past the right edge,
         // and `hidden` would leave a scrollable box with no scrollbar — focus
         // inside it then scrolls the whole app sideways with no way back.
@@ -1469,7 +1470,9 @@ export function App(): JSX.Element {
               // still easing, throwing the palette off the side of the screen.
               left: "50%",
               transform: "translateX(-50%)",
-              width: isCompact ? "calc(100vw - 40px)" : "min(920px, calc(100vw - 28px))",
+              width: isCompact
+                ? "calc(var(--view-width) - 40px)"
+                : "min(920px, calc(var(--view-width) - 28px))",
               // Above the search notice, which is advisory and would otherwise
               // cover the language dropdown that opens under the chips.
               zIndex: 8,
@@ -1754,18 +1757,4 @@ function isSpecialWork(work: WorkItem): boolean {
     return true;
   }
   return /\b(ova|oad|ona|special|specials)\b/i.test(work.title);
-}
-
-function useViewportWidth(): number {
-  const [width, setWidth] = useState(() =>
-    typeof window === "undefined" ? 1024 : window.innerWidth,
-  );
-
-  useEffect(() => {
-    const onResize = (): void => setWidth(window.innerWidth);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
-  return width;
 }

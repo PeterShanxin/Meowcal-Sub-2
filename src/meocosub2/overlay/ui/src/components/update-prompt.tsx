@@ -54,7 +54,7 @@ export function UpdatePrompt({ visible }: { visible: boolean }): JSX.Element | n
         bottom: 20,
         right: 20,
         zIndex: 32,
-        width: "min(360px, calc(100vw - 40px))",
+        width: "min(360px, calc(var(--view-width) - 40px))",
         padding: 16,
         borderRadius: 10,
         border: "1px solid var(--accent-ring)",

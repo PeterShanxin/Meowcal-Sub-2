@@ -1514,3 +1514,35 @@ def test_an_update_started_in_settings_keeps_its_progress_and_can_be_retried(sea
         prompt.get_by_role("button", name="Install update", exact=True).click()
         expect(prompt.get_by_role("progressbar")).to_be_visible()
         expect(prompt.get_by_text("Could not download the update.")).to_have_count(0)
+
+
+@pytest.mark.parametrize("size", ["compact", "large"])
+@pytest.mark.parametrize("width", [1024, 1440])
+def test_the_studio_fits_its_window_at_every_interface_size(search_server, size, width):
+    def inside(locator):
+        box = locator.bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= width
+        assert box["y"] >= 0 and box["y"] + box["height"] <= 768
+        return box
+
+    with _studio(search_server, width, 768) as page:
+        page.evaluate("size => localStorage.setItem('meocosub2.fontScale', size)", size)
+        page.goto(f"{page.url.split('?')[0]}?token={TEST_TOKEN}")
+        source = page.get_by_role("button", name="Source language: EN", exact=True)
+        source.click()
+        menu = inside(page.locator(".language-menu:popover-open"))
+        button = source.bounding_box()
+        assert abs(menu["x"] + menu["width"] - button["x"] - button["width"]) <= 2
+        assert 0 <= menu["y"] - button["y"] - button["height"] <= 10
+        page.keyboard.press("Escape")
+
+        inside(page.get_by_role("button", name="Open settings", exact=True))
+        page.get_by_role("button", name="Open settings", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Settings", exact=True)
+        dialog.get_by_role("button", name="General", exact=True).click()
+        page.wait_for_timeout(400)
+        inside(dialog)
+        inside(dialog.get_by_role("button", name="Large", exact=True))
+        dialog.get_by_role("button", name="Default", exact=True).click()
+        page.wait_for_timeout(100)
+        inside(dialog)

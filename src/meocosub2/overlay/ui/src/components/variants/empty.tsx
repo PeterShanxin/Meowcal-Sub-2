@@ -20,7 +20,7 @@ export function EmptyState({
           left: "50%",
           transform: "translateX(-50%)",
           textAlign: "center",
-          width: "min(560px, calc(100vw - 32px))",
+          width: "min(560px, calc(var(--view-width) - 32px))",
         }}
       >
         <BrandMark size={96} />
@@ -66,7 +66,7 @@ export function EmptyState({
           bottom: 120,
           left: "50%",
           transform: "translateX(-50%)",
-          width: "min(560px, calc(100vw - 32px))",
+          width: "min(560px, calc(var(--view-width) - 32px))",
           display: "flex",
           flexDirection: "column",
           gap: 10,

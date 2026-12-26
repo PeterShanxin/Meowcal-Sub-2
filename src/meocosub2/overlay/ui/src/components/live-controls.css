@@ -3,6 +3,8 @@
 :root:has(.live-island) {
   /* biome-ignore lint/complexity/noImportantStyles: the interface size is an inline style */
   zoom: 1 !important;
+  /* biome-ignore lint/complexity/noImportantStyles: set together with the zoom */
+  --ui-scale: 1 !important;
 }
 
 /* The window has room for the largest panel; the shell uncovers what is in use. */

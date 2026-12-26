@@ -1,0 +1,5 @@
+:root {
+  /* The window in the page's own pixels, which the interface size makes larger. */
+  --view-width: calc(100vw / var(--ui-scale, 1));
+  --view-height: calc(100dvh / var(--ui-scale, 1));
+}
