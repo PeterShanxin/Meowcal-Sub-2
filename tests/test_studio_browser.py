@@ -1516,7 +1516,47 @@ def test_an_update_started_in_settings_keeps_its_progress_and_can_be_retried(sea
         expect(prompt.get_by_text("Could not download the update.")).to_have_count(0)
 
 
-@pytest.mark.parametrize("size", ["compact", "large"])
+INTERFACE_SIZES = ["compact", "default", "comfortable", "large"]
+
+
+@pytest.mark.parametrize("size", INTERFACE_SIZES)
+@pytest.mark.parametrize(
+    "locale,open_palette,translate,start",
+    [
+        ("zh-CN", "打开命令面板", "翻译屏幕上的字幕", "开始识别并同步"),
+        ("en-US", "Open command palette", "Translate on-screen subtitles", "Start OCR and sync"),
+    ],
+    ids=["zh-CN", "en-US"],
+)
+def test_home_buttons_are_reachable_in_a_short_window(
+    search_server, size, locale, open_palette, translate, start
+):
+    def click_visible_button(name):
+        button = page.get_by_role("button", name=name)
+        button.scroll_into_view_if_needed()
+        box = button.bounding_box()
+        assert 0 <= box["y"] and box["y"] + box["height"] <= page.viewport_size["height"], (
+            name,
+            box,
+        )
+        assert 0 <= box["x"] and box["x"] + box["width"] <= page.viewport_size["width"]
+        button.click()
+
+    search_server.controller.config.capture_region = [0, 0, 0, 0]
+    search_server.controller.config.subdl_api_key = ""
+    with _studio(search_server, 1024, 600, locale) as page:
+        page.evaluate("size => localStorage.setItem('meocosub2.fontScale', size)", size)
+        page.goto(f"{page.url.split('?')[0]}?token={TEST_TOKEN}")
+        click_visible_button(open_palette)
+        click_visible_button(translate)
+        expect(page.get_by_role("button", name=start)).to_be_enabled()
+        page.set_viewport_size({"width": 1024, "height": 220})
+        page.evaluate("window.__TAURI__ = {core: {invoke: cmd => { window.command = cmd }}}")
+        click_visible_button(start)
+        assert page.evaluate("window.command") == "open_area_selector"
+
+
+@pytest.mark.parametrize("size", INTERFACE_SIZES)
 @pytest.mark.parametrize("width", [1024, 1440])
 def test_the_studio_fits_its_window_at_every_interface_size(search_server, size, width):
     def inside(locator):
