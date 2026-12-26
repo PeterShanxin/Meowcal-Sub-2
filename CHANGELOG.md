@@ -19,19 +19,20 @@
 - Local translation measures the PC and chooses between CPU, GPU and a supported NPU. **Start OCR and sync** offers a missing acceleration component once.
 - A short status beside the strip says when the subtitle file matches the video, with the title and episode, and when there is no match yet and AI translates the screen. The live controls keep showing it.
 - The strip no longer carries a **SUB** or **AI** mark. Lines from the local model stay in italics and slightly dimmer.
-- The capture selector keeps **Confirm** and **Cancel** on screen when the box is near an edge, and the studio window no longer grows a little each time a session stops.
+- The capture selector keeps **Confirm** and **Cancel** on screen when the box is near an edge, and the studio window no longer grows a little each time a session stops. It also keeps its size when the video is on a display with another scale.
 - When you watch in a browser with a subtitle file, subtitles keep time through a still picture with sound and through black scenes, and stop as soon as you pause, even on a black screen.
-- The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a backup source. Settings shows the size and the time left.
+- The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a faster or a backup source. Settings shows the size and the time left. If a later setup step fails, the downloaded model is kept.
 - Without a subtitle file, a caption that appears in two steps is treated as one line. Its first half can show for a moment, and the full translation replaces it at once.
 - Without a subtitle file, translation between Chinese and English keeps the names of people and places the same from line to line. A name settles after it has appeared once or twice, so its first lines can still differ.
 - Without a subtitle file, a channel logo or watermark next to the captions is no longer translated again in every pause. It can still appear during the first few lines.
 - When the screen reader gets several characters of a line wrong, live translation no longer stays blank for that line and the ones after it, and it no longer shows part of the instructions sent to the translation model.
 - Opening credits inside a bilingual subtitle file, such as the subtitle group's name, notices and website, no longer appear on the strip as dialogue.
+- A subtitle file whose site names no language is no longer taken for English. The lists still offer it.
 - App updates and the subtitle matching model continue after a dropped connection instead of starting over, and can use a backup source when GitHub or Hugging Face is unreachable. A progress bar shows how much of an update has arrived. This applies to updates installed from 0.5.0 onwards.
 - A power cut or a full disk while settings are being saved no longer loses your subtitle provider keys.
 - The translation model is released after five idle minutes, and translation on the CPU uses less processor time between subtitles.
 - **Settings → Diagnostics → Copy report** copies a report of the last session without any subtitle text.
-- Bundles Meowcal Core 0.3.7.
+- Bundles Meowcal Core 0.3.9.
 
 See the [release notes](docs/releases/v0.5.0.md).
 
@@ -54,19 +55,20 @@ See the [release notes](docs/releases/v0.5.0.md).
 - 本地翻译会实测这台电脑，在 CPU、GPU 和受支持的 NPU 之间选择。缺少加速组件时，**开始识别并同步**会提示一次。
 - 字幕匹配上视频时，字幕条旁边会短暂显示片名和集数；暂时没匹配上、先由 AI 翻译屏幕文字时也会说明。之后在控制栏里随时能看到。
 - 字幕条上不再有“字幕”或“AI”角标。本地模型翻译的行仍然是斜体，颜色稍暗。
-- 框选靠近屏幕边缘时，**确认**和**取消**会留在屏幕内；停止同步后，工作室窗口也不会再每次变大一点。
+- 框选靠近屏幕边缘时，**确认**和**取消**会留在屏幕内；停止同步后，工作室窗口也不会再每次变大一点，视频在另一块缩放不同的屏幕上时也一样。
 - 在浏览器里跟着字幕文件看片时，画面静止但有声音，或者整段黑屏，字幕都会继续按时间走；一按暂停就停住，黑屏时暂停也一样。
-- 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能改用备用下载源。设置里会显示大小和剩余时间。
+- 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能换到更快的或备用的下载源。设置里会显示大小和剩余时间。后面的步骤失败时，已下载的模型会保留。
 - 没有字幕文件时，分两步出现的字幕会当成一句来翻译。前半句可能会先闪一下，整句译好就立刻换上。
 - 没有字幕文件时，中英互译会让人名、地名前后译得一致。名字出现一两次后译名才定下来，所以头一两句仍可能不同。
 - 没有字幕文件时，字幕旁边的台标或水印不会再在每次停顿时反复翻译，只在开头几句可能出现。
 - 屏幕文字认错几个字时，实时翻译不会再让这一句和后面几句一直空着，也不会再把发给翻译模型的说明文字显示出来。
 - 双语字幕文件里字幕组的署名、声明和网址，不再当成台词显示在字幕条上。
+- 网站没有标明语言的字幕文件，不会再被当成英语，仍可以在列表里自己选。
 - 应用更新和字幕匹配模型下载中断后会接着下，不用从头再来；连不上 GitHub 或 Hugging Face 时，可以改用备用下载源。更新时用进度条显示下载了多少。从 0.5.0 往后的更新开始生效。
 - 保存设置时断电或磁盘写满，不会再丢失字幕来源的密钥。
 - 空闲五分钟后会释放翻译模型；用 CPU 翻译时，两句字幕之间占用的处理器更少。
 - **设置 → 诊断 → 复制报告**可以复制最近一次会话的报告，其中不含任何字幕文字。
-- 附带 Meowcal Core 0.3.7。
+- 附带 Meowcal Core 0.3.9。
 
 请看[版本说明](docs/releases/v0.5.0.zh-CN.md)。
 
