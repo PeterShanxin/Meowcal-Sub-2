@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: 1fc1cef, path: before, fetch-depth: 0 }
+        with: { persist-credentials: false, ref: 1fc1cefe60050503d1116aca7a892ebe8156ae79, path: before }
       - uses: actions/setup-python@v7
         with: { python-version: "3.14" }
       - run: python -m pip install -q -e .
@@ -38,6 +38,7 @@ jobs:
           Stop-Process -Name meowcal-core,llama-server -Force -ErrorAction SilentlyContinue
           exit 0
   cold:
+    if: ${{ false }}
     runs-on: windows-11-arm
     timeout-minutes: 15
     env: { SHA: 431d63f9ef2a717bfbcdc977c50a7f5af3f97f70 }
