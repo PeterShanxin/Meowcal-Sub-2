@@ -382,18 +382,18 @@ with sync_playwright() as pw:
     (work / "play").touch()
     strip = next(p for c in browser.contexts for p in c.pages if "/overlay" in p.url)
     line = lambda: strip.locator("#line").inner_text().strip()
-    print("line", wait(line, 30))
+    print("line", wait(lambda: "旧车站" in line() and line(), 30))
     time.sleep(2)
     uncover()
     open_controls()
     shot("3b-strip-before-the-drag")
     old = plate()
     print("plate", old, [w for w in windows(child.pid) if w[3]])
-    x, y = old[0] + 30, (old[1] + old[3]) / 2
+    x, y = (old[0] + old[2]) / 2, (old[1] + old[3]) / 2
     mouse(x, y); time.sleep(0.6)
     button(True)
     for step in range(1, 21):
-        mouse(x - 4 * step, y - 9 * step); time.sleep(0.03)
+        mouse(x - 2 * step, y - 15 * step); time.sleep(0.03)
     time.sleep(0.3); button(False)
     time.sleep(1.5)
     moved = plate()
