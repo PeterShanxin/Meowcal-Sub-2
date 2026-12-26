@@ -99,7 +99,8 @@ has two choices: **Simplified Chinese** (`zh`) and **Traditional Chinese**
 swaps the pair if the new source has a subtitle reader. Changing a language
 clears the current selection and runs the last search again. Titles and episodes
 you looked up in the last 30 minutes open from those results without another
-online search.
+online search. Older results show at once while the app looks for new ones, and
+a subtitle file you chose in the last 30 days needs no second download.
 
 The OCR language follows the source language. With **Simplified Chinese** chosen
 and a Traditional Chinese subtitle file, the screen is read as Traditional

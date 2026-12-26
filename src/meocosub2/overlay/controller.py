@@ -556,18 +556,15 @@ class GuiController:
             episode=episode,
         )
 
-        catalog = await self._aggregator.search_catalog(
-            query, languages, correlation_id=correlation_id
-        )
-        catalogs = [catalog]
+        lookups = [query]
         if _should_hydrate_season_neighbors(work, season):
-            season_query = f"{query_title} S{season:02d}"
-            season_catalog = await self._aggregator.search_catalog(
-                season_query,
-                languages,
-                correlation_id=correlation_id,
+            lookups.append(f"{query_title} S{season:02d}")
+        catalogs = await asyncio.gather(
+            *(
+                self._aggregator.search_catalog(lookup, languages, correlation_id=correlation_id)
+                for lookup in lookups
             )
-            catalogs.append(season_catalog)
+        )
 
         if self._active_search_id != search_id or self._search_catalog is not search_catalog:
             return {
