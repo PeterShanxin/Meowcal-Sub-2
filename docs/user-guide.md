@@ -183,7 +183,8 @@ ahead. Stopping and restarting the same prepared session keeps its answers.
 3. Open **Select source subtitle**, then **Select target subtitle**. Choose
    according to the [available files](#choose-by-available-files). The source
    language must match the subtitles visible in the player, even if the audio
-   is in another language.
+   is in another language. A Simplified Chinese file also follows Traditional
+   Chinese subtitles, and the other way round.
 4. Wait while the studio shows **Preparing**. When **Session ready** appears,
    check the **Source**, **Target**, **Lines**, and **Coverage** rows. A different
    release can use different timings. Open **Subtitles checked automatically** to
