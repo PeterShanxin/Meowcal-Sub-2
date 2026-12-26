@@ -131,6 +131,10 @@ class CandidateSession:
 
     def take_changed_answers(self) -> bool:
         changed, self._answers_changed = self._answers_changed, False
+        if changed:
+            # A caption can hold two lines of the file, and both need their new answer.
+            for matcher in self._matchers.values():
+                matcher.clear_cue()
         return changed
 
     @property
@@ -648,12 +652,12 @@ async def run_session_loop(
             return
         await show(text, source)
 
-    async def clear_plate() -> None:
+    async def clear_plate(keep_cue: bool = False) -> None:
         nonlocal pending, pending_cue
-        # A lost clock cannot keep the old cue's deduplication cache: the same
-        # visible words must be allowed onto the live translation path again.
-        gate.clear()
-        session.clear_cue()
+        # Read as new, the same words reach live translation, but set a running clock back.
+        if not keep_cue:
+            gate.clear()
+            session.clear_cue()
         if pending is not None:
             pending.cancel()
             pending = None
@@ -662,7 +666,7 @@ async def run_session_loop(
         screen.covers_through = None
         screen.covers_until_ms = None
         pending_cue = None
-        screen.matched = False
+        screen.matched = keep_cue
         if screen.text:
             screen.text = ""
             await broadcast("", MATCHED)
@@ -906,7 +910,7 @@ async def run_session_loop(
             detail: dict[str, object] = {}
             try:
                 if isinstance(session, CandidateSession) and session.take_changed_answers():
-                    await clear_plate()
+                    await clear_plate(keep_cue=session.anchored)
                 region = read_region()
                 session.begin_capture(started)
                 image, playback = await playback_capture.capture(capture_region, region, started)

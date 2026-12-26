@@ -69,7 +69,7 @@ def new_server(tmp_path, monkeypatch):
 
 
 def _watch(server, title, season=None, episode=None):
-    """Watch one title in an earlier run of the app."""
+    """Watch one title in an earlier run of the app, with OCR if it has no source file."""
 
     async def session():
         controller = server.controller
@@ -84,13 +84,17 @@ def _watch(server, title, season=None, episode=None):
             match_id = hydrated["matchId"]
         source, target = (
             next(
-                result["resultId"]
-                for result in controller.state_snapshot()["search_results"]
-                if result["matchId"] == match_id and result["language"] == language
+                (
+                    result["resultId"]
+                    for result in controller.state_snapshot()["search_results"]
+                    if result["matchId"] == match_id and result["language"] == language
+                ),
+                None,
             )
             for language in ("en", "zh")
         )
-        await controller.prepare_session("subtitle_pair", match_id, source, target)
+        mode = "subtitle_pair" if source else "ocr_fallback"
+        await controller.prepare_session(mode, match_id, source, target)
         await controller.start_session()
         await controller.stop_session()
 
@@ -152,6 +156,35 @@ def test_a_title_comes_back_ready_with_its_own_files(new_server, row, file):
         expect(page.get_by_role("button", name="Start OCR and sync")).to_be_enabled()
 
 
+def test_a_title_watched_with_ocr_and_a_target_file_comes_back_ready(new_server, monkeypatch):
+    async def only_targets(self, query, languages):
+        found = await _catalog(self, query, languages)
+        found.results = [result for result in found.results if result.language == "zh"]
+        return found
+
+    monkeypatch.setattr(SubdlProvider, "search_catalog", only_targets)
+    _watch(new_server(), "lanterns")
+    with _studio(new_server(), 1280, 900) as page:
+        with page.expect_response("**/api/session/prepare") as prepared:
+            page.locator(".watched-title").click()
+        session = prepared.value.json()["session"]
+        assert session["session_mode"] == "ocr_fallback"
+        assert session["target_file_name"] == "Paper Lanterns.film.zh.srt"
+
+
+def test_a_watched_title_that_is_not_found_says_so(new_server, monkeypatch):
+    async def nothing(self, query, languages):
+        return ProviderSearchCatalog(matches=[], results=[])
+
+    _watch(new_server(), "harbor", 1, 1)
+    with _studio(new_server(), 1280, 900) as page:
+        monkeypatch.setattr(SubdlProvider, "search_catalog", nothing)
+        page.locator(".watched-title").click()
+        expect(page.get_by_text("No titles found for “harbor”")).to_be_visible()
+        page.locator('input[data-palette="true"]').fill("")
+        expect(page.locator(".watched-row")).to_have_count(1)
+
+
 def test_an_episode_without_subtitles_goes_on_with_ocr(new_server):
     _watch(new_server(), "harbor", 1, 2)
     with _studio(new_server(), 1280, 900) as page:
@@ -210,6 +243,19 @@ def test_the_history_stays_reachable_over_search_results(new_server):
         page.get_by_role("button", name="Remove Harbor from recently watched").click()
         expect(page.locator(".work-row")).to_have_count(2)
         expect(page.get_by_role("button", name="Recently watched", exact=True)).to_have_count(0)
+
+
+def test_typing_over_the_history_goes_back_to_the_results(new_server):
+    _watch(new_server(), "harbor", 1, 1)
+    with _studio(new_server(), 1280, 900) as page:
+        search = _search(page, "Paper")
+        page.get_by_role("button", name="Recently watched", exact=True).click()
+        expect(page.locator(".watched-row")).to_have_count(1)
+        search.fill("Paper")
+        expect(page.locator(".watched-row")).to_have_count(0)
+        expect(page.locator(".work-row")).to_have_count(2)
+        search.fill("")
+        expect(page.locator(".watched-row")).to_have_count(1)
 
 
 def test_a_failed_search_leaves_the_history_in_place(new_server, monkeypatch):
