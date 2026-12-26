@@ -385,7 +385,7 @@ kbd[data-dim="true"] {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  max-width: min(560px, calc(100vw - 40px));
+  max-width: min(560px, calc(var(--view-width) - 40px));
   min-height: 30px;
   padding: 5px 7px 5px 10px;
   border-radius: 7px;
@@ -400,7 +400,7 @@ kbd[data-dim="true"] {
    top bar rather than underneath it, clear of its buttons. */
 .source-health-strip[data-compact="true"] {
   top: 14px;
-  max-width: min(560px, calc(100vw - 190px));
+  max-width: min(560px, calc(var(--view-width) - 190px));
 }
 
 .accent-button kbd {

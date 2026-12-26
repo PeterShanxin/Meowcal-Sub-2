@@ -8,8 +8,8 @@
   cursor: pointer;
 }
 .subtitle-editor {
-  width: min(1200px, calc(100vw - 40px));
-  max-height: calc(100dvh - 40px);
+  width: min(1200px, calc(var(--view-width) - 40px));
+  max-height: calc(var(--view-height) - 40px);
   box-sizing: border-box;
   overflow: auto;
   border: 1px solid #514334;
@@ -27,7 +27,7 @@
 .subtitle-editor[open] {
   display: flex;
   flex-direction: column;
-  height: min(960px, calc(100dvh - 40px));
+  height: min(960px, calc(var(--view-height) - 40px));
 }
 .subtitle-editor header,
 .subtitle-editor footer,
@@ -256,8 +256,8 @@
 @media (max-width: 760px) {
   .subtitle-editor {
     padding: 16px;
-    width: calc(100vw - 20px);
-    max-height: calc(100dvh - 20px);
+    width: calc(var(--view-width) - 20px);
+    max-height: calc(var(--view-height) - 20px);
   }
   .editor-grid {
     grid-template-columns: 1fr;

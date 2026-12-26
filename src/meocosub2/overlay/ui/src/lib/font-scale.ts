@@ -27,6 +27,8 @@ function apply(scale: number): void {
     style: CSSStyleDeclaration & { zoom?: string };
   };
   el.style.zoom = String(scale);
+  // Viewport units do not shrink with the zoom; view-size.css divides them by this.
+  el.style.setProperty("--ui-scale", String(scale));
 }
 
 export function loadFontScale(): FontPresetName {
@@ -39,6 +41,11 @@ export function setFontScale(name: FontPresetName): void {
   localStorage.setItem(STORAGE_KEY, name);
   apply(FONT_PRESETS[name]);
   window.dispatchEvent(new CustomEvent("font-scale-change", { detail: name }));
+}
+
+/** How many window pixels one CSS pixel of the page takes up. */
+export function currentScale(): number {
+  return Number(getComputedStyle(document.documentElement).zoom) || 1;
 }
 
 export function applyFontScale(): void {
