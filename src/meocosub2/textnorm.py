@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from functools import lru_cache
 
 try:  # pragma: no cover - exercised indirectly in tests/runtime
@@ -30,6 +31,11 @@ def is_hangul_char(ch: str) -> bool:
 
 def is_cjk_compactable_char(ch: str) -> bool:
     return is_cjk_char(ch) and not is_hangul_char(ch)
+
+
+def is_combining_mark(ch: str) -> bool:
+    """A vowel or tone sign, which Python does not count as a letter."""
+    return unicodedata.category(ch) in {"Mn", "Mc"}
 
 
 def is_cjk_punctuation(ch: str) -> bool:

@@ -18,7 +18,6 @@ from pydantic import BaseModel, Field
 from meocosub2.auth import TOKEN_HEADER, TOKEN_QUERY, token_matches
 from meocosub2.capture import available_ocr_languages, capture_region_jpeg
 from meocosub2.config import AppConfig, overlay_style_payload
-from meocosub2.config_store import SettingsSaveError
 from meocosub2.core_client import CoreClientError
 from meocosub2.engine import AutomaticAction, AutomaticProfile
 from meocosub2.errors import OcrUnavailableError, SubtitleSourceError, TranslationError
@@ -26,6 +25,7 @@ from meocosub2.event_log import log_event
 from meocosub2.languages import languages_payload
 from meocosub2.models import SearchRequest
 from meocosub2.overlay.asset_repair import repair_router, repairable_error
+from meocosub2.overlay.config_routes import config_router
 from meocosub2.overlay.connections import StudioConnections
 from meocosub2.overlay.controller import GuiController
 from meocosub2.overlay.live_routes import live_router
@@ -127,6 +127,7 @@ class OverlayServer:
         self.app.include_router(runtime_report_router)
         self.app.include_router(editor_router(self.controller))
         self.app.include_router(repair_router(self.controller))
+        self.app.include_router(config_router(self.controller))
         self.app.include_router(live_router(self.controller, self.broadcast_app_event))
         self.app.include_router(watch_history_router(self.controller))
         self.app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -160,10 +161,6 @@ class OverlayServer:
                 self._page_html("overlay.html"),
                 headers={"Cache-Control": "no-store, max-age=0"},
             )
-
-        @self.app.get("/api/config")
-        async def api_get_config() -> dict[str, object]:
-            return await self.controller.get_config_payload()
 
         @self.app.get("/api/languages")
         def api_get_languages() -> dict[str, object]:
@@ -214,13 +211,6 @@ class OverlayServer:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
             except RuntimeError as exc:
                 raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-        @self.app.put("/api/config")
-        async def api_put_config(payload: dict[str, object]) -> dict[str, object]:
-            try:
-                return await self.controller.save_config_payload(payload)
-            except (ValueError, SettingsSaveError) as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         @self.app.get("/api/state")
         async def api_get_state() -> dict[str, object]:

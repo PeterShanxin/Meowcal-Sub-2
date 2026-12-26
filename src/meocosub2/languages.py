@@ -60,6 +60,9 @@ def selected_ocr_language(
 
 
 def source_result_matches_requested_language(requested_language: str, result_language: str) -> bool:
+    if not result_language:
+        # A file whose site names no language could be in any of them.
+        return False
     requested = subtitle_code(requested_language)
     result = subtitle_code(result_language)
     return requested == result or (is_chinese_family(requested) and is_chinese_family(result))

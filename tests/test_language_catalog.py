@@ -6,11 +6,13 @@ from PIL import Image
 from meocosub2 import capture, engine, native_ocr
 from meocosub2 import language_catalog as registry
 from meocosub2.config import AppConfig, config_from_payload, load_config
+from meocosub2.core_client import CoreTimeoutError
 from meocosub2.errors import TranslationError
 from meocosub2.languages import languages_payload, subtitle_code
+from meocosub2.output_validation import is_usable_translation
 from meocosub2.overlay.server import OverlayServer
 from meocosub2.prompts import build_prompt
-from meocosub2.translator import TranslationClient, is_usable_translation
+from meocosub2.translator import TranslationClient
 from tests.conftest import TEST_TOKEN, studio_client
 
 
@@ -145,6 +147,25 @@ def test_unavailable_catalog_keeps_the_studio_and_saved_pair_available(tmp_path,
         build_prompt("Hello", "en", "zht")
     resolve.assert_called_once()
     assert path.read_bytes() == original
+
+
+def test_languages_are_kept_when_core_takes_eight_seconds_to_answer(monkeypatch, core_languages):
+    class SlowCore:
+        def __init__(self, _executable):
+            pass
+
+        def request_sync(self, method, params, *, timeout_s):
+            if timeout_s <= 8:
+                raise CoreTimeoutError("CLIENT_TIMEOUT", f"Core {method} timed out")
+            return {"languages": [entry.model_dump(by_alias=True) for entry in core_languages]}
+
+        def close_sync(self):
+            pass
+
+    monkeypatch.setattr(registry, "_catalog", None)
+    monkeypatch.setattr(registry, "resolve_core_executable", Mock())
+    monkeypatch.setattr(registry, "CoreClient", SlowCore)
+    assert registry.language_catalog().languages == core_languages
 
 
 @pytest.mark.parametrize(

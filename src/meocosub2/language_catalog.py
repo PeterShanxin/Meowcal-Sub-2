@@ -87,7 +87,8 @@ class LanguageCatalog:
 
 
 def read_catalog(client: CoreClient) -> LanguageCatalog:
-    reply = client.request_sync("languages", {}, timeout_s=5)
+    # Includes starting Core, which a virus scan or a slow disk can hold up after an update.
+    reply = client.request_sync("languages", {}, timeout_s=15)
     entries = TypeAdapter(tuple[Language, ...]).validate_python(reply.get("languages"))
     if not entries:
         raise CoreProtocolError("Core returned an empty language catalog")

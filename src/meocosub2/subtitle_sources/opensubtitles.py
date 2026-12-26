@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from meocosub2.config import AppConfig
+from meocosub2.opensubtitles.allowance import DownloadAllowance
 from meocosub2.opensubtitles.client import OpenSubtitlesClient
 from meocosub2.subtitle_sources.types import (
     ProviderCapabilities,
@@ -17,14 +18,19 @@ from meocosub2.subtitle_sources.types import (
 class OpenSubtitlesProvider:
     provider_code = "opensubtitles"
     provider_label = "OpenSubtitles"
-    capabilities = ProviderCapabilities(search=True, download=True, requires_auth=True)
+    capabilities = ProviderCapabilities(
+        search=True, download=True, requires_auth=True, small_allowance=True
+    )
 
     def __init__(self, config: AppConfig) -> None:
         self.config = config
-        # This provider meters downloads by the day and reports what is left on
-        # each one. Kept here rather than on the client, which lives only for
-        # the length of a single download.
-        self.downloads_remaining: int | None = None
+        # Kept here rather than on the client, which lives only for the length
+        # of a single download.
+        self._allowance = DownloadAllowance()
+
+    @property
+    def downloads_remaining(self) -> int | None:
+        return self._allowance.remaining
 
     @property
     def enabled(self) -> bool:
@@ -97,8 +103,7 @@ class OpenSubtitlesProvider:
 
     async def download(self, result: ProviderSubtitleResult) -> Path:
         file_id = int(result.raw.get("file_id") or result.download_ref or "0")
-        async with OpenSubtitlesClient(api_key=self.config.opensubtitles_api_key) as client:
-            path = await client.download(file_id, result.file_name)
-            if client.downloads_remaining is not None:
-                self.downloads_remaining = client.downloads_remaining
-            return path
+        async with OpenSubtitlesClient(
+            api_key=self.config.opensubtitles_api_key, allowance=self._allowance
+        ) as client:
+            return await client.download(file_id, result.file_name)

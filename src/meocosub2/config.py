@@ -82,6 +82,7 @@ class AppConfig:
     overlay_shadow_strength: float = 0.45
     overlay_offset_pct: int = 10
     overlay_animation_ms: int = 220
+    overlay_in_screen_capture: bool = False
     plate_position: PlatePosition | None = None
     debug_mode: bool = False
     ui_language: str = "system"
@@ -203,6 +204,9 @@ def load_config(path: Path | None = None) -> AppConfig:
         overlay_shadow_strength=data.get("overlay", {}).get("shadow_strength", 0.45),
         overlay_offset_pct=data.get("overlay", {}).get("offset_pct", 10),
         overlay_animation_ms=data.get("overlay", {}).get("animation_ms", 220),
+        overlay_in_screen_capture=_coerce_bool(
+            data.get("overlay", {}).get("show_in_screen_capture", False), False
+        ),
         plate_position=normalize_plate_position(data.get("plate", {}).get("position")),
         debug_mode=_coerce_bool(data.get("debug", {}).get("mode", False), False),
         ui_language=normalize_ui_language(data.get("ui", {}).get("language")),
@@ -276,6 +280,7 @@ def save_config(config: AppConfig, path: Path | None = None) -> None:
             "shadow_strength": config.overlay_shadow_strength,
             "offset_pct": config.overlay_offset_pct,
             "animation_ms": config.overlay_animation_ms,
+            "show_in_screen_capture": config.overlay_in_screen_capture,
         },
         "plate": {"position": config.plate_position or {}},
         "debug": {
@@ -359,6 +364,7 @@ def config_to_payload(config: AppConfig) -> dict[str, object]:
         },
         "overlay": {
             "port": config.overlay_port,
+            "showInScreenCapture": config.overlay_in_screen_capture,
             **overlay_style_payload(config),
         },
         "plate": {"position": config.plate_position},
@@ -557,6 +563,10 @@ def config_from_payload(payload: dict[str, object], fallback: AppConfig | None =
         ),
         overlay_animation_ms=_coerce_int(
             overlay.get("animationMs", base.overlay_animation_ms), base.overlay_animation_ms
+        ),
+        overlay_in_screen_capture=_coerce_bool(
+            overlay.get("showInScreenCapture", base.overlay_in_screen_capture),
+            base.overlay_in_screen_capture,
         ),
         plate_position=normalize_plate_position(plate.get("position", base.plate_position)),
         debug_mode=_coerce_bool(

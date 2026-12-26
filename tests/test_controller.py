@@ -87,6 +87,12 @@ async def test_install_ocr_language_reports_failure_when_language_stays_unavaila
     assert "did not complete" in payload["message"].lower()
 
 
+async def _follow_up(controller: GuiController) -> dict[str, object]:
+    """The prepared session once the work the viewer does not wait for has ended."""
+    await asyncio.gather(controller._engine_check, controller._comparison)
+    return controller.state_snapshot()["prepared_session"]
+
+
 def _srt(*cues: str) -> str:
     """One cue every ten seconds, which is wider than the pairing window.
 
@@ -266,6 +272,7 @@ async def test_preparing_a_pair_starts_the_engine_the_opening_lines_need(
         target_file_id="result-2",
     )
 
+    await _follow_up(controller)
     assert warm.await_count == 1
 
 
@@ -290,6 +297,7 @@ async def test_a_pair_with_a_target_file_prepares_without_the_translation_engine
     )
 
     assert payload["session_mode"] == "subtitle_pair"
+    await _follow_up(controller)
     assert "not installed" in controller.state_snapshot()["warning_message"]
 
 
@@ -1421,7 +1429,8 @@ async def test_a_better_aligned_target_is_reported_ahead_of_the_chosen_one(
         target_file_id="result-2",
     )
 
-    alignment = payload["target_alignment"]
+    assert [entry["result_id"] for entry in payload["target_alignment"]] == ["result-2"]
+    alignment = (await _follow_up(controller))["target_alignment"]
     assert [entry["result_id"] for entry in alignment] == ["result-3", "result-2"]
     assert alignment[0]["unpaired_cues"] == 0
     assert alignment[1]["unpaired_cues"] == 1
@@ -1438,9 +1447,9 @@ async def test_a_candidate_that_will_not_download_is_left_out_rather_than_fatal(
     _add_rival_target(controller, "result-3", "rival.srt")
 
     source = tmp_path / "source-again.srt"
-    source.write_text("1\n00:00:00,000 --> 00:00:02,000\ns0\n", encoding="utf-8")
+    source.write_text(_srt("s0", "s1"), encoding="utf-8")
     chosen = tmp_path / "chosen-again.srt"
-    chosen.write_text("1\n00:00:00,000 --> 00:00:02,000\nt0\n", encoding="utf-8")
+    chosen.write_text(_srt("t0"), encoding="utf-8")
     download.side_effect = [source, chosen, RuntimeError("provider is down")]
 
     payload = await controller.prepare_session(
@@ -1451,7 +1460,9 @@ async def test_a_candidate_that_will_not_download_is_left_out_rather_than_fatal(
     )
 
     assert payload["session_mode"] == "subtitle_pair"
-    assert [entry["result_id"] for entry in payload["target_alignment"]] == ["result-2"]
+    alignment = (await _follow_up(controller))["target_alignment"]
+    assert [entry["result_id"] for entry in alignment] == ["result-2"]
+    assert download.await_count == 3
 
 
 def _weighable_pair(tmp_path: Path, mocker):
@@ -1459,11 +1470,11 @@ def _weighable_pair(tmp_path: Path, mocker):
     controller, _, download = _pair_controller(tmp_path, mocker)
     _add_rival_target(controller, "result-3", "rival.srt")
     source = tmp_path / "weigh-source.srt"
-    source.write_text("1\n00:00:00,000 --> 00:00:02,000\ns0\n", encoding="utf-8")
+    source.write_text(_srt("s0", "s1"), encoding="utf-8")
     chosen = tmp_path / "weigh-chosen.srt"
-    chosen.write_text("1\n00:00:00,000 --> 00:00:02,000\nt0\n", encoding="utf-8")
+    chosen.write_text(_srt("t0"), encoding="utf-8")
     rival = tmp_path / "weigh-rival.srt"
-    rival.write_text("1\n00:00:00,000 --> 00:00:02,000\nt0\n", encoding="utf-8")
+    rival.write_text(_srt("t0", "t1"), encoding="utf-8")
     download.side_effect = [source, chosen, rival]
     return controller, download
 
@@ -1488,6 +1499,7 @@ async def test_a_low_download_allowance_is_not_spent_weighing_rival_targets(
         target_file_id="result-2",
     )
 
+    await _follow_up(controller)
     # The source and the target the viewer chose, and nothing for the comparison.
     assert download.await_count == 2
 
@@ -1506,6 +1518,7 @@ async def test_a_provider_that_does_not_meter_downloads_still_gets_weighed(
         target_file_id="result-2",
     )
 
+    await _follow_up(controller)
     assert download.await_count == 3
 
 

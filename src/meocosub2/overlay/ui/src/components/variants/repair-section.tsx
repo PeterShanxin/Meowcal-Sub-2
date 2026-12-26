@@ -65,7 +65,9 @@ export function RepairSection({
   );
   return (
     <section className="repair-section" aria-labelledby="repair-heading">
-      <h2 id="repair-heading">{t("Check & Repair")}</h2>
+      <h2 id="repair-heading" className="settings-title">
+        {t("Check & Repair")}
+      </h2>
       <p>
         {t(
           "Verify local files and restore damaged components from this device. You can review any downloads after the check.",

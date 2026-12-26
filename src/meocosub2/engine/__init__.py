@@ -250,6 +250,7 @@ async def automatic_profile(
     action: AutomaticAction | None = None, operation_id: str | None = None
 ) -> AutomaticProfile | None:
     """Query the optional profile or configure it with the owned translation Core."""
+    global _released_ready
     client = _core()
     hello = client.hello_result
     if hello is not None and "automaticProfile" not in hello["capabilities"]:
@@ -266,6 +267,8 @@ async def automatic_profile(
             with setup_progress(
                 "Checking Automatic translation performance...", operation_id
             ) as job:
+                # Setup can leave Core without the warmed model, whether it succeeds or fails.
+                _released_ready = True
                 result = await client.request(
                     method, params, timeout_s=timeout_s, progress=job.report
                 )
@@ -352,11 +355,9 @@ async def ensure_embedding_ready(timeout_s: float = STARTUP_TIMEOUT_S) -> str:
     runtime = manifest.runtime_for_host()
     paths = own_paths(manifest, runtime)
     if not paths.embedding_is_complete(manifest, runtime):
-        async with _embedding_install_lock:
-            if not paths.embedding_is_complete(manifest, runtime):
-                await asyncio.to_thread(
-                    embedding_install.install_embedding, paths, manifest, runtime
-                )
+        await embedding_install.install_until_cancelled(
+            _embedding_install_lock, paths, manifest, runtime
+        )
     async with _embedding_start_lock:
         return await embedding_runtime.ensure_embedding_ready(paths, manifest, timeout_s)
 

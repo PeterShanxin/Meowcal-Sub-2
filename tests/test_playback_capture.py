@@ -55,6 +55,21 @@ async def test_one_player_capture_supplies_motion_and_the_unchanged_ocr_rectangl
 
 
 @pytest.mark.asyncio
+async def test_a_strip_that_changes_size_during_the_grab_is_covered_in_both(monkeypatch):
+    player = PlayerWindow(11, (0, 0, 640, 480))
+    monkeypatch.setattr(capture, "find_player_window", lambda _: player)
+    monkeypatch.setattr(capture, "read_audio_sessions", lambda: [])
+    small, large = (100, 100, 400, 60), (100, 60, 400, 100)
+    places = [frozenset({small}), frozenset({large})]
+    monkeypatch.setattr(capture, "captured_windows", lambda: places.pop(0))
+    observer = MagicMock()
+    observer.observe.return_value = PlaybackState.UNCERTAIN
+    image = Image.new("RGB", (640, 480))
+    await capture.PlaybackCapture(observer).capture(lambda _: image, (50, 400, 400, 60), 0)
+    assert observer.observe.call_args.kwargs["covered"] == {small, large}
+
+
+@pytest.mark.asyncio
 async def test_unattributed_capture_keeps_the_selected_rectangle_and_does_not_read_audio(
     monkeypatch,
 ):

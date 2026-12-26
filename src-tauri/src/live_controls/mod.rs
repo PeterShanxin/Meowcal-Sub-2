@@ -244,6 +244,7 @@ async fn watch(app: AppHandle, controls: LiveControls, ticket: u64, plate: Share
                     plate: spots.plate,
                     region,
                     reach: widest.of(at),
+                    recorded: placed.recorded,
                 };
                 keep_in_place(&app, &controls, ticket, at, near, uncovered);
                 shown = Some(at);

@@ -1,6 +1,14 @@
-.repair-section h2 {
-  margin: 0 0 10px;
-  font-family: var(--font-display);
+.repair-section .settings-title {
+  margin-bottom: 10px;
+}
+
+.repair-section > .acceleration-actions {
+  justify-content: flex-start;
+}
+
+.repair-section > p {
+  margin: 0;
+  font-size: 13px;
 }
 
 .repair-section p,
