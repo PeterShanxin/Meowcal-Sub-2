@@ -12,7 +12,7 @@
 - Change the subtitle style and the target language on the live controls, without going back to the app. Another language keeps the place in the film, and uses a subtitle file for the title when there is one.
 - The subtitle strip and the live controls stay out of screenshots, recordings and streams, wherever you put them. To show them there, turn on **Settings → Subtitle style → Show overlay in recordings and streams**.
 - **Stop sync** on the live controls leaves the app in the taskbar instead of opening it over the video.
-- With a target subtitle file, a session is ready soon after you pick the file. The translation model starts, and the recommended target files download, while you read the target list. A suggestion of a better target file appears on the card a moment later.
+- With a target subtitle file, a session is ready soon after you pick the file. The translation model starts, and the recommended target files download, while you read the target list. If you go on quickly, **Start** can still wait a few seconds for the model. A suggestion of a better target file appears on the card a moment later.
 - Settings are shorter, with no technical values to fill in: **General**, **Subtitle sources**, **Translation**, **Subtitle style** with a preview, **Check & Repair**, **Updates** and **Diagnostics**. A technical value you changed before stays in use until you choose **Restore defaults** under **Translation**.
 - **Settings → Translation → Subtitle recognition** replaces **OCR engine**: **Automatic**, **Lighter (Windows OCR)** or **More accurate (PP-OCRv6)**.
 - **Settings → Check & Repair** checks translation, acceleration, subtitle recognition and subtitle matching, and fixes what it can from files already on the PC before it offers a download.
@@ -47,7 +47,7 @@ See the [release notes](docs/releases/v0.5.0.md).
 - 字幕样式和译文语言可以直接在实时控制栏上改，不用回到应用。换语言后，字幕仍跟着影片当前的位置；有对应语言的字幕文件就用文件，没有就由 AI 翻译。
 - 字幕条和实时控制栏放在哪里，都不会出现在截图、录屏和串流里。想录进去，请打开**设置 → 字幕样式 → 在录屏和串流中显示浮窗**。
 - 在实时控制栏上停止同步后，应用留在任务栏，不会弹出来挡住画面。
-- 选好译文字幕后，很快就能开始同步。你在看译文列表时，应用已经在启动翻译模型，并下载推荐的译文字幕。如果有更合适的译文，稍后会在卡片上提示。
+- 选好译文字幕后，很快就能开始同步。你在看译文列表时，应用已经在启动翻译模型，并下载推荐的译文字幕。选得很快的话，点开始后可能还要等几秒，让模型加载完。如果有更合适的译文，稍后会在卡片上提示。
 - 设置精简了，不再有要自己填的技术参数，现在是**通用**、**字幕来源**、**翻译**、带预览的**字幕样式**、**检查与修复**、**更新**和**诊断**。以前改过的参数会继续生效，想还原就在**翻译**里点**恢复默认**。
 - **设置 → 翻译 → 字幕识别**取代了**文字识别引擎**，可选**自动**、**更省资源（Windows OCR）**或**更准确（PP-OCRv6）**。
 - **设置 → 检查与修复**可检查翻译、翻译加速、字幕识别和字幕匹配，先用电脑上已有的文件修复，仍缺文件时才询问是否下载。
