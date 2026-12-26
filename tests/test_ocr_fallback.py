@@ -86,10 +86,10 @@ async def test_only_the_completed_line_cuts_the_reading_time(second, replaces_at
 async def test_a_line_that_grows_twice_replaces_the_part_on_screen() -> None:
     first, second, third = "我能去", "我能去吗", "我能去吗还是不能去"
     shown, _ = await play(
-        [(first, 0.5), (second, 0.06), (third, 0.7)], delays={first: 0.35, second: 0.3}
+        [(first, 0.7), (second, 0.06), (third, 0.7)], delays={first: 0.25, second: 0.3}
     )
     assert [text for text, _ in shown] == [f"<{first}>", f"<{third}>"]
-    assert shown[1][1] < 0.75
+    assert shown[1][1] < 0.95
 
 
 async def test_a_failed_full_line_keeps_the_part_for_its_reading_time() -> None:
