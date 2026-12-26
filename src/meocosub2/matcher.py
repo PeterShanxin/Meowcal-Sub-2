@@ -126,7 +126,6 @@ class SubtitleMatcher:
         fuzzy_threshold: int = 65,
         window_forward: int = 30,
         window_backward: int = 5,
-        target_language: str = "",
     ) -> None:
         self.subtitles = subtitles
         self._starts = [line.start_ms for line in subtitles]
@@ -145,7 +144,6 @@ class SubtitleMatcher:
         self._contains_cjk = any(
             any(is_cjk_compactable_char(ch) for ch in line.text) for line in subtitles
         )
-        self._use_simplified = self._contains_cjk and target_language != "zht"
         self._normalized = [
             self.normalize_for_match(_script_rows(line.text, True)) for line in subtitles
         ]
@@ -167,8 +165,8 @@ class SubtitleMatcher:
     def normalize_for_match(self, text: str) -> str:
         normalized = self.normalize_text(text)
         if self._contains_cjk or any(is_cjk_compactable_char(ch) for ch in normalized):
-            cleaned = clean_cjk_text(normalized)
-            return to_simplified(cleaned) if self._use_simplified else cleaned
+            # A file in one Chinese script also follows a screen in the other.
+            return to_simplified(clean_cjk_text(normalized))
         return normalized
 
     def _hash_text(self, text: str) -> str:

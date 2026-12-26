@@ -102,7 +102,9 @@ you looked up in the last 30 minutes open from those results without another
 online search. Older results show at once while the app looks for new ones, and
 a subtitle file you chose in the last 30 days needs no second download.
 
-The OCR language follows the source language.
+The OCR language follows the source language. With **Simplified Chinese** chosen
+and a Traditional Chinese subtitle file, the screen is read as Traditional
+Chinese for that session.
 
 #### Translation targets (unreleased)
 
@@ -184,7 +186,8 @@ ahead. Stopping and restarting the same prepared session keeps its answers.
 3. Open **Select source subtitle**, then **Select target subtitle**. Choose
    according to the [available files](#choose-by-available-files). The source
    language must match the subtitles visible in the player, even if the audio
-   is in another language.
+   is in another language. A Simplified Chinese file also follows Traditional
+   Chinese subtitles, and the other way round.
 4. Wait while the studio shows **Preparing**. When **Session ready** appears,
    check the **Source**, **Target**, **Lines**, and **Coverage** rows. A different
    release can use different timings. Open **Subtitles checked automatically** to
