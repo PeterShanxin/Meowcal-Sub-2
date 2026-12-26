@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { t, useLocale } from "../i18n";
 import { displayName } from "../i18n/language-names";
+import { currentScale } from "../lib/font-scale";
 import type { LanguageOption } from "../lib/types";
 import { useStore } from "../state/store";
 import "./language-picker.css";
@@ -81,12 +82,15 @@ export function LanguagePicker({
           const menu = popover.current;
           if (!menu) return;
           setQuery("");
+          // Both are measured in window pixels, and the menu is placed in the page's own.
+          const scale = currentScale();
           const rect = event.currentTarget.getBoundingClientRect();
-          const below = window.innerHeight - rect.bottom - 12;
-          const above = below < 220 && rect.top > below;
-          menu.style.left = `${Math.max(8, Math.min(rect.right - 264, window.innerWidth - 272))}px`;
-          const height = Math.min(360, above ? rect.top - 12 : below);
-          menu.style.top = `${above ? rect.top - height - 6 : rect.bottom + 6}px`;
+          const [top, right, bottom] = [rect.top / scale, rect.right / scale, rect.bottom / scale];
+          const below = window.innerHeight / scale - bottom - 12;
+          const above = below < 220 && top > below;
+          menu.style.left = `${Math.max(8, Math.min(right - 264, window.innerWidth / scale - 272))}px`;
+          const height = Math.min(360, above ? top - 12 : below);
+          menu.style.top = `${above ? top - height - 6 : bottom + 6}px`;
           menu.style.maxHeight = `${height}px`;
         }}
       >

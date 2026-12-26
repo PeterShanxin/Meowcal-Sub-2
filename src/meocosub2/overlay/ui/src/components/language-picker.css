@@ -23,7 +23,7 @@
   position: fixed;
   inset: auto;
   margin: 0;
-  width: min(264px, calc(100vw - 16px));
+  width: min(264px, calc(var(--view-width) - 16px));
   box-sizing: border-box;
   padding: 8px;
   background: #1a1a24;

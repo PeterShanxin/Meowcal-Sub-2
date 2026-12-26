@@ -4,6 +4,7 @@ import { App } from "./app";
 import { getUiLanguage, setUiLanguage } from "./i18n";
 import { applyFontScale } from "./lib/font-scale";
 import "./styles/theme.css";
+import "./styles/view-size.css";
 
 applyFontScale();
 setUiLanguage(getUiLanguage());

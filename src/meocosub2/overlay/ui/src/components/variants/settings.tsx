@@ -240,8 +240,8 @@ export function SettingsView({
         onMouseDown={(event) => event.stopPropagation()}
         style={{
           position: "relative",
-          width: "min(920px, calc(100vw - 48px))",
-          height: "min(760px, calc(100vh - 112px))",
+          width: "min(920px, calc(var(--view-width) - 48px))",
+          height: "min(760px, calc(var(--view-height) - 112px))",
           minHeight: 0,
           display: "grid",
           gridTemplateColumns: "var(--settings-dialog-columns, 220px minmax(0, 1fr))",
