@@ -299,7 +299,9 @@ a shell rebuild.
 1. **Search.** The studio posts the query and the language pair. The aggregator
    asks each enabled provider at the same time and publishes an interim catalog
    when each provider finishes. A disabled or unconfigured provider adds a
-   warning, not results.
+   warning, not results. A provider's complete answer is reused for 30 minutes
+   for the same query and languages, until a subtitle source or TMDb setting
+   changes. An answer with a warning or no files is not kept.
 2. **Language parsing.** Each adapter maps its own language data to internal
    codes: `zh` is Simplified Chinese and `zht` is Traditional Chinese.
    OpenSubtitles uses `zh-cn`/`zh-tw` on the wire. SubDL buckets are normalized
