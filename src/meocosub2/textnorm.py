@@ -3,13 +3,30 @@
 from __future__ import annotations
 
 import re
+import sys
 import unicodedata
-from functools import lru_cache
 
-try:  # pragma: no cover - exercised indirectly in tests/runtime
-    from opencc import OpenCC
-except Exception:  # pragma: no cover - defensive fallback
-    OpenCC = None
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
+
+    _LCMAP_SIMPLIFIED_CHINESE = 0x02000000
+    _map_string = ctypes.WinDLL("kernel32").LCMapStringEx
+    _map_string.argtypes = (
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.LPCWSTR,
+        ctypes.c_int,
+        wintypes.LPWSTR,
+        ctypes.c_int,
+        wintypes.LPVOID,
+        wintypes.LPVOID,
+        wintypes.LPARAM,
+    )
+    _map_string.restype = ctypes.c_int
+
+# Everyday characters that Windows leaves as they are.
+_ALSO_SIMPLIFIED = str.maketrans("後麼麽於", "后么么于")
 
 
 def is_cjk_char(ch: str) -> bool:
@@ -89,21 +106,14 @@ def _should_join_without_space(prev: str, next_ch: str) -> bool:
     return prev_cjk_like and next_cjk_like
 
 
-@lru_cache(maxsize=2)
-def _opencc_converter(config: str):
-    if OpenCC is None:
-        return None
-    return OpenCC(config)
-
-
 def to_simplified(text: str) -> str:
-    converter = _opencc_converter("t2s")
-    if converter is None:
+    """The text in Simplified characters, one for one, so both scripts compare equal."""
+    if sys.platform != "win32" or not text:
         return text
-    try:
-        return converter.convert(text)
-    except Exception:  # pragma: no cover - defensive fallback
-        return text
+    # A character outside the basic plane takes two places.
+    mapped = ctypes.create_unicode_buffer(len(text) * 2 + 1)
+    _map_string("zh-CN", _LCMAP_SIMPLIFIED_CHINESE, text, -1, mapped, len(mapped), None, None, 0)
+    return (mapped.value or text).translate(_ALSO_SIMPLIFIED)
 
 
 # Marks Windows resolves out of a letterbox edge or a border. Sentence

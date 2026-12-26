@@ -44,7 +44,6 @@ class TargetTrackFollower:
             config.fuzzy_threshold,
             config.match_window_size,
             config.match_window_backward,
-            target_language=config.target_language,
         )
         self._occurrences = Counter(
             self.matcher.normalize_for_match(format_subtitle_cue(line.text)) for line in lines
