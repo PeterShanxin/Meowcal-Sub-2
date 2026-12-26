@@ -89,6 +89,7 @@ from meocosub2.subtitle_sources import (
     AggregatedWork,
     SubtitleSearchAggregator,
 )
+from meocosub2.subtitle_sources.recent_searches import source_settings
 from meocosub2.subtitle_sources.utils import result_id_for
 from meocosub2.subtitles import align_subtitles, load_subtitle_file
 from meocosub2.sync import MATCHED
@@ -333,7 +334,8 @@ class GuiController:
         save_config(new_config, self._config_path)
         previous_config = self.config
         self.config = new_config
-        self._aggregator = SubtitleSearchAggregator(new_config)
+        if source_settings(previous_config) != source_settings(new_config):
+            self._aggregator = SubtitleSearchAggregator(new_config)
         if _search_inputs_changed(previous_config, new_config):
             self._clear_search_state()
             await self._stop_prefill()
@@ -577,6 +579,8 @@ class GuiController:
             }
 
         results_by_episode = collect_hydratable_episode_results(catalogs, work, query_title, season)
+        if not results_by_episode.get(episode):
+            self._aggregator.ask_again(query)
         if work is not None:
             # An episode without a subtitle file can still be watched with OCR.
             results_by_episode.setdefault(episode, [])
@@ -699,6 +703,7 @@ class GuiController:
             [catalog], work, query_title, season
         )
         if not results_by_episode:
+            self._aggregator.ask_again(query)
             log_event(
                 "search.season_hydrate.empty",
                 layer="backend",
@@ -2035,27 +2040,9 @@ def _running_message(runtime: PreparedRuntime) -> str:
 def _search_inputs_changed(previous: AppConfig, current: AppConfig) -> bool:
     """Whether a config change invalidates the results of the last search."""
     return (
-        previous.source_language,
-        previous.target_language,
-        previous.opensubtitles_enabled,
-        previous.opensubtitles_api_key,
-        previous.subdl_enabled,
-        previous.subdl_api_key,
-        previous.assrt_enabled,
-        previous.assrt_token,
-        previous.tmdb_api_key,
-        previous.tmdb_merge_enabled,
-    ) != (
-        current.source_language,
-        current.target_language,
-        current.opensubtitles_enabled,
-        current.opensubtitles_api_key,
-        current.subdl_enabled,
-        current.subdl_api_key,
-        current.assrt_enabled,
-        current.assrt_token,
-        current.tmdb_api_key,
-        current.tmdb_merge_enabled,
+        previous.source_language != current.source_language
+        or previous.target_language != current.target_language
+        or source_settings(previous) != source_settings(current)
     )
 
 

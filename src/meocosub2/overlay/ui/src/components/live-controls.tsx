@@ -240,17 +240,18 @@ function MatchText({ match }: { match: SubtitleMatch }): JSX.Element {
 
 /** The status on its own, drawn at the width it needs where the shell cuts it out.
  *
- * Losing the place for a line or two is ordinary, at every seek for one, so
- * matching again is only announced after the viewer was told it had stopped.
+ * Losing the place for a line or two is ordinary, at every seek for one, so that
+ * is not announced. Every match is: the plate changes the look of its lines with it.
  */
 function StatusPill({ match, left }: { match: SubtitleMatch; left: number }): JSX.Element {
   const pill = useRef<HTMLParagraphElement>(null);
-  const announced = useRef<SubtitleMatch["state"] | null>(null);
+  const last = useRef<SubtitleMatch["state"] | null>(null);
 
   useLayoutEffect(() => {
     const { state } = match;
-    if (state === announced.current || (state === "matching" && announced.current)) return;
-    announced.current = state;
+    const before = last.current;
+    last.current = state;
+    if (state === before || (state === "matching" && before)) return;
     const width = pill.current?.getBoundingClientRect().width ?? 0;
     void tauri.peekLiveStatus(Math.ceil(width)).catch(() => undefined);
   }, [match]);
