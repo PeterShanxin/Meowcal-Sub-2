@@ -407,7 +407,8 @@ The live controls are:
   translate if there is none. The old language stays until the new one is ready.
   The app keeps its place in the source subtitles. A session without a source
   subtitle file starts matching again in the new language. To change the source
-  language, stop sync and choose it in the app.
+  language, stop sync and choose it in the app. While a session runs, Settings
+  does not change languages.
 - **+** shows subtitles earlier and **−** shows them later. Use small steps and
   watch the next few cues. The timing control cannot repair a file from a
   different cut of the video.
