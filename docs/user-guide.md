@@ -97,7 +97,9 @@ visible in the player; the target language is the one you want to read. Chinese
 has two choices: **Simplified Chinese** (`zh`) and **Traditional Chinese**
 (`zht`). Choosing the language already used on the other side
 swaps the pair if the new source has a subtitle reader. Changing a language
-clears the current selection and runs the last search again.
+clears the current selection and runs the last search again. Titles and episodes
+you looked up in the last 30 minutes open from those results without another
+online search.
 
 The OCR language follows the source language.
 
