@@ -139,7 +139,11 @@ with sync_playwright() as pw:
     player = subprocess.Popen([sys.executable, str(Path(__file__).with_name("player.py")), str(work)])
     time.sleep(2)
     COVERS = ["taskkill", "/f", "/im", "StartMenuExperienceHost.exe", "/im", "wsl.exe", "/im", "WindowsTerminal.exe", "/im", "OpenConsole.exe"]
-    subprocess.run(COVERS, capture_output=True)
+    alive = lambda: subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object Name -Match 'python|conhost|OpenConsole|Terminal|meowcal|wsl' | ForEach-Object { '{0} {1} parent {2}' -f $_.Name, $_.ProcessId, $_.ParentProcessId }"], capture_output=True, text=True).stdout.split("\n")
+    print("before closing what covers the player", alive())
+    print(subprocess.run(COVERS, capture_output=True, text=True))
+    time.sleep(1)
+    print("after", alive())
     studio.get_by_role("button", name="Translate on-screen subtitles").click()
     studio.get_by_role("button", name="Start OCR and sync").click(timeout=60000)
     selector = find(browser, "selector")

@@ -226,8 +226,22 @@ with sync_playwright() as pw:
 
     def begin(minimize=False):
         studio.evaluate("[...document.querySelectorAll('button')].find(b => /Start OCR and sync/.test(b.ariaLabel || b.textContent)).click()")
+        selector = next(p for c in browser.contexts for p in c.pages if "selector" in p.url)
+        wait(lambda: selector.evaluate("document.visibilityState") == "visible", 20)
+        time.sleep(1.5)
         if minimize:
             user.ShowWindow(wintypes.HWND(main), 6)
+            time.sleep(0.5)
+            print("before the start: minimized", bool(user.IsIconic(wintypes.HWND(main))))
+        width, height = selector.evaluate("[innerWidth, innerHeight]")
+        left, right, top, bottom = 60, width - 60, height - 190, height - 110
+        selector.mouse.move(left, top)
+        selector.mouse.down()
+        selector.mouse.move((left + right) / 2, (top + bottom) / 2, steps=5)
+        selector.mouse.move(right, bottom, steps=5)
+        selector.mouse.up()
+        time.sleep(0.5)
+        selector.locator("#selector-confirm").click()
         def running():
             skip = studio.get_by_role("button", name="Skip and start")
             if skip.count():
