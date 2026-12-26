@@ -91,24 +91,24 @@
   font-variant-numeric: tabular-nums;
 }
 
-.live-panel .live-style-color {
+.live-panel .plate-color {
   width: 28px;
   padding: 6px;
 }
 
-.live-style-color > span {
+.plate-color > span {
   display: block;
   height: 16px;
   border-radius: 8px;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
 }
 
-.live-panel .live-style-color[aria-pressed="true"] {
+.live-panel .plate-color[aria-pressed="true"] {
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--accent-hex);
 }
 
-.live-style-custom {
+.plate-color-custom {
   margin-left: 4px;
   color: #a9a6b3;
 }

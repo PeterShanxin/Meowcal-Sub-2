@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { api } from "../../hooks/use-api";
 import type { BackendConfig, LanguagesPayload } from "../../lib/types";
 import { applyLanguageChoice } from "../../state/mappers";
+
+export interface SectionProps {
+  draft: BackendConfig;
+  update: (patch: (config: BackendConfig) => BackendConfig) => void;
+}
 
 export function chooseDraftLanguage(
   config: BackendConfig,
@@ -37,4 +43,22 @@ export function useSettingsDraft(initialConfig: BackendConfig) {
     setDirty(false);
   }, [initialConfig]);
   return { draft, setDraft, dirty, setDirty };
+}
+
+/** What every setting starts as, or null until it is known. */
+export function useDefaultConfig(open: boolean): BackendConfig | null {
+  const [defaults, setDefaults] = useState<BackendConfig | null>(null);
+  useEffect(() => {
+    if (!open || defaults) return;
+    let current = true;
+    api.getDefaultConfig().then(
+      (config) => current && setDefaults(config),
+      // Without them, nothing offers to go back to them.
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [open, defaults]);
+  return defaults;
 }

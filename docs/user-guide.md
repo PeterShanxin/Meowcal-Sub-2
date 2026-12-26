@@ -59,7 +59,7 @@ installed.
 
 The interface is in English or Simplified Chinese. By default it follows the
 Windows display language: a Chinese display language shows Simplified Chinese,
-and any other language shows English. To choose, open **Settings → Appearance →
+and any other language shows English. To choose, open **Settings → General →
 Interface language** and select **System**, **English**, or **简体中文**. The
 change applies immediately and is kept after a restart. With **System**, the tray
 menu shows English until the studio window has loaded.
@@ -73,7 +73,7 @@ To search for subtitle files, open **Settings → Subtitle sources** and turn on
 
 | Source | Credential |
 | --- | --- |
-| OpenSubtitles | **API key**; **Username** and **Password** when the provider requires them |
+| OpenSubtitles | **API key** |
 | SubDL | **API key** |
 | ASSRT | **Token** |
 
@@ -86,8 +86,8 @@ access, and download allowances depend on the provider. OpenSubtitles limits
 downloads per day; the app does not spend the last two remaining downloads on
 comparing alternative target files.
 
-**TMDb cross-lingual merge** with a **TMDb API key** groups the same title across
-languages. TMDb is not a subtitle source.
+**Combine the same title across languages** with a **TMDb API key** lists a title once
+when the sources name it differently. TMDb is not a subtitle source.
 
 ### Languages
 
@@ -99,8 +99,7 @@ has two choices: **Simplified Chinese** (`zh`) and **Traditional Chinese**
 swaps the pair if the new source has a subtitle reader. Changing a language
 clears the current selection and runs the last search again.
 
-The OCR language follows the source language. **Settings → Capture → OCR
-language** shows it.
+The OCR language follows the source language.
 
 #### Translation targets (unreleased)
 
@@ -113,8 +112,9 @@ Core can read: English, Simplified and Traditional Chinese, Japanese, Korean,
 Spanish, French, German, Czech, Dutch, Filipino, Indonesian, Italian, Malay,
 Polish, Portuguese, Kazakh, Mongolian, Russian, Tamil, Thai and Ukrainian.
 Choosing a source selects its reader. A translation target needs no OCR pack.
-For a custom subtitle-provider code, open **Settings → Capture**, open a language
-menu, enter the code and choose **Use custom code**. If Core is unavailable when
+For a custom subtitle-provider code, open **Settings → Translation**, open a language
+menu, enter the code and choose **Use custom code**. For a custom source, also enter its
+language tag, such as `en-US`, under **On-screen text language**. If Core is unavailable when
 the app starts, the studio keeps your saved pair. Restore the bundled Core and
 restart the app to reload the choices.
 
@@ -278,10 +278,10 @@ in the search panel, then **Start OCR and sync**.
 | Results with a notice | Some sources failed and others answered | Results from the working sources are usable. |
 | `No subtitles for this episode` | The open Source or Target list has no file for this episode | Choose another episode, check the language pair, or use the fallback choices in the list. |
 
-## OCR engine
+## Subtitle recognition
 
-**Settings → Capture → OCR engine** has three choices. The choice applies when a
-session starts.
+**Settings → Translation → Subtitle recognition** has three choices. The choice applies
+when a session starts.
 
 - **Automatic** uses Windows OCR for English, Chinese, Japanese, Spanish,
   French, and German when the exact Windows language pack is installed.
@@ -294,8 +294,8 @@ session starts.
   even if you have a target file. It also accepts a compatible Windows pack,
   such as Simplified Chinese for Traditional Chinese text, because PP-OCRv6
   reads more scene text.
-- **Windows OCR** always uses Windows OCR and its language packs.
-- **PP-OCRv6** uses PP-OCRv6 or an installed recognizer pack for the languages
+- **Lighter (Windows OCR)** always uses Windows OCR and its language packs.
+- **More accurate (PP-OCRv6)** uses PP-OCRv6 or an installed recognizer pack for the languages
   above. In the next release it tries the Korean pack even without a source file.
   If the pack is missing or fails to start, it tries Windows OCR.
 
@@ -398,7 +398,8 @@ The live controls are:
 - **Style** opens a panel with the text size, text color, background and opacity of
   the strip. The strip shows each change at once, with a sample line when it is
   empty. A strip you moved also has **Reset position** here. **More settings** opens
-  the app's Settings; the session keeps running.
+  the app's Settings; the session keeps running. **Settings → Subtitle style** has the
+  same choices with a preview, and **Restore default style**.
 - **The language name** changes what the subtitles are translated into. The app
   looks for a subtitle file in that language for the same title, and lets AI
   translate if there is none. The old language stays until the new one is ready.
@@ -444,6 +445,10 @@ readable text inside the selected area.
 In the GitHub edition, configuration lives at `%APPDATA%\meowcal-sub-2\config.toml`.
 [config.example.toml](../config.example.toml) shows the configuration format;
 Settings is the usual way to edit it. Changing the studio port requires a restart.
+The file also holds technical values that Settings does not list, such as the capture
+interval, the matching values and the time limit for one translated line. A value you
+changed stays in use. **Settings → Translation** then says that technical values you
+changed are still in use, and **Restore defaults** puts the defaults back.
 The app keeps a backup, `config.bak.toml`, in the same folder and restores it if
 the settings file is damaged. To reset the app, close it and delete `config.toml`.
 Both files, and `config.corrupt.toml` if it exists, can hold your provider
@@ -480,7 +485,7 @@ can contain titles, search queries, file names, and error text. Detailed OCR and
 subtitle traces, which contain recognized text and subtitle lines, are written
 only when a developer runs the backend in verbose mode.
 
-**Settings → Debug → Send per-capture OCR diagnostics, including recognized
+**Settings → Diagnostics → Developer options → Send per-capture OCR diagnostics, including recognized
 text, to developer tools** sends timing and match data for each capture over the
 studio connection. The studio does not display it, and it does not add detail
 to the log files.
@@ -537,7 +542,7 @@ it under **Settings → Translation**, or choose a target file.
 ### No line appears or OCR reads the wrong text
 
 Choose **Region** and check that the box contains the full player subtitle.
-Check the source language and the **OCR engine** setting. For Windows OCR,
+Check the source language and the **Subtitle recognition** setting. For Windows OCR,
 confirm that Windows lists the language pack as installed. Avoid capturing
 player controls or the Meowcal strip. Protected playback surfaces may not be
 capturable; OCR cannot read a blank or black capture.
@@ -561,7 +566,7 @@ remains, restart Windows before reporting it.
 
 ## Report a problem
 
-After reproducing a problem, stop the translation and choose **Settings → Debug →
+After reproducing a problem, stop the translation and choose **Settings → Diagnostics →
 Copy report**. Review the report before pasting it into an issue. This copies
 the most recent completed session. Leave the developer option off. The app
 never uploads the report.
@@ -572,7 +577,7 @@ Include:
 - the app version, from **Settings → Updates** or the release you installed;
 - whether you use Microsoft Store, the GitHub installer, the portable package, or a source build;
 - the Windows version and architecture;
-- the steps, the OCR engine setting, and which sources were enabled;
+- the steps, the **Subtitle recognition** setting, and which sources were enabled;
 - the exact error text, with titles and personal details removed.
 
 Do not attach private subtitle dialogue, viewing screenshots, raw logs,

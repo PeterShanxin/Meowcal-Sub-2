@@ -1,6 +1,6 @@
-/** The subtitle style as the live controls offer it.
+/** The subtitle style as Settings and the live controls offer it.
  *
- * Settings keep free text for the colours. What does not match a choice here is
+ * The configuration can hold any colour. What does not match a choice here is
  * left alone until the viewer picks something else.
  */
 export interface PlateStyle {
@@ -47,7 +47,7 @@ export function withBackground(style: PlateStyle, light: boolean): PlateStyle {
   return { ...style, light, textColor: light ? color.light : color.dark };
 }
 
-/** Only what changed, so a colour typed into Settings survives a change of size. */
+/** Only what changed, so a colour of the viewer's own survives a change of size. */
 export function overlayChanges(from: PlateStyle, to: PlateStyle): Record<string, unknown> {
   const channel = to.light ? 255 : 0;
   return {

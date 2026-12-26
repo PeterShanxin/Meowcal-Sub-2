@@ -644,7 +644,7 @@ key names are data and are not translated.
 - The backend writes the saved value into each page it serves
   (`window.__MEOWCAL__.uiLanguage`), so the studio and the subtitle plate paint
   in the right language, and every state snapshot carries it in `config.ui`. The
-  studio follows the snapshot. **Settings → Appearance → Interface language**
+  studio follows the snapshot. **Settings → General → Interface language**
   applies at once and saves only that field.
 - The studio sends its resolved locale to the shell (`set_tray_locale`) for the
   tray menu. The splash shows before the backend answers, so it reads the saved
