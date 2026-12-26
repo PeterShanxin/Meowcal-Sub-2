@@ -386,8 +386,8 @@ that changes while they are closed, a short status beside the strip says so, the
 goes away:
 
 - **Matching subtitles**: the app is looking for its place in the file.
-- **Matched**, with the title and episode: at least two different lines on screen
-  agree with the file.
+- **Matched**, with the title and episode: a longer line on screen, or two different
+  short ones, agree with the file.
 - **No match yet, AI translating**: several lines in a row were not in the file, so
   the app translates what is on screen. It keeps looking and tells you when it matches.
 

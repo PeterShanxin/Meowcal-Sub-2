@@ -252,11 +252,10 @@ class CandidateSession:
         if winner is None or result is None:
             return self.line_now() if follow else None
         self._cue_matched = True
+        covers_through = result.line_index + result.span - 1
+        covered = self._matchers[winner].subtitles[result.line_index : covers_through + 1]
         strong = result.score >= SEEK_SCORE or result.confidence == BOTH
         if strong:
-            covered = self._matchers[winner].subtitles[
-                result.line_index : result.line_index + result.span
-            ]
             self._confirmed_read = winner, max(line.end_ms for line in covered)
             if result.start_ms == previous_start:
                 self.confirm_read(ocr_text, self._read_at)
@@ -266,6 +265,7 @@ class CandidateSession:
             "matchSpan": result.span,
             "matchSrc": result.source_text[:60],
             "matchBy": result.confidence,
+            "telling": result.telling,
             "candidateId": winner,
             # A weak read may follow the clock, but must not suppress a later
             # clean read of this cue or certify its continued presence.
@@ -277,8 +277,6 @@ class CandidateSession:
             if resolution is not None:
                 resolution.detail.update(detail)
             return resolution
-        covers_through = result.line_index + result.span - 1
-        covered = self._matchers[winner].subtitles[result.line_index : covers_through + 1]
         covers_until_ms = max(line.end_ms for line in covered) + FOLLOW_GRACE_MS
         if result.translated:
             return Resolution(
