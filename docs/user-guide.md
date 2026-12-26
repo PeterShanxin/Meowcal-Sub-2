@@ -96,8 +96,13 @@ codes, for example `ZH → EN`. The source language is the one in the subtitles
 visible in the player; the target language is the one you want to read. Chinese
 has two choices: **Simplified Chinese** (`zh`) and **Traditional Chinese**
 (`zht`). Choosing the language already used on the other side
-swaps the pair if the new source has a subtitle reader. Changing a language
-clears the current selection and runs the last search again.
+swaps the pair if the new source has a subtitle reader.
+
+Changing a language keeps the title and episode you picked. A subtitle file in a
+language that you did not change stays, and the other step takes the best file in
+the new language. If there is none, AI translates, or the app reads the screen.
+Swapping the pair swaps the files. With no title picked, the last search runs
+again.
 
 The OCR language follows the source language.
 

@@ -45,13 +45,8 @@ class SearchBody(BaseModel):
     correlationId: str | None = None
 
 
-class HydrateEpisodeBody(BaseModel):
-    workId: str
-    title: str
-    season: int
-    episode: int
-    clientEventId: str | None = None
-    correlationId: str | None = None
+class FindFilesBody(BaseModel):
+    matchId: str
 
 
 class HydrateSeasonBody(BaseModel):
@@ -60,6 +55,10 @@ class HydrateSeasonBody(BaseModel):
     season: int
     clientEventId: str | None = None
     correlationId: str | None = None
+
+
+class HydrateEpisodeBody(HydrateSeasonBody):
+    episode: int
 
 
 class ClientLogBody(BaseModel):
@@ -257,6 +256,13 @@ class OverlayServer:
                 raise HTTPException(status_code=409, detail=str(exc)) from exc
             except SubtitleSourceError as exc:
                 raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        @self.app.post("/api/search/files")
+        async def api_find_files(body: FindFilesBody) -> dict[str, object]:
+            try:
+                return await self.controller.find_files(body.matchId)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         @self.app.post("/api/search/episode")
         async def api_hydrate_episode(body: HydrateEpisodeBody) -> dict[str, object]:

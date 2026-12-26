@@ -509,3 +509,42 @@ def test_a_remake_is_another_film():
     found = result("a", "ja", season=None, episode=None, parent_title=None, title="Paper Lanterns")
     assert result_belongs_to_match(found, film)
     assert not result_belongs_to_match(replace(found, year=1960), film)
+
+
+async def test_files_are_searched_only_in_a_language_that_has_none(tmp_path):
+    controller = editor_server(tmp_path).controller
+    english = replace(result("english", "en"), match_id="episode")
+    controller._search_catalog = AggregatedSearchCatalog(matches=[EPISODE], results=[english])
+    search = AsyncMock(
+        return_value=AggregatedSearchCatalog(
+            matches=[], results=[result("next-episode", "ja", episode=3), result("found", "ja")]
+        )
+    )
+    controller._aggregator = SimpleNamespace(search_catalog=search)
+    controller._state.source_language, controller._state.target_language = "en", "ja"
+
+    found = await controller.find_files("episode")
+
+    assert search.await_args.args == ("Paper Lanterns S01E02", "en,ja")
+    assert [item["resultId"] for item in found["search_results"]] == ["english", "found"]
+
+    # Reversing the pair needs no other file.
+    controller._state.source_language, controller._state.target_language = "ja", "en"
+    await controller.find_files("episode")
+    search.assert_awaited_once()
+    with pytest.raises(ValueError, match="not found"):
+        await controller.find_files("elsewhere")
+
+
+async def test_files_found_in_languages_changed_meanwhile_are_left_out(tmp_path):
+    controller = editor_server(tmp_path).controller
+    controller._search_catalog = AggregatedSearchCatalog(matches=[EPISODE], results=[])
+
+    async def search(*_args):
+        await controller.save_config_payload({"languages": {"source": "en", "target": "fr"}})
+        return AggregatedSearchCatalog(matches=[], results=[result("late", "ja")])
+
+    controller._aggregator = SimpleNamespace(search_catalog=search)
+    controller._state.source_language, controller._state.target_language = "en", "ja"
+
+    assert (await controller.find_files("episode"))["search_results"] == []

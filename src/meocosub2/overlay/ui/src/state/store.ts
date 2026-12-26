@@ -31,6 +31,8 @@ export interface UIState {
   sourceInspection: SourceInspection | null;
   /** The target step waits on this: the list it shows depends on the answer. */
   inspectingSource: boolean;
+  /** The picked title's files are being looked up in newly chosen languages. */
+  findingFiles: boolean;
   cursorIndex: number;
   /** Season/episode keys with a subtitle lookup in flight, for per-row progress. */
   hydrating: string[];
@@ -60,6 +62,7 @@ const initial: UIState = {
   selectedTargetId: null,
   sourceInspection: null,
   inspectingSource: false,
+  findingFiles: false,
   cursorIndex: -1,
   hydrating: [],
   browsingHistory: false,
@@ -149,7 +152,6 @@ class Store {
       sourceInspection: null,
       inspectingSource: false,
       cursorIndex: -1,
-      manualView: null,
     });
   };
 }

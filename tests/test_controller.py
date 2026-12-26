@@ -1101,7 +1101,7 @@ async def test_save_config_payload_updates_state_languages_and_persists_file(
     assert 'target = "fr"' in saved_text
 
 
-async def test_saving_a_language_change_clears_the_titles_it_invalidates(tmp_path: Path) -> None:
+async def test_saving_another_source_clears_the_titles_it_invalidates(tmp_path: Path) -> None:
     controller = make_controller(tmp_path / "config.toml")
     controller._search_catalog = AggregatedSearchCatalog(matches=[], results=[])
     controller._state.search_results = [{"resultId": "result-1", "matchId": "match-1"}]
@@ -1109,13 +1109,45 @@ async def test_saving_a_language_change_clears_the_titles_it_invalidates(tmp_pat
     controller._state.search_works = [{"workId": "work-1"}]
     controller._state.selected_feature_id = "match-1"
 
-    await controller.save_config_payload({"languages": {"source": "ja", "target": "en"}})
+    await controller.save_config_payload({"subtitleSources": {"subdl": {"apiKey": "other"}}})
 
     assert controller._search_catalog is None
     assert controller._state.search_results == []
     assert controller._state.search_matches == []
     assert controller._state.search_works == []
     assert controller._state.selected_feature_id is None
+
+
+async def test_a_language_change_keeps_the_titles_but_not_the_session(tmp_path: Path) -> None:
+    controller = make_controller(tmp_path / "config.toml")
+    catalog = AggregatedSearchCatalog(matches=[], results=[])
+    controller._search_catalog = catalog
+    controller._state.search_works = [{"workId": "work-1"}]
+    prepared = SimpleNamespace(session_id="old", used_translation=False, session_mode="x")
+    controller._state.prepared_session = prepared
+    controller._prepared_runtime = SimpleNamespace()
+
+    await controller.save_config_payload({"languages": {"source": "ja", "target": "en"}})
+
+    assert controller._search_catalog is catalog
+    assert controller._state.search_works == [{"workId": "work-1"}]
+    # The studio still shows it while the next one is prepared, but it cannot start.
+    assert controller._state.prepared_session is prepared
+    with pytest.raises(ValueError, match="Prepare a session"):
+        controller._ready_to_start("old", None)
+
+
+async def test_a_language_change_during_a_search_drops_what_it_found_so_far(
+    tmp_path: Path,
+) -> None:
+    controller = make_controller(tmp_path / "config.toml")
+    controller._search_catalog = AggregatedSearchCatalog(matches=[], results=[])
+    controller._state.status = "searching"
+
+    await controller.save_config_payload({"languages": {"source": "ja", "target": "en"}})
+
+    assert controller._search_catalog is None
+    assert controller._state.status == "idle"
 
 
 async def test_saving_an_overlay_change_keeps_the_current_search(tmp_path: Path) -> None:

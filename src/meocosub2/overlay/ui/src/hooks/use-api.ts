@@ -198,6 +198,9 @@ export const api = {
     correlationId?: string,
   ): Promise<SearchResponse> =>
     request("POST", "/api/search", { title, sourceLanguage, targetLanguage, correlationId }),
+  /** Look up a listed title's files in the languages now chosen. */
+  findFiles: (matchId: string) =>
+    request<BackendSnapshot>("POST", "/api/search/files", { matchId }),
   hydrateEpisode: (
     workId: string,
     title: string,

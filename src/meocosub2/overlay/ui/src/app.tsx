@@ -17,15 +17,16 @@ import { useAssetRepair } from "./hooks/use-asset-repair";
 import { useAutomaticStart } from "./hooks/use-automatic-start";
 import { useAppWebSocket } from "./hooks/use-ws";
 import { useKeybinds } from "./hooks/use-keybinds";
+import { useLanguageChange } from "./hooks/use-language-change";
 import { useViewportWidth } from "./hooks/use-viewport-width";
 import { useWatchHistory } from "./hooks/use-watch-history";
 import { isTauri, tauri } from "./hooks/use-tauri";
 import { displayName } from "./i18n/language-names";
+import { clientEventId, logClientEvent } from "./lib/client-log";
 import { historyAction, moveInHistory } from "./lib/watch-history";
 import { localizeError, setUiLanguage, t, useLocale } from "./i18n";
 import { store, useStore } from "./state/store";
 import {
-  applyLanguageChoice,
   derivePhase,
   episodeHydrateKey,
   mapResultsToSource,
@@ -42,22 +43,6 @@ import type { BackendConfig, PaletteTabId, Phase, TitleMediaFilter, WorkItem } f
 
 const COMPACT_PALETTE_TOP = 56;
 
-function clientEventId(prefix: string): string {
-  if (crypto.randomUUID) return `${prefix}-${crypto.randomUUID()}`;
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  const random = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `${prefix}-${random}`;
-}
-
-function logClientEvent(
-  event: string,
-  data: Record<string, unknown> = {},
-  correlationId?: string,
-): void {
-  void api.logClient({ event, correlationId, data }).catch(() => undefined);
-}
-
 export function App(): JSX.Element {
   useAppWebSocket();
   const snapshot = useStore((s) => s.snapshot);
@@ -70,6 +55,7 @@ export function App(): JSX.Element {
   const tab = useStore((s) => s.tab);
   const sourceInspection = useStore((s) => s.sourceInspection);
   const inspectingSource = useStore((s) => s.inspectingSource);
+  const findingFiles = useStore((s) => s.findingFiles);
   const titleMediaFilter = useStore((s) => s.titleMediaFilter);
   const selectedSeasonFilters = useStore((s) => s.selectedSeasonFilters);
   const selectedWorkId = useStore((s) => s.selectedWorkId);
@@ -88,7 +74,8 @@ export function App(): JSX.Element {
   const showSettings = settingsRequested && !!config;
   const phase: Phase = derivePhase(snapshot, showSettings ? "home" : null);
   const [searching, setSearching] = useState(false);
-  const [preparing, setPreparing] = useState(false);
+  const [preparingPicks, setPreparing] = useState(false);
+  const preparing = preparingPicks || findingFiles;
   const awaitingRegion = useRef<StartIntent | null>(null);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   // The first-launch screen stands in for the palette; asking for the palette
@@ -242,9 +229,14 @@ export function App(): JSX.Element {
   // is not on screen, and the row that read may add leads it. Left navigable,
   // Enter pressed twice quickly picked the source and then committed whichever
   // target happened to sit at index 0 behind the wait.
-  const targetListLength = inspectingSource ? 0 : targets.length;
-  const activeListLength =
-    tab === "titles" ? titleListLength : tab === "source" ? sources.length : targetListLength;
+  // The files of a title whose languages changed are not on screen either.
+  const listHint = findingFiles
+    ? t("Looking for subtitles…")
+    : tab === "target" && inspectingSource
+      ? t("Reading the source subtitles…")
+      : null;
+  const fileListLength = listHint ? 0 : (tab === "source" ? sources : targets).length;
+  const activeListLength = tab === "titles" ? titleListLength : fileListLength;
 
   // The saved preference is the backend's; this keeps the studio following it
   // when another window or a reload changes it.
@@ -315,95 +307,103 @@ export function App(): JSX.Element {
     inputRef.current?.focus();
   }, []);
 
-  const runSearch = useCallback(async (title: string): Promise<boolean> => {
-    if (!title.trim()) return false;
-    const current = store.get();
-    const sourceLanguage = current.config?.languages.source ?? current.snapshot?.source_language;
-    const targetLanguage = current.config?.languages.target ?? current.snapshot?.target_language;
-    const trimmedTitle = title.trim();
-    const correlationId = clientEventId("search");
-    lastSearchedQuery.current = trimmedTitle;
+  // These track lookups that belong to one search or language pair. Work ids are
+  // content-derived, so a re-search of the same title mints the same keys and a
+  // leftover one would leave a row of the new catalog marked busy.
+  const forgetLookups = useCallback((): number => {
     selectionIntent.current += 1;
     setPreparing(false);
-    const requestEpoch = ++searchEpoch.current;
-    searchAbort.current?.abort();
-    const ctrl = new AbortController();
-    searchAbort.current = ctrl;
-    let completeSearch!: () => void;
-    const completion = new Promise<void>((resolve) => {
-      completeSearch = resolve;
-    });
-    titleSearchCompletion.current = completion;
-    setSearching(true);
-    logClientEvent(
-      "ui.search.submitted",
-      {
-        title: trimmedTitle,
-        sourceLanguage,
-        targetLanguage,
-      },
-      correlationId,
-    );
-    // These keys track lookups belonging to the search being replaced. Work ids
-    // are content-derived, so a re-search of the same title mints the same keys
-    // and a leftover one would leave a row of the new catalog marked busy.
     hydrateInFlight.current.clear();
     seasonHydrationPromises.current.clear();
     lookedUpEpisodes.current.clear();
     episodeLookupIntents.current.clear();
-    store.set({
-      error: null,
-      cursorIndex: -1,
-      selectedWorkId: null,
-      expandedWorkId: null,
-      expandedSeasonNumber: null,
-      selectedEpisodeMatchId: null,
-      selectedSourceId: null,
-      selectedTargetId: null,
-      sourceInspection: null,
-      inspectingSource: false,
-      hydrating: [],
-      browsingHistory: false,
-    });
-    try {
-      const res = await api.search(trimmedTitle, sourceLanguage, targetLanguage, correlationId);
-      const fresh = await api.getState();
-      if (searchEpoch.current !== requestEpoch) return false;
-      store.set({ snapshot: fresh, config: fresh.config });
+    store.set({ hydrating: [], findingFiles: false });
+    searchEpoch.current += 1;
+    return searchEpoch.current;
+  }, []);
+
+  const runSearch = useCallback(
+    async (title: string): Promise<boolean> => {
+      if (!title.trim()) return false;
+      const current = store.get();
+      const sourceLanguage = current.config?.languages.source ?? current.snapshot?.source_language;
+      const targetLanguage = current.config?.languages.target ?? current.snapshot?.target_language;
+      const trimmedTitle = title.trim();
+      const correlationId = clientEventId("search");
+      lastSearchedQuery.current = trimmedTitle;
+      const requestEpoch = forgetLookups();
+      searchAbort.current?.abort();
+      const ctrl = new AbortController();
+      searchAbort.current = ctrl;
+      let completeSearch!: () => void;
+      const completion = new Promise<void>((resolve) => {
+        completeSearch = resolve;
+      });
+      titleSearchCompletion.current = completion;
+      setSearching(true);
       logClientEvent(
-        "ui.search.completed",
+        "ui.search.submitted",
         {
-          results: res.results.length,
-          matches: res.matches.length,
-          works: res.works.length,
-          warnings: res.warnings.length,
+          title: trimmedTitle,
+          sourceLanguage,
+          targetLanguage,
         },
         correlationId,
       );
-      return true;
-    } catch (err) {
-      if (searchEpoch.current === requestEpoch) {
-        store.set({ error: err instanceof Error ? err.message : String(err) });
-      }
-      logClientEvent(
-        "ui.search.failed",
-        {
-          error: err instanceof Error ? err.message : String(err),
-        },
-        correlationId,
-      );
-      return false;
-    } finally {
-      completeSearch();
-      if (titleSearchCompletion.current === completion) titleSearchCompletion.current = null;
-      if (searchAbort.current === ctrl) {
-        searchAbort.current = null;
-        if (backgroundSearchCount.current === 0) {
-          setSearching(false);
+      store.set({
+        error: null,
+        cursorIndex: -1,
+        selectedWorkId: null,
+        expandedWorkId: null,
+        expandedSeasonNumber: null,
+        selectedEpisodeMatchId: null,
+        selectedSourceId: null,
+        selectedTargetId: null,
+        sourceInspection: null,
+        inspectingSource: false,
+        browsingHistory: false,
+      });
+      try {
+        const res = await api.search(trimmedTitle, sourceLanguage, targetLanguage, correlationId);
+        const fresh = await api.getState();
+        if (searchEpoch.current !== requestEpoch) return false;
+        store.set({ snapshot: fresh, config: fresh.config });
+        logClientEvent(
+          "ui.search.completed",
+          {
+            results: res.results.length,
+            matches: res.matches.length,
+            works: res.works.length,
+            warnings: res.warnings.length,
+          },
+          correlationId,
+        );
+        return true;
+      } catch (err) {
+        if (searchEpoch.current === requestEpoch) {
+          store.set({ error: err instanceof Error ? err.message : String(err) });
+        }
+        logClientEvent(
+          "ui.search.failed",
+          {
+            error: err instanceof Error ? err.message : String(err),
+          },
+          correlationId,
+        );
+        return false;
+      } finally {
+        completeSearch();
+        if (titleSearchCompletion.current === completion) titleSearchCompletion.current = null;
+        if (searchAbort.current === ctrl) {
+          searchAbort.current = null;
+          if (backgroundSearchCount.current === 0) {
+            setSearching(false);
+          }
         }
       }
-    }
-  }, []);
+    },
+    [forgetLookups],
+  );
 
   const onQueryChange = useCallback((v: string) => {
     store.set({ query: v, cursorIndex: -1 });
@@ -1042,33 +1042,18 @@ export function App(): JSX.Element {
     });
   }, []);
 
-  const onChangeLang = useCallback(
-    async (type: "source" | "target", code: string) => {
-      const current = store.get().config;
-      if (!current) return;
-      const languages = applyLanguageChoice(current.languages, type, code);
-      logClientEvent("ui.language.changed", {
-        type,
-        code,
-        source: languages.source,
-        target: languages.target,
-      });
-      try {
-        const saved = await api.putConfig({ languages });
-        store.set({ config: saved });
-        store.resetSelection();
-        // Languages are part of the query, so the previous results no longer
-        // describe what was asked for. Ask again rather than leaving stale titles.
-        const previousQuery = lastSearchedQuery.current;
-        if (previousQuery) {
-          await runSearch(previousQuery);
-        }
-      } catch (err) {
-        store.set({ error: err instanceof Error ? err.message : String(err) });
-      }
-    },
-    [runSearch],
-  );
+  const searchAgain = useCallback(() => {
+    if (!lastSearchedQuery.current) return;
+    store.resetSelection();
+    void runSearch(lastSearchedQuery.current);
+  }, [runSearch]);
+  const { saveSettings, chooseLanguage, titlesOutdated } = useLanguageChange({
+    searchEpoch,
+    forgetLookups,
+    searchAgain,
+    readSource: readChosenSource,
+    pickTarget: onPickTarget,
+  });
 
   const clearSession = useCallback(async () => {
     const correlationId = clientEventId("stop");
@@ -1144,14 +1129,15 @@ export function App(): JSX.Element {
   const onSelect = useCallback(() => {
     // Nothing on the target step answers Enter while the source is being read.
     // Falling through would search on a query that is only a list filter here.
-    if (tab === "target" && inspectingSource) return;
+    if (tab !== "titles" && listHint) return;
     if (tab === "titles" && history.shown && (cursorIndex >= 0 || !query.trim())) {
       const picked = historyAction(history.titles, cursorIndex);
       if (picked && !history.opening) void history.open(picked.title, picked.next);
       return;
     }
     const searchable = tab === "titles" || !episodeMatchId;
-    if (searchable && query.trim() && query.trim() !== lastSearchedQuery.current) {
+    const newSearch = query.trim() !== lastSearchedQuery.current || titlesOutdated();
+    if (searchable && query.trim() && newSearch) {
       void runSearch(query.trim());
       return;
     }
@@ -1196,7 +1182,7 @@ export function App(): JSX.Element {
     activeListLength,
     cursorIndex,
     history,
-    inspectingSource,
+    listHint,
     onHydrateEpisode,
     onPickEpisode,
     onPickSource,
@@ -1209,6 +1195,7 @@ export function App(): JSX.Element {
     tab,
     targets,
     titleNavRows,
+    titlesOutdated,
   ]);
 
   const onPrimaryConfirm = useCallback(() => {
@@ -1527,7 +1514,7 @@ export function App(): JSX.Element {
                 onClearSeasonFilters={onClearSeasonFilters}
                 sources={sources}
                 targets={targets}
-                inspectingSource={inspectingSource}
+                listHint={listHint}
                 selectedWorkId={selectedWorkId}
                 expandedWorkId={expandedWorkId}
                 expandedSeasonNumber={expandedSeasonNumber}
@@ -1571,7 +1558,7 @@ export function App(): JSX.Element {
                 onDismissError={dismissError}
                 preparing={preparing}
                 preparingReplacement={preparingReplacement}
-                onChangeLang={(type, code) => void onChangeLang(type, code)}
+                onChangeLang={(side, code) => void chooseLanguage(side, code)}
               />
             )}
           </div>
@@ -1633,6 +1620,7 @@ export function App(): JSX.Element {
       {config && (
         <SettingsView
           initialConfig={config}
+          onSave={saveSettings}
           preferredSection={preferredSettingsSection}
           repair={repair}
           onClose={closeSettings}

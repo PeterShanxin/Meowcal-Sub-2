@@ -1,6 +1,5 @@
 import { type JSX, useEffect, useRef, useState } from "react";
 import type { BackendConfig, EngineStatus } from "../../lib/types";
-import { api } from "../../hooks/use-api";
 import type { AssetRepair } from "../../hooks/use-asset-repair";
 import { isTauri } from "../../hooks/use-tauri";
 import { localizeError, t } from "../../i18n";
@@ -51,6 +50,7 @@ const FOCUSABLE_SELECTOR = [
 
 export function SettingsView({
   initialConfig,
+  onSave,
   onClose,
   open,
   engine,
@@ -61,6 +61,7 @@ export function SettingsView({
   syncing,
 }: {
   initialConfig: BackendConfig;
+  onSave: (config: BackendConfig) => Promise<BackendConfig>;
   onClose: () => void;
   open: boolean;
   engine: EngineStatus | null;
@@ -74,10 +75,7 @@ export function SettingsView({
   const { draft, setDraft, dirty, setDirty } = useSettingsDraft(initialConfig, open);
   const defaults = useDefaultConfig(open);
   const [saving, setSaving] = useState(false);
-  const [banner, setBanner] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [motionState, setMotionState] = useState<"hidden" | "open" | "closing">(
     open ? "open" : "hidden",
   );
@@ -200,7 +198,7 @@ export function SettingsView({
     setSaving(true);
     setBanner(null);
     try {
-      const next = await api.putConfig(draft);
+      const next = await onSave(draft);
       setDraft(next);
       setDirty(false);
       setBanner({ kind: "ok", text: t("Settings saved.") });

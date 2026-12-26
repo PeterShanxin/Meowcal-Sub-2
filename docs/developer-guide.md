@@ -315,7 +315,11 @@ a shell rebuild.
    carried translation before the Target list is shown, and starts the work every
    Target needs (see [Early preparation](#early-preparation)). If no source is
    configured or no title is found, **Translate on-screen subtitles** prepares
-   Path 4 directly with no catalog or file IDs.
+   Path 4 directly with no catalog or file IDs. Changing a language keeps the
+   catalog. `/api/search/files` then looks up the picked title in the languages
+   that have no file listed yet, and the studio prepares the session again with
+   the files that `ui/src/lib/language-change.ts` chooses. Other titles are looked
+   up when they are picked.
 5. **Download and validation.** Preparation loads the chosen files and
    checks each one (see [Subtitle checks and editing](#subtitle-checks-and-editing)).
 6. **Preparation.** With both files, the backend builds the source candidates

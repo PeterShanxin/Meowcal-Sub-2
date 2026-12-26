@@ -11,7 +11,7 @@ from typing import Literal
 from uuid import uuid4
 
 from meocosub2.bilingual import is_written_in, split_bilingual
-from meocosub2.languages import expand_search_languages, is_target, subtitle_code
+from meocosub2.languages import is_target, subtitle_code
 from meocosub2.models import (
     PreparedRuntime,
     PreparedSession,
@@ -75,9 +75,9 @@ def check_target(language: str, source_language: str) -> None:
 
 
 async def search_title(
-    aggregator: SubtitleSearchAggregator, match: AggregatedTitleMatch, language: str
+    aggregator: SubtitleSearchAggregator, match: AggregatedTitleMatch, languages: str
 ) -> list[AggregatedSubtitleResult]:
-    """Files for this title in `language`, listed under the match they belong to."""
+    """Files for this title in `languages`, listed under the match they belong to."""
     query = match.parent_title or match.title
     if match.season is not None and match.episode is not None:
         query = f"{query} S{match.season:02d}E{match.episode:02d}"
@@ -85,9 +85,7 @@ async def search_title(
         query = f"{query} {match.year}"
     try:
         async with asyncio.timeout(SEARCH_BUDGET_S):
-            found = await aggregator.search_catalog(
-                query, expand_search_languages(language, language)
-            )
+            found = await aggregator.search_catalog(query, languages)
     except Exception as error:
         logger.warning("Searching the new language failed (%s)", type(error).__name__)
         return []

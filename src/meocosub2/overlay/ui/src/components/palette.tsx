@@ -61,8 +61,8 @@ interface PaletteProps {
   sourceLang: string;
   targetLang: string;
   searching: boolean;
-  /** The chosen source is being read to see whether it answers itself. */
-  inspectingSource: boolean;
+  /** What the open file list is waiting for, in place of the list. */
+  listHint: string | null;
   searchStatusMessage: string | null;
   hydrating: string[];
   errorMessage: string | null;
@@ -116,7 +116,7 @@ export function Palette(props: PaletteProps): JSX.Element {
     sourceLang,
     targetLang,
     searching,
-    inspectingSource,
+    listHint,
     searchStatusMessage,
     hydrating,
     errorMessage,
@@ -438,7 +438,7 @@ export function Palette(props: PaletteProps): JSX.Element {
           </div>
         )}
         {tab === "source" &&
-          (hasSelectedEpisode ? (
+          (hasSelectedEpisode && !listHint ? (
             <SubList
               items={sources}
               selectedId={selectedSourceId}
@@ -446,16 +446,11 @@ export function Palette(props: PaletteProps): JSX.Element {
               onPick={onPickSource}
             />
           ) : (
-            <EmptyTab hint={t("Pick a title (and episode) first")} />
+            <EmptyTab hint={listHint ?? t("Pick a title (and episode) first")} />
           ))}
         {tab === "target" &&
-          (!hasSelectedEpisode ? (
-            <EmptyTab hint={t("Pick a title (and episode) first")} />
-          ) : inspectingSource ? (
-            // The chosen source may answer itself, and only reading it says so.
-            // Offering the list before the answer lands would invite a choice
-            // that the row about to appear at the top of it makes unnecessary.
-            <EmptyTab hint={t("Reading the source subtitles…")} />
+          (!hasSelectedEpisode || listHint ? (
+            <EmptyTab hint={listHint ?? t("Pick a title (and episode) first")} />
           ) : (
             <TargetList
               items={targets}

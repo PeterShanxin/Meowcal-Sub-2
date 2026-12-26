@@ -23,7 +23,6 @@ from meocosub2.gapfill import unanswered
 from meocosub2.language_catalog import language_catalog
 from meocosub2.languages import (
     expand_search_languages,
-    is_chinese_family,
     source_language_mode,
     source_result_matches_requested_language,
     subtitle_code,
@@ -47,6 +46,7 @@ from meocosub2.models import (
 from meocosub2.overlay.asset_repair import RepairReport, repair_assets
 from meocosub2.overlay.live_session import LiveSession
 from meocosub2.overlay.ocr_maintenance import install_ocr_language
+from meocosub2.overlay.search_inputs import languages_changed, search_warning, sources_changed
 from meocosub2.overlay.subtitle_downloads import SubtitleDownloads
 from meocosub2.overlay.subtitle_editor import (
     SaveEdits,
@@ -334,8 +334,11 @@ class GuiController:
         previous_config = self.config
         self.config = new_config
         self._aggregator = SubtitleSearchAggregator(new_config)
-        if _search_inputs_changed(previous_config, new_config):
+        if sources_changed(previous_config, new_config):
             self._clear_search_state()
+            await self._stop_prefill()
+        elif languages_changed(previous_config, new_config):
+            self._keep_titles()
             await self._stop_prefill()
         self._state.source_language = new_config.source_language
         self._state.target_language = new_config.target_language
@@ -370,6 +373,46 @@ class GuiController:
             self._state.status = "idle"
             self._state.progress = AppProgress()
             self._state.gap_fill = None
+
+    def _keep_titles(self) -> None:
+        """Keep what the last search found when only the languages change.
+
+        A title is the same one in every language. Only its files have to be
+        looked up again, and the session prepared from the old ones cannot start.
+        """
+        if self._search_catalog is None or self._state.status == "searching":
+            return self._clear_search_state()
+        # Lookups still running asked for the old languages.
+        self._active_search_id = uuid4().hex
+        self._start_generation += 1
+        self._prepare_owner = None
+        self._drop_comparison()
+        if self._sync_task is None or self._sync_task.done():
+            self._prepared_runtime = None
+            self._state.status = "idle"
+            self._state.progress = AppProgress()
+            self._state.gap_fill = None
+
+    async def find_files(self, match_id: str) -> dict[str, object]:
+        """List this title's files in the chosen languages, searching for missing ones."""
+        match = self._search_catalog.find_match(match_id) if self._search_catalog else None
+        if match is None:
+            raise ValueError("Selected title was not found in the current search matches.")
+        source, target = self._state.source_language, self._state.target_language
+        if not all(self._results_in(match.id, language) for language in (source, target)):
+            await self._list_files(match, expand_search_languages(source, target))
+        return self.state_snapshot()
+
+    async def _list_files(self, match: AggregatedTitleMatch, languages: str) -> bool:
+        """Search for this title's files, unless a later search takes over meanwhile."""
+        catalog, search_id = self._search_catalog, self._active_search_id
+        found = await search_title(self._aggregator, match, languages)
+        replaced = self._search_catalog is not catalog or self._active_search_id != search_id
+        if catalog is None or replaced:
+            return False
+        list_found(catalog.results, found)
+        self._state.search_results = [*map(search_result_payload, catalog.results)]
+        return True
 
     async def search(self, request: SearchRequest) -> dict[str, object]:
         request = replace(
@@ -498,7 +541,7 @@ class GuiController:
                 if self._state.status == "searching":
                     self._state.status = "idle"
                     self._state.progress = AppProgress()
-                    self._state.warning_message = _search_warning_message(request, catalog.warnings)
+                    self._state.warning_message = search_warning(request, catalog.warnings)
             await self._emit_app_state()
             log_event(
                 "search.completed",
@@ -1915,16 +1958,13 @@ class GuiController:
         self, language: str, feature_id: str | None
     ) -> AggregatedSubtitleResult | None:
         """The best file for the title being watched, searching if none is known yet."""
-        catalog = self._search_catalog
-        match = catalog.find_match(feature_id) if catalog else None
-        if catalog is None or match is None:
+        match = self._search_catalog.find_match(feature_id) if self._search_catalog else None
+        if match is None:
             return None
-        if not self._candidate_results_for_feature(match.id, language, 1):
-            found = await search_title(self._aggregator, match, language)
-            if self._search_catalog is not catalog:
-                return None
-            list_found(catalog.results, found)
-            self._state.search_results = [*map(search_result_payload, catalog.results)]
+        known = self._candidate_results_for_feature(match.id, language, 1)
+        languages = expand_search_languages(language, language)
+        if not known and not await self._list_files(match, languages):
+            return None
         return next(iter(self._candidate_results_for_feature(match.id, language, 1)), None)
 
     def _catalog_result(self, result_id: str | None) -> AggregatedSubtitleResult | None:
@@ -2032,33 +2072,6 @@ def _running_message(runtime: PreparedRuntime) -> str:
     return "Matching downloaded subtitles."
 
 
-def _search_inputs_changed(previous: AppConfig, current: AppConfig) -> bool:
-    """Whether a config change invalidates the results of the last search."""
-    return (
-        previous.source_language,
-        previous.target_language,
-        previous.opensubtitles_enabled,
-        previous.opensubtitles_api_key,
-        previous.subdl_enabled,
-        previous.subdl_api_key,
-        previous.assrt_enabled,
-        previous.assrt_token,
-        previous.tmdb_api_key,
-        previous.tmdb_merge_enabled,
-    ) != (
-        current.source_language,
-        current.target_language,
-        current.opensubtitles_enabled,
-        current.opensubtitles_api_key,
-        current.subdl_enabled,
-        current.subdl_api_key,
-        current.assrt_enabled,
-        current.assrt_token,
-        current.tmdb_api_key,
-        current.tmdb_merge_enabled,
-    )
-
-
 def _should_hydrate_season_neighbors(work: AggregatedWork | None, season: int) -> bool:
     if work is None or season <= 0:
         return False
@@ -2071,21 +2084,3 @@ def _should_hydrate_season_neighbors(work: AggregatedWork | None, season: int) -
         if episode.episode is not None and episode.match_id.startswith("skeleton:")
     ]
     return len(skeletons) > 1
-
-
-def _search_warning_message(request: SearchRequest, warnings: list[str]) -> str:
-    normalized_warnings = [warning.strip() for warning in warnings if warning and warning.strip()]
-    if not normalized_warnings:
-        return ""
-    if not is_chinese_family(request.source_language):
-        return "; ".join(normalized_warnings[:3])
-
-    rewritten: list[str] = []
-    for warning in normalized_warnings[:3]:
-        if warning == "ASSRT is disabled.":
-            rewritten.append("ASSRT is disabled, so Chinese subtitle coverage may be thin.")
-        elif warning == "ASSRT token is not configured.":
-            rewritten.append("ASSRT is not configured, so Chinese subtitle coverage may be thin.")
-        else:
-            rewritten.append(warning)
-    return "; ".join(rewritten)
