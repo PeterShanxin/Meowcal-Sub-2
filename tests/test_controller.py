@@ -444,12 +444,13 @@ async def test_prepare_auto_candidate_session_combines_source_and_target_warning
     tmp_path: Path, mocker
 ) -> None:
     controller = make_controller(tmp_path / "config.toml")
+    controller.config = replace(controller.config, source_language="zh")
     mocker.patch(
         "meocosub2.overlay.controller.engine.ensure_ready",
         new=AsyncMock(return_value="http://127.0.0.1:11436"),
     )
     source_path = tmp_path / "source.srt"
-    source_path.write_text("1\n00:00:01,000 --> 00:00:02,000\nhello there\n", encoding="utf-8")
+    source_path.write_text("1\n00:00:01,000 --> 00:00:02,000\n我們還在等他回來\n", encoding="utf-8")
     controller._search_catalog = AggregatedSearchCatalog(
         matches=[
             AggregatedTitleMatch(
@@ -486,7 +487,7 @@ async def test_prepare_auto_candidate_session_combines_source_and_target_warning
         ],
     )
     controller._state.title = "Fate/strange Fake"
-    controller._state.source_language = "zht"
+    controller._state.source_language = "zh"
     controller._state.target_language = "en"
     controller._state.search_matches = [
         {"id": "match-1", "title": "Fate/strange Fake", "mediaType": "episode"}
@@ -496,7 +497,7 @@ async def test_prepare_auto_candidate_session_combines_source_and_target_warning
     await controller.prepare_session(mode="auto_candidates", feature_id="match-1")
 
     warning = controller.state_snapshot()["warning_message"]
-    assert "Chinese-family source subtitle candidates" in warning
+    assert "in Traditional Chinese" in warning
     assert "No target subtitle matched" in warning
 
 

@@ -132,7 +132,6 @@ def test_offer_claim_is_bound_to_current_prepared_session(tmp_path, monkeypatch)
         source_language="en",
         target_language="zh",
         resolved_source_language="en",
-        source_language_mode="exact",
         session_mode="ocr_fallback",
         used_translation=True,
     )
@@ -197,7 +196,6 @@ async def test_failed_download_warms_translation_for_pending_start_only(
         source_language="en",
         target_language="zh",
         resolved_source_language="en",
-        source_language_mode="exact",
         session_mode="ocr_fallback",
         used_translation=True,
     )

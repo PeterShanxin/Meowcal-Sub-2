@@ -326,7 +326,9 @@ a shell rebuild.
    budget and adds the result to the card.
 7. **Capture.** In the shell, **Start OCR and sync** opens the capture selector,
    and confirming a region starts the session. Browser mode starts with the saved
-   region. The backend resolves the OCR engine when the session starts.
+   region. The backend resolves the OCR engine when the session starts. With
+   Simplified Chinese as the source, a file whose text is Traditional brings the
+   Traditional reader; the saved language stays as it is.
 8. **Matching and display.** A source-file match locates Paths 1 and 3. Path 2
    compares translated screen captions with the target file. Once located, Paths
    1 and 2 use the same timed display. Path 3 joins it when the generated track

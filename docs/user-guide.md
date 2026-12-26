@@ -99,7 +99,9 @@ has two choices: **Simplified Chinese** (`zh`) and **Traditional Chinese**
 swaps the pair if the new source has a subtitle reader. Changing a language
 clears the current selection and runs the last search again.
 
-The OCR language follows the source language.
+The OCR language follows the source language. With **Simplified Chinese** chosen
+and a Traditional Chinese subtitle file, the screen is read as Traditional
+Chinese for that session.
 
 #### Translation targets (unreleased)
 
