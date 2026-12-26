@@ -891,6 +891,8 @@ export function App(): JSX.Element {
       },
       correlationId,
     );
+    const startedAt = performance.now();
+    let step = "prepare";
     try {
       await api.prepareSession({
         mode,
@@ -898,6 +900,7 @@ export function App(): JSX.Element {
         sourceResultId,
         targetResultId,
       });
+      step = "state";
       const fresh = await api.getState();
       if (selectionIntent.current !== intent) return;
       store.set({ snapshot: fresh, config: fresh.config });
@@ -910,6 +913,10 @@ export function App(): JSX.Element {
         "ui.session.prepare_failed",
         {
           error: err instanceof Error ? err.message : String(err),
+          cause: err instanceof Error && err.cause ? String(err.cause) : null,
+          step,
+          elapsedMs: Math.round(performance.now() - startedAt),
+          visibility: document.visibilityState,
         },
         correlationId,
       );

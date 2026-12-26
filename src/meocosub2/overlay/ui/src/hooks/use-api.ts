@@ -38,11 +38,13 @@ async function request<T>(
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, init);
-  } catch {
+  } catch (cause) {
     // The studio and its backend are the same install, so a request that never
     // left means the backend is down - "Failed to fetch" says nothing the reader
     // can act on.
-    throw new Error("Meowcal's backend is not responding. It may still be starting up.");
+    throw new Error("Meowcal's backend is not responding. It may still be starting up.", {
+      cause,
+    });
   }
   if (!res.ok) {
     let detail: string;
