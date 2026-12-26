@@ -309,6 +309,7 @@ export function App(): JSX.Element {
   const focusPalette = useCallback(() => {
     setFirstLaunchDismissed(true);
     inputRef.current?.focus();
+    inputRef.current?.scrollIntoView({ block: "nearest" });
   }, []);
 
   const runSearch = useCallback(async (title: string): Promise<boolean> => {
@@ -1408,6 +1409,11 @@ export function App(): JSX.Element {
         ref={backgroundRef}
         aria-hidden={settingsVisible}
         className={phase === "live" ? undefined : "studio-page"}
+        onScroll={(event) => {
+          event.currentTarget
+            .querySelector<HTMLElement>(".language-menu:popover-open")
+            ?.hidePopover();
+        }}
         style={{
           position: "absolute",
           inset: 0,

@@ -410,6 +410,7 @@ kbd[data-dim="true"] {
 
 @media (max-width: 640px) {
   .top-bar-detail,
+  .palette-action kbd,
   .palette-key-hints {
     display: none;
   }
