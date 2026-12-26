@@ -20,6 +20,7 @@
 - A short status beside the strip says when the subtitle file matches the video, with the title and episode, and when there is no match yet and AI translates the screen. The live controls keep showing it.
 - The strip no longer carries a **SUB** or **AI** mark. Lines from the local model stay in italics and slightly dimmer.
 - The capture selector keeps **Confirm** and **Cancel** on screen when the box is near an edge, and the studio window no longer grows a little each time a session stops. It also keeps its size when the video is on a display with another scale.
+- The app fits its window at every **Interface size**. At **Large**, the settings button and part of Settings were cut off.
 - When you watch in a browser with a subtitle file, subtitles keep time through a still picture with sound and through black scenes, and stop as soon as you pause, even on a black screen.
 - The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a faster or a backup source. Settings shows the size and the time left. If a later setup step fails, the downloaded model is kept.
 - Without a subtitle file, a caption that appears in two steps is treated as one line. Its first half can show for a moment, and the full translation replaces it at once.
@@ -56,6 +57,7 @@ See the [release notes](docs/releases/v0.5.0.md).
 - 字幕匹配上视频时，字幕条旁边会短暂显示片名和集数；暂时没匹配上、先由 AI 翻译屏幕文字时也会说明。之后在控制栏里随时能看到。
 - 字幕条上不再有“字幕”或“AI”角标。本地模型翻译的行仍然是斜体，颜色稍暗。
 - 框选靠近屏幕边缘时，**确认**和**取消**会留在屏幕内；停止同步后，工作室窗口也不会再每次变大一点，视频在另一块缩放不同的屏幕上时也一样。
+- 不管**界面大小**选哪一档，应用内容都会留在窗口里。以前选**大**，设置按钮和一部分设置会被挤出窗口。
 - 在浏览器里跟着字幕文件看片时，画面静止但有声音，或者整段黑屏，字幕都会继续按时间走；一按暂停就停住，黑屏时暂停也一样。
 - 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能换到更快的或备用的下载源。设置里会显示大小和剩余时间。后面的步骤失败时，已下载的模型会保留。
 - 没有字幕文件时，分两步出现的字幕会当成一句来翻译。前半句可能会先闪一下，整句译好就立刻换上。
