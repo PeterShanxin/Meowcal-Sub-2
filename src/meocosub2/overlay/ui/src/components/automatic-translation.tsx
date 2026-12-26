@@ -131,19 +131,21 @@ export function AccelerationSettings({
   };
   const blocked = working || syncing || cpuLocked || engine?.phase === "installing";
   return (
-    <section className="acceleration-settings" aria-label={t("Translation acceleration")}>
-      <h3>{t("Translation acceleration")}</h3>
-      <p>
-        {cpuLocked
-          ? t("Using CPU. Restart Meowcal Sub 2 to recalibrate.")
-          : profile?.selected
-            ? t("Calibrated device: {device}", { device: profile.selected.toUpperCase() })
-            : t("No saved performance calibration.")}
-      </p>
-      {syncing && !cpuLocked && (profile?.canDownload || profile?.canCalibrate) && (
-        <p>{t("Stop sync to change translation acceleration.")}</p>
-      )}
-      {error && <p role="alert">{localizeError(error)}</p>}
+    <section className="settings-row" aria-label={t("Translation acceleration")}>
+      <div className="settings-row-text">
+        <strong>{t("Translation acceleration")}</strong>
+        <small>
+          {cpuLocked
+            ? t("Using CPU. Restart Meowcal Sub 2 to recalibrate.")
+            : profile?.selected
+              ? t("Calibrated device: {device}", { device: profile.selected.toUpperCase() })
+              : t("No saved performance calibration.")}
+        </small>
+        {syncing && !cpuLocked && (profile?.canDownload || profile?.canCalibrate) && (
+          <small>{t("Stop sync to change translation acceleration.")}</small>
+        )}
+        {error && <small role="alert">{localizeError(error)}</small>}
+      </div>
       <div className="acceleration-actions">
         {profile?.canDownload && (
           <button type="button" disabled={blocked} onClick={() => void change("download")}>

@@ -2,16 +2,14 @@ import type { JSX } from "react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../hooks/use-api";
 import { localizeError, t } from "../i18n";
-import {
-  FONT_SIZE,
-  overlayChanges,
-  type PlateStyle,
-  readStyle,
-  TEXT_COLORS,
-  textColorIndex,
-  withBackground,
-} from "../lib/plate-style";
+import { overlayChanges, type PlateStyle, readStyle } from "../lib/plate-style";
 import { store } from "../state/store";
+import {
+  BackgroundControl,
+  OpacityControl,
+  TextColorControl,
+  TextSizeControl,
+} from "./plate-style-controls";
 
 // Long enough that a drag along a slider is saved once, where it ended.
 const SAVE_AFTER_MS = 350;
@@ -39,66 +37,24 @@ export function StylePanel({
     setStyle(next);
     writer.change(next);
   };
-  const chosen = textColorIndex(style);
 
   return (
     <div className="live-style">
-      <label className="live-style-row">
+      <div className="live-style-row">
         <span>{t("Text size")}</span>
-        <input
-          type="range"
-          min={Math.min(FONT_SIZE.min, style.fontSize)}
-          max={Math.max(FONT_SIZE.max, style.fontSize)}
-          value={style.fontSize}
-          onChange={(event) => change({ ...style, fontSize: Number(event.target.value) })}
-        />
-        <output>{style.fontSize}</output>
-      </label>
+        <TextSizeControl style={style} onChange={change} />
+      </div>
       <fieldset className="live-style-row">
         <legend>{t("Text color")}</legend>
-        {TEXT_COLORS.map((color, index) => {
-          const name = t(color.names[style.light ? 1 : 0]);
-          const value = style.light ? color.light : color.dark;
-          return (
-            <button
-              type="button"
-              key={color.dark}
-              className="live-style-color"
-              title={name}
-              aria-label={name}
-              aria-pressed={index === chosen}
-              onClick={() => change({ ...style, textColor: value })}
-            >
-              <span style={{ background: value }} />
-            </button>
-          );
-        })}
-        {chosen < 0 && <span className="live-style-custom">{t("Custom")}</span>}
+        <TextColorControl style={style} onChange={change} />
       </fieldset>
-      <label className="live-style-row">
+      <div className="live-style-row">
         <span>{t("Opacity")}</span>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={5}
-          value={style.opacity}
-          onChange={(event) => change({ ...style, opacity: Number(event.target.value) })}
-        />
-        <output>{style.opacity}%</output>
-      </label>
+        <OpacityControl style={style} onChange={change} />
+      </div>
       <fieldset className="live-style-row">
         <legend>{t("Background")}</legend>
-        {[false, true].map((light) => (
-          <button
-            type="button"
-            key={String(light)}
-            aria-pressed={style.light === light}
-            onClick={() => change(withBackground(style, light))}
-          >
-            {light ? t("Light") : t("Dark")}
-          </button>
-        ))}
+        <BackgroundControl style={style} onChange={change} />
       </fieldset>
       <div className="live-style-row">
         {onResetPlate && (

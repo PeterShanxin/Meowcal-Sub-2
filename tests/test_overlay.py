@@ -205,3 +205,17 @@ def test_app_websocket_receives_initial_state_and_subtitle_events(tmp_path: Path
     # The plate needs to know whether a line came from the subtitle file or
     # from the local model, so it can show the second one as provisional.
     assert subtitle_event == {"type": "subtitle", "text": "hello", "source": "matched"}
+
+
+def test_the_default_config_is_what_a_new_install_starts_with(tmp_path: Path) -> None:
+    server = make_server(tmp_path / "config.toml")
+    with studio_client(server) as client:
+        saved = client.get("/api/config").json()
+        defaults = client.get("/api/config/defaults").json()
+        client.put("/api/config", json={"overlay": defaults["overlay"]})
+        restored = client.get("/api/config").json()
+    assert saved["overlay"]["fontSize"] == 32
+    assert defaults["overlay"]["fontSize"] == restored["overlay"]["fontSize"] == 28
+    assert defaults["matching"] == {"fuzzyThreshold": 65, "windowSize": 30, "windowBackward": 5}
+    assert defaults["subtitleSources"]["opensubtitles"]["apiKey"] == ""
+    assert restored["subtitleSources"]["opensubtitles"]["apiKey"] == "test-key"
