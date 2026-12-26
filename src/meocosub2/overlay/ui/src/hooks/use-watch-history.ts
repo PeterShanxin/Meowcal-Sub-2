@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Phase, SourceItem, TargetItem, WatchedTitle, WorkItem } from "../lib/types";
-import { LOCAL_TRANSLATION_ID, SOURCE_TRANSLATION_ID } from "../state/mappers";
+import { LOCAL_TRANSLATION_ID, OCR_SOURCE_ID, SOURCE_TRANSLATION_ID } from "../state/mappers";
 import { store, useStore } from "../state/store";
 import { api } from "./use-api";
 
@@ -50,8 +50,10 @@ export interface WatchHistory {
 
 function destinationOf(title: WatchedTitle, workId: string, next: boolean): Destination {
   if (next && title.next) return { workId, matchId: null, ...title.next, files: null };
-  const files = title.sourceResultId && {
-    source: title.sourceResultId,
+  // A target file without a source file was watched with on-screen OCR.
+  const source = title.sourceResultId ?? (title.targetResultId && OCR_SOURCE_ID);
+  const files = source && {
+    source,
     target: title.targetResultId ?? LOCAL_TRANSLATION_ID,
   };
   const { matchId, season, episode } = title;
@@ -99,6 +101,8 @@ export function useWatchHistory(studio: Studio): WatchHistory {
     }
     store.set({
       browsingHistory: false,
+      // The search box then says that nothing was found.
+      ...(!workId && { query: title.query }),
       tab: "titles",
       titleMediaFilter: "all",
       selectedSeasonFilters: [],
@@ -149,10 +153,10 @@ export function useWatchHistory(studio: Studio): WatchHistory {
   }, [files, choosingSource, sources, targets, pickSource, pickTarget]);
 
   const watched = titles.find((title) => title.matchId === preparedMatchId);
-  const idle = works.length === 0 && !searching && !query.trim();
+  const idle = works.length === 0 && !searching;
   return {
     titles,
-    shown: titles.length > 0 && (browsing || idle),
+    shown: titles.length > 0 && !query.trim() && (browsing || idle),
     opening,
     upNext: phase === "prep" && !studio.preparingReplacement && watched?.next ? watched : null,
     browse: (shown) => store.set({ browsingHistory: shown, query: "", cursorIndex: -1 }),

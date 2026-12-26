@@ -1,6 +1,8 @@
 """The live controls' panels, in the page the shell clips."""
 
 import json
+import math
+import re
 from contextlib import contextmanager
 from unittest.mock import AsyncMock
 from urllib.parse import urljoin
@@ -25,12 +27,13 @@ OPEN = "window.view({ payload: { view: 'controls', leftCss: 0, upward: %s, panel
 
 
 @contextmanager
-def _live(tmp_path, language="en", upward=False, room=236):
+def _live(tmp_path, language="en", upward=False, room=236, size="default"):
     server = _prepared_server(tmp_path)
     server.controller._state.status = "running"
     server.controller.config.ui_language = language
     with _studio(server, 620, 44 + room) as page:
         page.add_init_script(SHELL)
+        page.add_init_script(f"localStorage.setItem('meocosub2.fontScale', '{size}')")
         page.goto(
             urljoin(page.url, f"/?token={TEST_TOKEN}&desktopLaunch=1"), wait_until="networkidle"
         )
@@ -75,6 +78,28 @@ def test_a_panel_opens_next_to_the_controls_and_shows_whole(tmp_path, language, 
                 "el => [...el.querySelectorAll('span, legend')].every(e => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).display === 'inline')"
             )
             assert bar.bounding_box() == before
+
+
+@pytest.mark.parametrize("upward", [False, True])
+@pytest.mark.parametrize(
+    ("size", "zoom"), [("compact", 0.88), ("comfortable", 1.12), ("large", 1.25)]
+)
+def test_the_controls_stay_where_the_shell_cuts_them_out(tmp_path, size, zoom, upward):
+    with _live(tmp_path, upward=upward, size=size) as (_, page):
+        expect(page.locator(".live-island")).to_have_attribute("data-upward", json.dumps(upward))
+        bar = {"x": 0, "y": 236 if upward else 0, "width": 620, "height": 44}
+        assert page.locator(".live-controls").bounding_box() == bar
+        stop = page.get_by_role("button", name="Stop sync").bounding_box()
+        assert stop["x"] + stop["width"] <= 620
+
+        status = page.locator(".live-controls-pill").bounding_box()
+        asked = [args for name, args in page.evaluate("window.calls") if args]
+        assert {"statusWidthCss": math.ceil(status["width"])} in asked
+
+        page.get_by_role("button", name="Style", exact=True).click()
+        page.get_by_role("button", name="More settings").click()
+        expect(page.get_by_role("dialog", name="Settings", exact=True)).to_be_visible()
+        assert float(page.evaluate("getComputedStyle(document.documentElement).zoom")) == zoom
 
 
 def test_a_panel_closes_when_the_viewer_goes_back_to_the_player(tmp_path):
@@ -193,3 +218,15 @@ def test_more_settings_opens_the_studio(tmp_path):
         page.get_by_role("button", name="More settings").click()
         page.wait_for_function("window.calls.some(([name]) => name === 'exit_live_mode')")
         assert dict(page.evaluate("window.calls"))["exit_live_mode"] == {"quietly": False}
+
+
+def test_settings_keep_the_languages_of_a_running_session(tmp_path):
+    with _live(tmp_path) as (_, page):
+        page.get_by_role("button", name="Style", exact=True).click()
+        page.get_by_role("button", name="More settings").click()
+        dialog = page.get_by_role("dialog", name="Settings", exact=True)
+        dialog.get_by_role("button", name="Translation", exact=True).click()
+        for side in ("Source", "Target"):
+            picker = dialog.get_by_role("button", name=re.compile(f"^{side} language: "))
+            expect(picker).to_be_disabled()
+        expect(dialog.get_by_text("Stop sync to change languages here.")).to_have_count(1)

@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import replace
+from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -294,6 +295,72 @@ async def test_the_last_choice_wins_and_a_stop_wins_over_both(
     with pytest.raises(RuntimeError, match="session changed"):
         await late
     assert controller.config.target_language == "ko"
+
+
+def provider(tmp_path: Path, found: list[AggregatedSubtitleResult], release: asyncio.Event):
+    """Answers every search with `found`, once released. No two searches score a file the same."""
+    scores = count()
+    path = tmp_path / "found.srt"
+    path.write_text(JAPANESE, encoding="utf-8")
+
+    async def search_catalog(*_args) -> AggregatedSearchCatalog:
+        await release.wait()
+        results = [replace(item, match_score=next(scores)) for item in found]
+        return AggregatedSearchCatalog(matches=[], results=results)
+
+    return SimpleNamespace(search_catalog=search_catalog, download=AsyncMock(return_value=path))
+
+
+@pytest.mark.parametrize("listed", [True, False])
+async def test_a_simplified_file_is_not_shown_as_traditional(
+    tmp_path, mocker, screen, translators, listed
+):
+    controller = (await running(tmp_path, mocker)).controller
+    simplified = result("simplified", "zh", match_id="episode")
+    controller._search_catalog.results.extend([simplified] if listed else [])
+    release = asyncio.Event()
+    release.set()
+    controller._aggregator = provider(tmp_path, [simplified], release)
+    await shows(controller, "你好世界")
+
+    answer = await controller.change_target_language("zht")
+
+    assert answer == {"language": "zht", "targetFileId": None, "usesFile": False}
+    await shows(controller, "zht:Hello world")
+    await controller.stop_session()
+
+
+async def test_a_language_chosen_twice_lists_its_file_once(tmp_path, mocker, screen, translators):
+    controller = (await running(tmp_path, mocker)).controller
+    release = asyncio.Event()
+    controller._aggregator = provider(tmp_path, [result("found", "ja")], release)
+    choices = [asyncio.create_task(controller.change_target_language("ja")) for _ in range(2)]
+    await asyncio.sleep(0.02)
+    release.set()
+    await asyncio.gather(*choices, return_exceptions=True)
+    assert [item["resultId"] for item in controller._state.search_results] == ["found"]
+    await controller.stop_session()
+
+
+async def test_going_back_before_the_change_is_ready_keeps_the_viewers_own_file(
+    tmp_path, mocker, screen, translators
+):
+    controller = (await running(tmp_path, mocker)).controller
+    controller._search_catalog.results.append(result("popular", "zh", match_id="episode"))
+    release = asyncio.Event()
+    controller._aggregator = provider(tmp_path, [], release)
+    await shows(controller, "你好世界")
+
+    left = asyncio.create_task(controller.change_target_language("ja"))
+    await asyncio.sleep(0.02)
+    answer = await controller.change_target_language("zh")
+    release.set()
+    with pytest.raises(RuntimeError, match="session changed"):
+        await left
+
+    assert answer["targetFileId"] == "target-1"
+    controller._aggregator.download.assert_not_awaited()
+    await controller.stop_session()
 
 
 async def test_the_old_language_stays_when_nothing_can_translate(

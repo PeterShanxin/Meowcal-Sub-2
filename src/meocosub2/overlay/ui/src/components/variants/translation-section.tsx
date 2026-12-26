@@ -51,10 +51,14 @@ export function TranslationSection({
           <SettingsRow
             key={side}
             label={side === "source" ? t("Source language") : t("Target language")}
+            detail={
+              syncing && side === "source" ? t("Stop sync to change languages here.") : undefined
+            }
           >
             <LanguagePicker
               side={side}
               settings
+              disabled={syncing}
               pair={draft.languages}
               onChoose={(code) =>
                 update((config) => chooseDraftLanguage(config, sources, side, code))

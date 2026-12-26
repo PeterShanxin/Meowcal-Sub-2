@@ -1,3 +1,10 @@
+/* The shell cuts these controls out at their default size. This also holds before
+ * the status is measured, which an effect of the controls would come too late for. */
+:root:has(.live-island) {
+  /* biome-ignore lint/complexity/noImportantStyles: the interface size is an inline style */
+  zoom: 1 !important;
+}
+
 /* The window has room for the largest panel; the shell uncovers what is in use. */
 .live-island {
   position: absolute;
