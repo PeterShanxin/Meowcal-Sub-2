@@ -243,6 +243,7 @@ The [November 2026 maintainability review](reviews/2026-11-20-maintainability.zh
 | OCR engine selection and passes | `src/meocosub2/capture.py`, `src/meocosub2/native_ocr.py` |
 | Capture loop and session strategies | `src/meocosub2/sync.py` |
 | What the viewer is told about the match | `src/meocosub2/match_status.py` |
+| The look of the line on the plate, which follows that status | `src/meocosub2/plate.py` |
 | Path 2 screen translations and target-file position | [target_follower.py](../src/meocosub2/target_follower.py) |
 | Path 3 current and background translations, completion and handoff | [source_track.py](../src/meocosub2/source_track.py), [live_translation.py](../src/meocosub2/live_translation.py) |
 | Names kept the same in Paths 2 and 4 | `src/meocosub2/names/`, [live_translation.py](../src/meocosub2/live_translation.py) |
@@ -298,7 +299,10 @@ a shell rebuild.
 1. **Search.** The studio posts the query and the language pair. The aggregator
    asks each enabled provider at the same time and publishes an interim catalog
    when each provider finishes. A disabled or unconfigured provider adds a
-   warning, not results.
+   warning, not results. A provider's complete answer is reused for 30 minutes
+   for the same query and languages, until a subtitle source or TMDb setting
+   changes. An answer with a warning or no files is not kept. An older answer is
+   shown until the new one arrives and stands in for a provider that fails.
 2. **Language parsing.** Each adapter maps its own language data to internal
    codes: `zh` is Simplified Chinese and `zht` is Traditional Chinese.
    OpenSubtitles uses `zh-cn`/`zh-tw` on the wire. SubDL buckets are normalized
@@ -326,7 +330,9 @@ a shell rebuild.
    budget and adds the result to the card.
 7. **Capture.** In the shell, **Start OCR and sync** opens the capture selector,
    and confirming a region starts the session. Browser mode starts with the saved
-   region. The backend resolves the OCR engine when the session starts.
+   region. The backend resolves the OCR engine when the session starts. With
+   Simplified Chinese as the source, a file whose text is Traditional brings the
+   Traditional reader; the saved language stays as it is.
 8. **Matching and display.** A source-file match locates Paths 1 and 3. Path 2
    compares translated screen captions with the target file. Once located, Paths
    1 and 2 use the same timed display. Path 3 joins it when the generated track
@@ -401,6 +407,9 @@ source and target files must belong to the chosen title before any download.
 A newer choice or search supersedes earlier work, including its progress,
 errors and idle translation. Inspection, preparation and comparison share a
 single download per result within the search. A failed download can be retried.
+`files.json` in the download folder remembers which file each result became, for
+30 days after it was last chosen and at most 300 files, so a later search or a
+restart downloads nothing again. A file without subtitles in it is not kept.
 The studio preserves a bilingual file's carried translation when catalog
 enrichment identifies the same title under a new ID.
 
@@ -429,7 +438,8 @@ The source matcher compares normalized OCR text with source cues using fuzzy
 text matching. A strong text hit is sufficient. For a locked candidate with a
 ready BGE embedding index, weaker reads can also be matched by meaning. The
 index is optional. A seek outside the expected window needs stronger evidence
-than an ordinary nearby match. See [the matcher](../src/meocosub2/matcher.py)
+than an ordinary nearby match. Chinese is compared in Simplified characters on
+both sides, converted by Windows. See [the matcher](../src/meocosub2/matcher.py)
 and [the capture loop](../src/meocosub2/sync.py).
 
 An anchor unconfirmed for 90 seconds is dropped and its plate

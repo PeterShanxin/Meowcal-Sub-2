@@ -55,7 +55,6 @@ export interface BackendPreparedSession {
   source_language: string;
   target_language: string;
   resolved_source_language: string;
-  source_language_mode: "exact" | "family_fallback";
   session_mode: "subtitle_pair" | "ocr_fallback" | "auto_candidates";
   target_match_mode:
     | "subtitle_file"

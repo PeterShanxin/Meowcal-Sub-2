@@ -71,9 +71,11 @@ async def _catalog(self, query, languages):
 
 
 @contextlib.contextmanager
-def _studio(app, width, height, locale="en-US"):
+def _studio(app, width, height, locale="en-US", *, scrollbars=False):
     with running_studio(app) as url, sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(
+            ignore_default_args=["--hide-scrollbars"] if scrollbars else []
+        )
         try:
             page = browser.new_page(viewport={"width": width, "height": height}, locale=locale)
             page.set_default_timeout(7000)
@@ -1098,6 +1100,81 @@ def test_up_arrow_with_more_subtitles_than_titles(search_server, monkeypatch, ta
         assert errors == []
 
 
+@pytest.fixture
+def ready_page(search_server, monkeypatch):
+    async def catalog(self, query, languages):
+        movies = [_match(str(i), f"Lantern {i}", "movie") for i in range(8)]
+        return ProviderSearchCatalog(
+            matches=movies,
+            results=[
+                _result(movie, f"{movie.title}.{lang}.srt", lang)
+                for movie in movies
+                for lang in ("en", "zh")
+            ],
+        )
+
+    monkeypatch.setattr(SubdlProvider, "search_catalog", catalog)
+    with _studio(search_server, 1024, 600) as page:
+        search = _search(page, "Lantern")
+        page.get_by_text("Lantern 1", exact=True).click()
+        page.get_by_text("Lantern 1.en.srt").click()
+        page.get_by_text("Lantern 1.zh.srt").click()
+        expect(page.get_by_role("button", name="Start OCR and sync")).to_be_enabled()
+        page.get_by_role("button", name="Titles 8").click()
+        search.fill("Lantern ")
+        expect(page.locator(".work-row")).to_have_count(8)
+        yield page
+
+
+@pytest.mark.parametrize("key", ["ArrowDown", "Control+k"])
+def test_keyboard_brings_the_title_or_search_back_into_view(ready_page, key):
+    search = ready_page.locator('input[data-palette="true"]')
+    ready_page.get_by_role("button", name="Edit subtitles", exact=True).scroll_into_view_if_needed()
+    expect(search).to_be_focused()
+    expect(search).not_to_be_in_viewport()
+    ready_page.keyboard.press(key)
+    target = search if key == "Control+k" else ready_page.locator('.work-row[data-focused="true"]')
+    expect(target).to_be_in_viewport(ratio=1)
+
+
+def test_pending_page_scroll_keeps_the_language_menu_open(ready_page):
+    source = ready_page.get_by_role("button", name="Source language: EN", exact=True)
+    # Mouseup and click run together, before the browser delivers the scroll event.
+    source.evaluate("""button => {
+        const page = button.closest(".studio-page");
+        button.addEventListener("mouseup", () => {
+            page.addEventListener("scroll", () => { window.pageScrolled = true; }, {once: true});
+            page.scrollBy(0, 8);
+        }, {once: true});
+    }""")
+    source.click()
+    ready_page.wait_for_function("window.pageScrolled")
+    expect(ready_page.locator(".language-menu:popover-open")).to_be_visible()
+
+
+def test_scrolling_the_page_closes_the_language_menu(ready_page):
+    source = ready_page.get_by_role("button", name="Source language: EN", exact=True)
+    source.click()
+    menu = ready_page.locator(".language-menu:popover-open")
+    expect(menu).to_be_visible()
+    ready_page.mouse.move(20, 300)
+    ready_page.mouse.wheel(0, 600)
+    expect(source).not_to_be_in_viewport()
+    expect(menu).to_be_hidden()
+
+
+def test_large_start_button_fits_the_narrow_palette(search_server):
+    search_server.controller.config.subdl_api_key = ""
+    with _studio(search_server, 320, 600, scrollbars=True) as page:
+        page.evaluate("localStorage.setItem('meocosub2.fontScale', 'large')")
+        page.goto(f"{page.url.split('?')[0]}?token={TEST_TOKEN}")
+        page.get_by_role("button", name="Translate on-screen subtitles").click()
+        start = page.get_by_role("button", name="Start OCR and sync")
+        expect(start).to_be_enabled()
+        start.scroll_into_view_if_needed()
+        expect(start).to_be_in_viewport(ratio=1)
+
+
 def test_a_narrow_window_keeps_the_prepared_session_usable(search_server):
     with _studio(search_server, 390, 844) as page:
         _search(page, "Paper")
@@ -1232,6 +1309,43 @@ def test_match_status_fits_the_pill_and_the_live_controls(tmp_path, language):
         assert seen["x"] + seen["width"] <= status["x"] + status["width"]
         stop = page.locator(".live-controls-stop").bounding_box()
         assert stop["x"] + stop["width"] <= 620 - 8
+
+
+def test_each_match_is_announced_and_losing_the_place_is_not(tmp_path):
+    server = _prepared_server(tmp_path)
+    state = server.controller._state
+    state.status, state.subtitle_match = "running", "matching"
+    with _studio(server, 620, 44) as page:
+        page.add_init_script(
+            """window.asked = 0;
+            window.__TAURI__ = {
+              core: { invoke: async (command, args) => {
+                if (command === "peek_live_controls" && args.statusWidthCss) window.asked += 1;
+                return null;
+              } },
+              event: { listen: async () => () => {} },
+            };"""
+        )
+        sent = []
+        page.route_web_socket("**/ws/app*", sent.append)
+        page.goto(urljoin(page.url, f"/?token={TEST_TOKEN}&desktopLaunch=1"))
+        page.wait_for_function("window.asked === 1")
+
+        def report(match):
+            state.subtitle_match = match
+            message = {"type": "state", "state": server.controller.state_snapshot()}
+            sent[-1].send(json.dumps(message))
+
+        status = page.locator(".live-controls-status")
+        for match, label, asked in (
+            ("matched", "Matched", 2),
+            ("matching", "Matching subtitles", 2),
+            ("matched", "Matched", 3),
+        ):
+            report(match)
+            expect(status).to_contain_text(label)
+            page.wait_for_timeout(50)
+            assert page.evaluate("window.asked") == asked, match
 
 
 @pytest.mark.parametrize("language", ["en", "zh-CN"])
@@ -1433,6 +1547,39 @@ def test_a_line_stays_on_the_plate_until_the_viewer_lets_go_of_it(search_server)
         page.wait_for_function("window.fits.at(-1) === null")
 
 
+def test_the_strip_goes_at_once_when_its_line_ends(search_server):
+    sent = []
+    with _studio(search_server, 900, 500) as page:
+        page.route_web_socket("**/ws/app*", sent.append)
+        page.goto(urljoin(page.url, f"/overlay?token={TEST_TOKEN}"))
+        # A fade this slow is still near its start when the page is read.
+        sent[-1].send(json.dumps({"type": "style", "style": {"animationMs": 20000}}))
+        sent[-1].send(json.dumps({"type": "subtitle", "text": "你好", "source": "matched"}))
+        plate = page.locator("#plate")
+        expect(plate).to_have_text("你好")
+        plate.evaluate("el => el.getAnimations().forEach((fade) => fade.finish())")
+        expect(plate).to_have_css("opacity", "1")
+        sent[-1].send(json.dumps({"type": "subtitle", "text": "", "source": "matched"}))
+        expect(plate).to_have_class("plate is-empty")
+        assert plate.evaluate("el => getComputedStyle(el).opacity") == "0"
+
+
+def test_the_strip_shows_only_lines_with_something_to_read(search_server):
+    sent = []
+    with _studio(search_server, 900, 500) as page:
+        page.route_web_socket("**/ws/app*", sent.append)
+        page.goto(urljoin(page.url, f"/overlay?token={TEST_TOKEN}"))
+        plate = page.locator("#plate")
+        for blank in [" ", "\u200b", "\ufeff\n\u200e", "\u3164", "\u2800", "-", "……", "？！"]:
+            for text, name in [("好", "plate"), (blank, "plate is-empty")]:
+                sent[-1].send(json.dumps({"type": "subtitle", "text": text, "source": "matched"}))
+                expect(plate, repr(blank)).to_have_class(name)
+        for text in ["7", "♪", "ดี", "- 走吧\n- ……"]:
+            sent[-1].send(json.dumps({"type": "subtitle", "text": text, "source": "matched"}))
+            expect(page.locator("#line")).to_have_text(text)
+            expect(plate).to_have_class("plate")
+
+
 @pytest.mark.parametrize(
     ("start", "end"),
     [
@@ -1516,7 +1663,47 @@ def test_an_update_started_in_settings_keeps_its_progress_and_can_be_retried(sea
         expect(prompt.get_by_text("Could not download the update.")).to_have_count(0)
 
 
-@pytest.mark.parametrize("size", ["compact", "large"])
+INTERFACE_SIZES = ["compact", "default", "comfortable", "large"]
+
+
+@pytest.mark.parametrize("size", INTERFACE_SIZES)
+@pytest.mark.parametrize(
+    "locale,open_palette,translate,start",
+    [
+        ("zh-CN", "打开命令面板", "翻译屏幕上的字幕", "开始识别并同步"),
+        ("en-US", "Open command palette", "Translate on-screen subtitles", "Start OCR and sync"),
+    ],
+    ids=["zh-CN", "en-US"],
+)
+def test_home_buttons_are_reachable_in_a_short_window(
+    search_server, size, locale, open_palette, translate, start
+):
+    def click_visible_button(name):
+        button = page.get_by_role("button", name=name)
+        button.scroll_into_view_if_needed()
+        box = button.bounding_box()
+        assert box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"], (
+            name,
+            box,
+        )
+        assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"]
+        button.click()
+
+    search_server.controller.config.capture_region = [0, 0, 0, 0]
+    search_server.controller.config.subdl_api_key = ""
+    with _studio(search_server, 1024, 600, locale) as page:
+        page.evaluate("size => localStorage.setItem('meocosub2.fontScale', size)", size)
+        page.goto(f"{page.url.split('?')[0]}?token={TEST_TOKEN}")
+        click_visible_button(open_palette)
+        click_visible_button(translate)
+        expect(page.get_by_role("button", name=start)).to_be_enabled()
+        page.set_viewport_size({"width": 1024, "height": 220})
+        page.evaluate("window.__TAURI__ = {core: {invoke: cmd => { window.command = cmd }}}")
+        click_visible_button(start)
+        assert page.evaluate("window.command") == "open_area_selector"
+
+
+@pytest.mark.parametrize("size", INTERFACE_SIZES)
 @pytest.mark.parametrize("width", [1024, 1440])
 def test_the_studio_fits_its_window_at_every_interface_size(search_server, size, width):
     def inside(locator):

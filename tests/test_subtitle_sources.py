@@ -11,6 +11,7 @@ from meocosub2.errors import SubtitleSourceError
 from meocosub2.languages import expand_search_languages
 from meocosub2.subtitle_sources.aggregator import SubtitleSearchAggregator
 from meocosub2.subtitle_sources.assrt import AssrtProvider
+from meocosub2.subtitle_sources.provider_availability import CONNECT_FAILURES_BEFORE_SKIP
 from meocosub2.subtitle_sources.subdl import SubdlProvider
 from meocosub2.subtitle_sources.types import (
     AggregatedWork,
@@ -2097,7 +2098,7 @@ async def test_an_unreachable_provider_is_not_dialled_on_every_later_search() ->
     for _ in range(4):
         await aggregator.search_catalog("Rick and Morty", "en")
 
-    assert unreachable.calls == aggregator_module.CONNECT_FAILURES_BEFORE_SKIP
+    assert unreachable.calls == CONNECT_FAILURES_BEFORE_SKIP
 
 
 @pytest.mark.asyncio

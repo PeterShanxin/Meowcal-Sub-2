@@ -3,3 +3,24 @@
   --view-width: calc(100vw / var(--ui-scale, 1));
   --view-height: calc(100dvh / var(--ui-scale, 1));
 }
+
+/* Only the studio content scrolls. The backdrop extends beyond the window. */
+.studio-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  align-items: start;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-padding-block: 16px;
+}
+
+.studio-header-compact {
+  display: flex;
+  flex-flow: row-reverse wrap;
+  align-items: flex-start;
+}
+
+.studio-header-compact .source-health-strip {
+  margin: 14px auto 0 20px;
+}

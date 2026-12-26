@@ -15,7 +15,13 @@ from meocosub2.config import AppConfig
 from meocosub2.errors import SubtitleSourceError
 from meocosub2.event_log import event_correlation, log_event
 from meocosub2.subtitle_sources.assrt import AssrtProvider
+from meocosub2.subtitle_sources.downloaded_files import DownloadedFiles
 from meocosub2.subtitle_sources.opensubtitles import OpenSubtitlesProvider
+from meocosub2.subtitle_sources.provider_availability import (
+    ProviderUnreachable,
+    provider_availability,
+)
+from meocosub2.subtitle_sources.recent_searches import RecentSearches, best_answer
 from meocosub2.subtitle_sources.season_skeleton import build_season_skeleton
 from meocosub2.subtitle_sources.subdl import SubdlProvider
 from meocosub2.subtitle_sources.tmdb import TMDbClient, TMDbSeries, poster_url_from_path
@@ -53,67 +59,6 @@ from meocosub2.subtitle_sources.utils import (
 #: unresponsive source used to hold the whole search open, so the user waited on
 #: the slowest provider even when the others had already answered.
 PROVIDER_SEARCH_DEADLINE_S = 20.0
-
-#: Failures to connect at all before a provider is left out of the next searches.
-CONNECT_FAILURES_BEFORE_SKIP = 2
-
-#: How long to leave it out before dialling it again.
-PROVIDER_SKIP_COOLDOWN_S = 300.0
-
-
-class ProviderAvailability:
-    """Stops dialling a provider whose host has just proved unreachable.
-
-    Browsing a series runs a lookup per season and per episode, and each one paid
-    the full connect timeout for a provider that could not be reached at all. Only
-    a failure to connect counts: an error response, a rate limit or a slow read all
-    mean the host is answering, so it is still worth asking.
-    """
-
-    def __init__(self) -> None:
-        self._failures: dict[str, int] = {}
-        self._skip_until: dict[str, float] = {}
-
-    def reset(self) -> None:
-        self._failures.clear()
-        self._skip_until.clear()
-
-    def should_skip(self, provider_code: str) -> bool:
-        until = self._skip_until.get(provider_code)
-        if until is None:
-            return False
-        if time.monotonic() >= until:
-            del self._skip_until[provider_code]
-            self._failures.pop(provider_code, None)
-            return False
-        return True
-
-    def record_success(self, provider_code: str) -> None:
-        self._failures.pop(provider_code, None)
-        self._skip_until.pop(provider_code, None)
-
-    def record_failure(self, provider_code: str, exc: Exception) -> None:
-        if not isinstance(exc, httpx.ConnectTimeout | httpx.ConnectError):
-            self._failures.pop(provider_code, None)
-            return
-        failures = self._failures.get(provider_code, 0) + 1
-        self._failures[provider_code] = failures
-        if failures >= CONNECT_FAILURES_BEFORE_SKIP:
-            self._skip_until[provider_code] = time.monotonic() + PROVIDER_SKIP_COOLDOWN_S
-
-
-provider_availability = ProviderAvailability()
-
-
-class ProviderUnreachable(Exception):
-    """Raised in place of dialling a provider that is in its skip window.
-
-    The label is added by the warning formatter, so it is left out here.
-    """
-
-    def __init__(self) -> None:
-        super().__init__("could not be reached.")
-
 
 PROVIDER_CHIP_LABELS = {
     "opensubtitles": "OpenSubtitles",
@@ -172,6 +117,8 @@ class SubtitleSearchAggregator:
         if tmdb_client is None and config.tmdb_api_key and config.tmdb_merge_enabled:
             tmdb_client = TMDbClient(config.tmdb_api_key)
         self._tmdb_client = tmdb_client
+        self.recent_searches = RecentSearches()
+        self._downloaded = DownloadedFiles()
 
     async def search_catalog(
         self,
@@ -183,8 +130,8 @@ class SubtitleSearchAggregator:
         ]
         | None = None,
     ) -> AggregatedSearchCatalog:
-        clean_title, query_year = split_query_year(query)
-        dispatch_query = _rewrite_query_alias(clean_title or query)
+        _, query_year = split_query_year(query)
+        dispatch_query = _dispatch_query(query)
         started = time.perf_counter()
         log_event(
             "aggregator.search.start",
@@ -206,44 +153,41 @@ class SubtitleSearchAggregator:
             catalogs_by_provider: dict[str, ProviderSearchCatalog] = {}
             errors: list[str] = []
             settled_codes: list[str] = []
+            codes = [provider.provider_code for provider in self.providers]
+            earlier = self.recent_searches.earlier(codes, dispatch_query, languages)
+
+            async def show() -> None:
+                known = earlier | catalogs_by_provider
+                ordered = [known[code] for code in codes if code in known]
+                interim = self._merge_catalogs(ordered, languages, query_year, dispatch_query)
+                # Succeeded and settled are reported separately: a provider that
+                # fails must drop off "waiting on..." without having answered.
+                await on_provider_update(list(catalogs_by_provider), list(settled_codes), interim)
+
             pending = set(tasks)
             try:
+                if earlier and on_provider_update is not None:
+                    await show()
                 while pending:
                     done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
                     for task in done:
                         provider = tasks[task]
+                        code = provider.provider_code
                         try:
-                            catalogs_by_provider[provider.provider_code] = task.result()
+                            catalogs_by_provider[code] = best_answer(code, task.result(), earlier)
                         except Exception as exc:
                             errors.append(_provider_error_warning(provider.provider_label, exc))
-                        settled_codes.append(provider.provider_code)
+                        settled_codes.append(code)
                         if on_provider_update is not None:
-                            ordered = [
-                                catalogs_by_provider[p.provider_code]
-                                for p in self.providers
-                                if p.provider_code in catalogs_by_provider
-                            ]
-                            interim = (
-                                self._merge_catalogs(ordered, languages, query_year, dispatch_query)
-                                if ordered
-                                else AggregatedSearchCatalog(matches=[], results=[])
-                            )
-                            # Succeeded and settled are reported separately: a provider
-                            # that fails is done (it must drop off "waiting on...") but
-                            # never appears in the interim results.
-                            await on_provider_update(
-                                list(catalogs_by_provider.keys()), list(settled_codes), interim
-                            )
+                            await show()
             finally:
                 for task in pending:
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
 
-        catalogs = [
-            catalogs_by_provider[p.provider_code]
-            for p in self.providers
-            if p.provider_code in catalogs_by_provider
-        ]
+        # What a source found before stands in when it cannot be reached now.
+        known = earlier | catalogs_by_provider
+        catalogs = [known[code] for code in codes if code in known]
         warnings = [w for catalog in catalogs for w in catalog.warnings]
 
         if not catalogs:
@@ -318,6 +262,10 @@ class SubtitleSearchAggregator:
         )
         return aggregated
 
+    def ask_again(self, query: str) -> None:
+        """Search the sources for this query the next time, even if it is recent."""
+        self.recent_searches.forget(_dispatch_query(query))
+
     def _tmdb_eager_limit(self, query: str, works: list[AggregatedWork]) -> int:
         if len(works) <= MAX_TMDB_EAGER_WORKS:
             return len(works)
@@ -332,6 +280,14 @@ class SubtitleSearchAggregator:
         languages: str,
         correlation_id: str | None,
     ) -> ProviderSearchCatalog:
+        if recent := self.recent_searches.get(provider.provider_code, query, languages):
+            log_event(
+                "provider.search.reused",
+                layer="backend",
+                correlation_id=correlation_id,
+                provider=provider.provider_code,
+            )
+            return recent
         if provider_availability.should_skip(provider.provider_code):
             log_event(
                 "provider.search.skipped",
@@ -378,11 +334,12 @@ class SubtitleSearchAggregator:
             warnings=len(catalog.warnings),
         )
         provider_availability.record_success(provider.provider_code)
+        self.recent_searches.keep(provider.provider_code, query, languages, catalog)
         return catalog
 
     async def download(self, result: AggregatedSubtitleResult) -> Path:
         provider = next(item for item in self.providers if item.provider_code == result.provider)
-        return await provider.download(result.provider_result)
+        return await self._downloaded.fetch(result, provider.download)
 
     def _provider(self, code: str) -> SubtitleSourceProvider | None:
         return next((item for item in self.providers if item.provider_code == code), None)
@@ -1430,6 +1387,11 @@ def _humanize_downloads(count: int) -> str:
         value = count / 1_000
         return f"{value:.1f}k DL".replace(".0k", "k")
     return f"{count} DL"
+
+
+def _dispatch_query(query: str) -> str:
+    """What the sources are asked for: the year only ranks their answers."""
+    return _rewrite_query_alias(split_query_year(query)[0] or query)
 
 
 def _rewrite_query_alias(query: str) -> str:

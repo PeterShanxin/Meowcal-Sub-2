@@ -82,6 +82,9 @@ export function LanguagePicker({
           const menu = popover.current;
           if (!menu) return;
           setQuery("");
+          // A scroll that positioned the button can reach the page after the menu opens.
+          const page = menu.closest(".studio-page");
+          if (page) menu.dataset.openScrollTop = String(page.scrollTop);
           // Both are measured in window pixels, and the menu is placed in the page's own.
           const scale = currentScale();
           const rect = event.currentTarget.getBoundingClientRect();

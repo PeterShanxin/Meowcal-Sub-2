@@ -73,6 +73,8 @@ class MatchResult:
     # Which signals agreed on this line: "text", "semantic", or "both". The
     # clock treats a line both signals picked as evidence enough to anchor on.
     confidence: str = ""
+    # Whether this one read is enough to know that the file belongs to the video.
+    telling: bool = False
 
 
 @dataclass
@@ -134,7 +136,6 @@ class PreparedSession:
     source_language: str
     target_language: str
     resolved_source_language: str
-    source_language_mode: Literal["exact", "family_fallback"]
     session_mode: Literal["subtitle_pair", "ocr_fallback", "auto_candidates"] = "subtitle_pair"
     target_match_mode: Literal[
         "subtitle_file",

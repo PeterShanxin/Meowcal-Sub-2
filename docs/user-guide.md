@@ -97,9 +97,14 @@ visible in the player; the target language is the one you want to read. Chinese
 has two choices: **Simplified Chinese** (`zh`) and **Traditional Chinese**
 (`zht`). Choosing the language already used on the other side
 swaps the pair if the new source has a subtitle reader. Changing a language
-clears the current selection and runs the last search again.
+clears the current selection and runs the last search again. Titles and episodes
+you looked up in the last 30 minutes open from those results without another
+online search. Older results show at once while the app looks for new ones, and
+a subtitle file you chose in the last 30 days needs no second download.
 
-The OCR language follows the source language.
+The OCR language follows the source language. With **Simplified Chinese** chosen
+and a Traditional Chinese subtitle file, the screen is read as Traditional
+Chinese for that session.
 
 #### Translation targets
 
@@ -181,7 +186,8 @@ ahead. Stopping and restarting the same prepared session keeps its answers.
 3. Open **Select source subtitle**, then **Select target subtitle**. Choose
    according to the [available files](#choose-by-available-files). The source
    language must match the subtitles visible in the player, even if the audio
-   is in another language.
+   is in another language. A Simplified Chinese file also follows Traditional
+   Chinese subtitles, and the other way round.
 4. Wait while the studio shows **Preparing**. When **Session ready** appears,
    check the **Source**, **Target**, **Lines**, and **Coverage** rows. A different
    release can use different timings. Open **Subtitles checked automatically** to
@@ -378,16 +384,17 @@ recordings and streams, wherever you put them. To show the strip and the control
 there, turn on **Settings → Subtitle style → Show overlay in recordings and streams**.
 The frame stays out.
 
-Lines from the subtitle file are upright. A line that the local model translated
-is in italics and slightly dimmer.
+While **Matched** applies, lines are upright. Before that, lines are in italics and
+slightly dimmer: the local model translated them, or the app is not yet sure that
+the line it found belongs to this video.
 
 When you use a subtitle file, the live controls show how the match is going. When
 that changes while they are closed, a short status beside the strip says so, then
 goes away:
 
 - **Matching subtitles**: the app is looking for its place in the file.
-- **Matched**, with the title and episode: at least two different lines on screen
-  agree with the file.
+- **Matched**, with the title and episode: a longer line on screen, or two different
+  short ones, agree with the file.
 - **No match yet, AI translating**: several lines in a row were not in the file, so
   the app translates what is on screen. It keeps looking and tells you when it matches.
 
