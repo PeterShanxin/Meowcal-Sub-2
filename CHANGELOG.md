@@ -17,6 +17,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - Stopping a session gives the studio window back at the size it had, instead of slightly larger each time.
 - Highlighted rows in the result lists and Settings are marked as a whole instead of by a stripe on their left edge, and the status line at the top has no dots.
 - The capture selector keeps **Confirm** and **Cancel** on screen when the box is near the right edge, and off the box when it is near the top.
+- With a target subtitle file, a session is ready soon after you pick the file. The translation model starts, and the recommended target files download, while you read the target list. A suggestion of a better target file appears on the card a moment later.
 - Meowcal Sub 2 now runs on Windows 10 22H2 (build 19045) as well as Windows 11, including local translation setup and the Microsoft Store edition.
 - A power cut or a full disk while settings are being saved no longer loses your subtitle provider keys. The app keeps a backup of the settings and restores it if the file is damaged.
 - The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a backup source. Settings shows the downloaded size.
@@ -56,6 +57,7 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - 停止同步后，工作室窗口会恢复原来的大小，不再每次变大一点。
 - 结果列表和设置中，选中的行改为整行标示，不再只在左侧加竖条；顶部状态文字旁的小圆点也去掉了。
 - 框选靠近屏幕右边时，**确认**和**取消**会留在屏幕内；靠近顶部时，也不会挡住选框。
+- 选好译文字幕后，很快就能开始同步。你在看译文列表时，应用已经在启动翻译模型，并下载推荐的译文字幕。如果有更合适的译文，稍后会在卡片上提示。
 - 妙影 2 现在支持 Windows 10 22H2（build 19045），本地翻译设置和 Microsoft Store 版同样可用；Windows 11 照常支持。
 - 保存设置时断电或磁盘写满，不会再丢失字幕来源的密钥。应用会保留一份设置备份，文件损坏时自动恢复。
 - 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能改用备用下载源。设置里会显示已下载的大小。
