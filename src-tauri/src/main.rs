@@ -1,5 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod backend_probe;
 mod backend_process;
 mod capture_exclusion;
 mod capture_region;
@@ -16,6 +17,7 @@ mod store;
 mod ui_language;
 mod updater;
 
+use backend_probe::{backend_ready, wait_for_backend};
 use backend_process::{spawn_backend, BackendProcess};
 use live_controls::{LiveControls, Request, StudioBounds, RESELECT_PEEK, WARNING_PEEK};
 use live_edit::SharedPlate;
@@ -123,32 +125,6 @@ fn access_token() -> String {
 
 fn authorized(builder: reqwest::blocking::RequestBuilder) -> reqwest::blocking::RequestBuilder {
     builder.header("X-Meowcal-Token", access_token())
-}
-
-fn backend_ready() -> bool {
-    let api_base = api_base();
-    Client::builder()
-        .timeout(Duration::from_secs(2))
-        .build()
-        .ok()
-        .and_then(|client| {
-            authorized(client.get(format!("{api_base}/api/state")))
-                .send()
-                .ok()
-        })
-        .map(|response| response.status().is_success())
-        .unwrap_or(false)
-}
-
-fn wait_for_backend(timeout: Duration) -> bool {
-    let start = std::time::Instant::now();
-    while start.elapsed() < timeout {
-        if backend_ready() {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    false
 }
 
 fn post_json(path: &str, body: serde_json::Value) -> Result<(), String> {
