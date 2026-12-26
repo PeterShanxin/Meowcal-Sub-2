@@ -32,6 +32,8 @@ for half, full, gap in PAIRS:
     CUES += [(at, at + gap, half), (at + gap, at + gap + 3.2, full)]
     at += gap + 4.4
 CUES.append((at, at + 3.5, "Then we should go now."))
+if "hold" in sys.argv:  # one caption that stays
+    CUES = [(0.5, 300.0, "I waited for you at the old station.")]
 items = []
 started = None
 shown = object()

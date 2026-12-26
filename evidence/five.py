@@ -236,7 +236,7 @@ with sync_playwright() as pw:
     check("the test session reads the screen and has a translated file",
           prepared["session_mode"] == "ocr_fallback" and prepared["target_file_name"] == FILE)
 
-    player = subprocess.Popen([sys.executable, str(Path(__file__).with_name("player.py")), str(work)])
+    player = subprocess.Popen([sys.executable, str(Path(__file__).with_name("player.py")), str(work), "hold"])
     time.sleep(2)
     uncover()
     before = client(main)
@@ -379,9 +379,14 @@ with sync_playwright() as pw:
     shot("3a-edit-not-saved")
     dialog.get_by_title("Close settings").click()
     wait(lambda: clipped(main) is not None, 20)
+    (work / "play").touch()
+    strip = next(p for c in browser.contexts for p in c.pages if "/overlay" in p.url)
+    line = lambda: strip.locator("#line").inner_text().strip()
+    print("line", wait(line, 30))
     time.sleep(2)
     uncover()
     open_controls()
+    shot("3b-strip-before-the-drag")
     old = plate()
     print("plate", old, [w for w in windows(child.pid) if w[3]])
     x, y = old[0] + 30, (old[1] + old[3]) / 2
@@ -419,12 +424,10 @@ with sync_playwright() as pw:
     studio.locator(".live-controls-language").click()
     studio.get_by_role("searchbox").fill("zht")
     studio.locator(".live-languages-choices button").first.click()
-    note = studio.locator(".live-panel-note")
-    wait(lambda: note.count() and note.inner_text().strip(), 60)
+    text = wait(lambda: "舊車站" in line() and line(), 30) or line()
     time.sleep(1)
     shot("6-traditional-chosen")
-    text = note.inner_text() if note.count() else ""
-    check("Traditional chosen with only a Simplified file is translated by AI", "translated by AI" in text, text)
+    check("with only a Simplified file, Traditional chosen shows Traditional", "舊車站" in text, text)
     (work / "quit").touch()
     api("/api/session/stop", "POST")
     time.sleep(3)
