@@ -32,6 +32,11 @@ body {
   background: var(--plate-bg, rgba(0, 0, 0, 0.75));
   color: var(--plate-color, #fff);
   overflow: hidden;
+}
+
+/* Only a plate with a line on it fades. Once the line is gone the plate is just
+   its own padding, and fading that shows an empty pill over the video. */
+.plate:not(.is-empty) {
   transition: opacity var(--plate-fade, 160ms) ease;
 }
 
