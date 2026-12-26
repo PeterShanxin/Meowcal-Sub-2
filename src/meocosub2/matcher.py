@@ -22,15 +22,14 @@ from typing import NamedTuple
 
 from rapidfuzz import fuzz, process
 
+from meocosub2.match_status import is_telling
 from meocosub2.models import MatchResult, SubtitleLine
 from meocosub2.semantic import SemanticIndex
 from meocosub2.textnorm import (
     clean_cjk_text,
-    collapse_whitespace,
     format_subtitle_cue,
     is_cjk_char,
     is_cjk_compactable_char,
-    normalize_ocr_spaced_cjk,
     to_simplified,
 )
 
@@ -81,12 +80,7 @@ class _Candidate(NamedTuple):
     position: int
     span: int
     score: float
-
-
-def _collapse(text: str) -> str:
-    """`normalize_ocr_spaced_cjk` is general despite its name: it decides whether
-    the join needs a space, which between two CJK characters it does not."""
-    return normalize_ocr_spaced_cjk(collapse_whitespace(text))
+    telling: bool = False
 
 
 def _joined(parts: Iterable[str], separator: str = " ") -> str:
@@ -132,7 +126,6 @@ class SubtitleMatcher:
         fuzzy_threshold: int = 65,
         window_forward: int = 30,
         window_backward: int = 5,
-        target_language: str = "",
     ) -> None:
         self.subtitles = subtitles
         self._starts = [line.start_ms for line in subtitles]
@@ -151,7 +144,6 @@ class SubtitleMatcher:
         self._contains_cjk = any(
             any(is_cjk_compactable_char(ch) for ch in line.text) for line in subtitles
         )
-        self._use_simplified = self._contains_cjk and target_language != "zht"
         self._normalized = [
             self.normalize_for_match(_script_rows(line.text, True)) for line in subtitles
         ]
@@ -173,8 +165,8 @@ class SubtitleMatcher:
     def normalize_for_match(self, text: str) -> str:
         normalized = self.normalize_text(text)
         if self._contains_cjk or any(is_cjk_compactable_char(ch) for ch in normalized):
-            cleaned = clean_cjk_text(normalized)
-            return to_simplified(cleaned) if self._use_simplified else cleaned
+            # A file in one Chinese script also follows a screen in the other.
+            return to_simplified(clean_cjk_text(normalized))
         return normalized
 
     def _hash_text(self, text: str) -> str:
@@ -531,7 +523,8 @@ class SubtitleMatcher:
             self.subtitles[position].text[:40],
             normalized_ocr[:40],
         )
-        return _Candidate(position, span, score)
+        line = self._join.join(table[position : position + span])
+        return _Candidate(position, span, score, is_telling(normalized_ocr, line))
 
     def _result(self, candidate: _Candidate, confidence: str) -> MatchResult:
         covered = self.subtitles[candidate.position : candidate.position + candidate.span]
@@ -547,4 +540,5 @@ class SubtitleMatcher:
             span=candidate.span,
             translated=all(bool(part.translated) for part in covered),
             confidence=confidence,
+            telling=candidate.telling,
         )

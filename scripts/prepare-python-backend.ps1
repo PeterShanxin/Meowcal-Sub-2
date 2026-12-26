@@ -52,6 +52,13 @@ foreach ($scriptsFolder in @('bin', 'Scripts')) {
 
 # The embedded interpreter ignores registry, environment and user site packages.
 @('python314.zip', '.', 'Lib/site-packages') | Set-Content (Join-Path $destination 'python314._pth') -Encoding ascii
+# The app starts Python with -B, so without bytecode in the package every launch
+# compiles every import again. A checked hash keeps bytecode that an older installer
+# leaves next to its own sources out of use, which a file time does not. Paths are
+# recorded from the backend directory, not from the build machine.
+& (Join-Path $destination 'python.exe') -I -m compileall -q --invalidation-mode checked-hash `
+    -s ([IO.Path]::GetFullPath($destination)) ([IO.Path]::GetFullPath($sitePackages))
+if ($LASTEXITCODE -ne 0) { throw "Backend bytecode compilation failed: $LASTEXITCODE" }
 Copy-Item -LiteralPath (Join-Path $repositoryRoot 'LICENSE') -Destination (Join-Path $destination 'MEOWCAL-LICENSE')
 Copy-Item -LiteralPath (Join-Path $repositoryRoot 'config/backend-requirements.txt') -Destination $destination
 if (Test-Path (Join-Path $sitePackages 'meocosub2/overlay/ui')) {

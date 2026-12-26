@@ -57,6 +57,7 @@ Recorded ceiling changes and their reasons:
 | `overlay/controller.py` | 2081 | 2082 | List a file that a language change found only once. |
 | `config.py` | 566 | 576 | Store whether the overlay is shown in recordings and streams. |
 | `overlay/ui/src/app.tsx` | 1767 | 1771 | Tell the shell whether to show the overlay in recordings when a session starts. |
+| `src-tauri/src/main.rs` | 977 | 953 | Move finding a running backend and waiting for a new one to `backend_probe.rs`. |
 | `src-tauri/src/main.rs` | 975 | 977 | Take that setting with the start of a session. |
 | `overlay/ui/src/components/variants/settings.tsx` | 1355 | 444 | Give each section its own file, and drop the controls for technical values. What is shared between them is in `settings-controls.tsx`. |
 | `overlay/controller.py` | 2080 | 2081 | Prepare a session without waiting for the engine or for the comparison of target files, and end an early engine start when setup begins. The comparison is in `target_comparison.py` and the start in `translation_warmup.py`. |
@@ -230,6 +231,9 @@ controller from 2,156 to 2,144 lines and the capture loop from 983 to 950.
 
 Reading and writing the settings file moved to `config_store.py`, which reduces
 `config.py` from 567 lines to 557.
+
+Drawing file lines in the look that the match status calls for raises `sync.py`
+from 1,011 to 1,016 lines; `plate.py` owns the look.
 
 Recognizer packs raise `overlay/controller.py` from 2,110 to 2,111 lines for
 refreshing the installed pack list when a session starts.

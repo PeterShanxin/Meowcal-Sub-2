@@ -24,7 +24,6 @@ from meocosub2.language_catalog import language_catalog
 from meocosub2.languages import (
     expand_search_languages,
     is_chinese_family,
-    source_language_mode,
     source_result_matches_requested_language,
     subtitle_code,
 )
@@ -47,6 +46,7 @@ from meocosub2.models import (
 from meocosub2.overlay.asset_repair import RepairReport, repair_assets
 from meocosub2.overlay.live_session import LiveSession
 from meocosub2.overlay.ocr_maintenance import install_ocr_language
+from meocosub2.overlay.screen_script import reading_config, reads_traditional
 from meocosub2.overlay.subtitle_downloads import SubtitleDownloads
 from meocosub2.overlay.subtitle_editor import (
     SaveEdits,
@@ -89,6 +89,7 @@ from meocosub2.subtitle_sources import (
     AggregatedWork,
     SubtitleSearchAggregator,
 )
+from meocosub2.subtitle_sources.recent_searches import source_settings
 from meocosub2.subtitle_sources.utils import result_id_for
 from meocosub2.subtitles import align_subtitles, load_subtitle_file
 from meocosub2.sync import MATCHED
@@ -333,7 +334,8 @@ class GuiController:
         save_config(new_config, self._config_path)
         previous_config = self.config
         self.config = new_config
-        self._aggregator = SubtitleSearchAggregator(new_config)
+        if source_settings(previous_config) != source_settings(new_config):
+            self._aggregator = SubtitleSearchAggregator(new_config)
         if _search_inputs_changed(previous_config, new_config):
             self._clear_search_state()
             await self._stop_prefill()
@@ -577,6 +579,8 @@ class GuiController:
             }
 
         results_by_episode = collect_hydratable_episode_results(catalogs, work, query_title, season)
+        if not results_by_episode.get(episode):
+            self._aggregator.ask_again(query)
         if work is not None:
             # An episode without a subtitle file can still be watched with OCR.
             results_by_episode.setdefault(episode, [])
@@ -699,6 +703,7 @@ class GuiController:
             [catalog], work, query_title, season
         )
         if not results_by_episode:
+            self._aggregator.ask_again(query)
             log_event(
                 "search.season_hydrate.empty",
                 layer="backend",
@@ -1179,10 +1184,6 @@ class GuiController:
             source_language=self._state.source_language,
             target_language=self._state.target_language,
             resolved_source_language=source_entry.language or self._state.source_language,
-            source_language_mode=source_language_mode(
-                self._state.source_language,
-                source_entry.language or self._state.source_language,
-            ),
             session_mode="subtitle_pair",
             target_match_mode=target_mode("subtitle_pair", bool(target_lines), own_translation),
             feature_id=effective_feature_id,
@@ -1224,9 +1225,9 @@ class GuiController:
             ],
         )
         warnings = []
-        if session.source_language_mode != "exact":
+        if reads_traditional(self.config, runtime):
             warnings.append(
-                "Using a Chinese-family source subtitle fallback because no exact source language match was available."
+                "This subtitle is in Traditional Chinese, so the screen is read as Traditional Chinese too."
             )
         # Before the commit: once the session is published, engine setup may begin
         # and must find this start to end it.
@@ -1390,9 +1391,6 @@ class GuiController:
             source_language=self._state.source_language,
             target_language=self._state.target_language,
             resolved_source_language=primary_source.language,
-            source_language_mode=source_language_mode(
-                self._state.source_language, primary_source.language
-            ),
             session_mode="auto_candidates",
             target_match_mode=target_mode("auto_candidates", bool(target_lines)),
             feature_id=feature_id,
@@ -1437,9 +1435,9 @@ class GuiController:
             source_candidates=source_candidates,
         )
         warnings = []
-        if session.source_language_mode != "exact":
+        if reads_traditional(self.config, runtime):
             warnings.append(
-                "Using Chinese-family source subtitle candidates because no exact source language match was available."
+                "These subtitles are in Traditional Chinese, so the screen is read as Traditional Chinese too."
             )
         if target_entry is None:
             warnings.append(
@@ -1488,7 +1486,6 @@ class GuiController:
             source_language=self._state.source_language,
             target_language=self._state.target_language,
             resolved_source_language=self._state.source_language,
-            source_language_mode="exact",
             session_mode="ocr_fallback",
             target_match_mode=target_mode("ocr_fallback", bool(target_lines)),
             source_summary="On-screen OCR",
@@ -1547,7 +1544,7 @@ class GuiController:
         log_event("session.start.requested", layer="backend", session_id=session_id)
         prepared, runtime = self._ready_to_start(session_id, start_generation)
         self._starts_requested += 1
-        config = self.config
+        config = reading_config(self.config, runtime)
         generation = self._start_generation
 
         def check_selection() -> None:
@@ -2035,27 +2032,9 @@ def _running_message(runtime: PreparedRuntime) -> str:
 def _search_inputs_changed(previous: AppConfig, current: AppConfig) -> bool:
     """Whether a config change invalidates the results of the last search."""
     return (
-        previous.source_language,
-        previous.target_language,
-        previous.opensubtitles_enabled,
-        previous.opensubtitles_api_key,
-        previous.subdl_enabled,
-        previous.subdl_api_key,
-        previous.assrt_enabled,
-        previous.assrt_token,
-        previous.tmdb_api_key,
-        previous.tmdb_merge_enabled,
-    ) != (
-        current.source_language,
-        current.target_language,
-        current.opensubtitles_enabled,
-        current.opensubtitles_api_key,
-        current.subdl_enabled,
-        current.subdl_api_key,
-        current.assrt_enabled,
-        current.assrt_token,
-        current.tmdb_api_key,
-        current.tmdb_merge_enabled,
+        previous.source_language != current.source_language
+        or previous.target_language != current.target_language
+        or source_settings(previous) != source_settings(current)
     )
 
 

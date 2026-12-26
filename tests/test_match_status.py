@@ -16,6 +16,7 @@ FILE = [
     "We should have left the harbour before the storm came in",
     "Nobody told me the last ferry was cancelled",
     "Then we walk to the lighthouse and wait there",
+    "What are you doing?",
 ]
 ELSEWHERE = [
     "The professor keeps his telescope in the attic",
@@ -41,6 +42,10 @@ class Reads:
     async def matched(self, line: int) -> None:
         await self.status.observe(True, {"matchIdx": line, "matchScore": 97.0}, True, False)
 
+    async def told(self, line: int) -> None:
+        detail = {"matchIdx": line, "matchScore": 97.0, "telling": True}
+        await self.status.observe(True, detail, True, False)
+
     async def followed(self, line: int) -> None:
         await self.status.observe(True, {"matchIdx": line}, True, False)
 
@@ -56,6 +61,12 @@ async def test_one_matching_line_is_not_a_match() -> None:
     await reads.followed(5)
     assert reads.reports == []
     await reads.matched(6)
+    assert reads.reports == ["matched"]
+
+
+async def test_a_telling_line_is_a_match_at_once() -> None:
+    reads = Reads()
+    await reads.told(4)
     assert reads.reports == ["matched"]
 
 
@@ -94,8 +105,8 @@ async def test_ai_is_not_mentioned_while_no_ai_line_has_been_shown() -> None:
 
 @pytest.mark.parametrize(
     ("screen", "expected"),
-    [(FILE, ["matched"]), (ELSEWHERE, ["unmatched"]), ([FILE[1], *ELSEWHERE], [])],
-    ids=["the right file", "the wrong file", "the wrong file with one line in common"],
+    [(FILE, ["matched"]), (ELSEWHERE, ["unmatched"]), ([FILE[3], *ELSEWHERE], [])],
+    ids=["the right file", "the wrong file", "the wrong file with a stock line in common"],
 )
 async def test_a_session_reports_whether_its_file_fits(monkeypatch, screen, expected) -> None:
     config = AppConfig(capture_interval_ms=0, capture_region=[0, 0, 100, 20])
