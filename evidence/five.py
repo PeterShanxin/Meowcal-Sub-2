@@ -142,6 +142,8 @@ def uncover():
     for hwnd, title in tops():
         if "hosted-compute-agent" in title:
             user.ShowWindow(wintypes.HWND(hwnd), 6)
+        if title == "System Properties":  # Windows telling about its paging file
+            user.PostMessageW(wintypes.HWND(hwnd), 0x0010, 0, 0)
     subprocess.run(["taskkill", "/f", *[x for n in COVERS for x in ("/im", n)]], capture_output=True)
 
 
@@ -389,8 +391,10 @@ with sync_playwright() as pw:
     shot("3b-strip-before-the-drag")
     old = plate()
     print("plate", old, [w for w in windows(child.pid) if w[3]])
-    x, y = (old[0] + old[2]) / 2, (old[1] + old[3]) / 2
+    x, y = (old[0] + old[2]) / 2, old[1] + 16
+    user.WindowFromPoint.argtypes = [wintypes.POINT]
     mouse(x, y); time.sleep(0.6)
+    print('under the pointer', user.WindowFromPoint(wintypes.POINT(int(x), int(y))), [w[:3] for w in windows(child.pid) if w[2] == 'MeowcalLiveEdit'])
     button(True)
     for step in range(1, 21):
         mouse(x - 2 * step, y - 15 * step); time.sleep(0.03)
@@ -424,10 +428,10 @@ with sync_playwright() as pw:
     studio.locator(".live-controls-language").click()
     studio.get_by_role("searchbox").fill("zht")
     studio.locator(".live-languages-choices button").first.click()
-    text = wait(lambda: "舊車站" in line() and line(), 30) or line()
+    text = wait(lambda: "舊" in line() and line(), 30) or line()
     time.sleep(1)
     shot("6-traditional-chosen")
-    check("with only a Simplified file, Traditional chosen shows Traditional", "舊車站" in text, text)
+    check("with only a Simplified file, Traditional chosen shows Traditional", "舊" in text and "旧" not in text, text)
     (work / "quit").touch()
     api("/api/session/stop", "POST")
     time.sleep(3)

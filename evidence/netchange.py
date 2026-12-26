@@ -43,8 +43,9 @@ with sync_playwright() as pw:
         ("nothing", "Start-Sleep 5"),
         ("adapters", "Get-NetAdapter | Format-Table Name, Status -AutoSize | Out-String"),
         ("closing wsl", "taskkill /f /im wsl.exe; Start-Sleep 5"),
-        ("adding an address", "New-NetIPAddress -InterfaceAlias 'Loopback Pseudo-Interface 1' -IPAddress 10.99.0.1 -PrefixLength 24 | Out-Null; Start-Sleep 5"),
-        ("taking it away", "Remove-NetIPAddress -IPAddress 10.99.0.1 -Confirm:$false; Start-Sleep 5"),
+        ("adding an address", "netsh interface ipv4 add address 'Loopback Pseudo-Interface 1' 10.99.0.1 255.255.255.0; Start-Sleep 5"),
+        ("taking it away", "netsh interface ipv4 delete address 'Loopback Pseudo-Interface 1' 10.99.0.1; Start-Sleep 5"),
+        ("a switch", "$a = Get-NetAdapter | Where-Object Name -like 'vEthernet*' | Select-Object -First 1; $a.Name; Disable-NetAdapter $a.Name -Confirm:$false; Start-Sleep 3; Enable-NetAdapter $a.Name -Confirm:$false; Start-Sleep 4"),
     ]:
         failures.clear()
         page.evaluate(LOOP)
