@@ -28,13 +28,16 @@ export function withoutTunedValues(config: BackendConfig, defaults: BackendConfi
   };
 }
 
+const NOT_STYLE = ["port", "showInScreenCapture"];
+
 /** The whole subtitle style, with the parts that have no control of their own. */
 export function withDefaultStyle(config: BackendConfig, defaults: BackendConfig): BackendConfig {
-  return { ...config, overlay: { ...defaults.overlay, port: config.overlay.port } };
+  const kept = Object.fromEntries(NOT_STYLE.map((key) => [key, config.overlay[key]]));
+  return { ...config, overlay: { ...defaults.overlay, ...kept } };
 }
 
 export function hasDefaultStyle(config: BackendConfig, defaults: BackendConfig): boolean {
   return Object.entries(defaults.overlay).every(
-    ([key, value]) => key === "port" || config.overlay[key] === value,
+    ([key, value]) => NOT_STYLE.includes(key) || config.overlay[key] === value,
   );
 }

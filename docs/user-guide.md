@@ -373,8 +373,10 @@ region and the strip:
 
 Both stay on the screen they are on. To change screens, use **Region**.
 
-The frame does not appear in screenshots and screen recordings. Neither does a
-strip placed high over the picture, in the area the app watches to notice a pause.
+The strip, the live controls and the frame do not appear in screenshots, screen
+recordings and streams, wherever you put them. To show the strip and the controls
+there, turn on **Settings → Subtitle style → Show overlay in recordings and streams**.
+The frame stays out.
 
 Lines from the subtitle file are upright. A line that the local model translated
 is in italics and slightly dimmer.

@@ -26,6 +26,9 @@ DESKTOP_PLAYERS = frozenset(
 
 # Our own shell, in a checkout or installed and in the portable package.
 SHELLS = frozenset(("meowcal-sub-2-shell.exe", "meowcal sub 2.exe"))
+# The titles in tauri.conf.json of the windows a session has on screen.
+CONTROLS_TITLE = "Meowcal Sub 2"
+SESSION_WINDOWS = (CONTROLS_TITLE, "Meowcal Subtitles")
 
 
 @dataclass(frozen=True)
@@ -60,6 +63,17 @@ def _api():
     user.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
     user.IsWindowVisible.argtypes = [wintypes.HWND]
+    user.IsIconic.argtypes = [wintypes.HWND]
+    user.FindWindowExW.argtypes = [
+        wintypes.HWND,
+        wintypes.HWND,
+        wintypes.LPCWSTR,
+        wintypes.LPCWSTR,
+    ]
+    user.FindWindowExW.restype = wintypes.HWND
+    user.GetWindowDisplayAffinity.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    user.GetWindowRgnBox.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
     user.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
     return user
@@ -130,12 +144,56 @@ def _single_player_window(user, process_id: int) -> bool:
 def _is_ours(user, window) -> bool:
     """The live controls, or the plate while it can be dragged.
 
-    They are small, never over the capture region, and out of the screen capture
-    where they would be over the picture watched for motion.
+    They are small, never over the capture region, and either out of the screen
+    capture or among the `captured_windows`.
     """
     pid = wintypes.DWORD()
     user.GetWindowThreadProcessId(window, ctypes.byref(pid))
     return _process_name(pid.value) in SHELLS
+
+
+def captured_windows() -> frozenset[tuple[int, int, int, int]]:
+    """Where a screen capture shows the live controls and the plate.
+
+    That is nowhere, unless the viewer wants them in recordings or this Windows
+    version cannot take a window out of the capture. The studio that a viewer
+    opens during a session is a window like any other, and can be behind the video.
+    """
+    if os.name != "nt":
+        return frozenset()
+    user = _api()
+    previous = user.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    if not previous:
+        return frozenset()
+    try:
+        found = set()
+        for title in SESSION_WINDOWS:
+            window = None
+            while window := user.FindWindowExW(None, window, None, title):
+                if _is_ours(user, window) and (
+                    shown := _captured_rect(user, window, clipped=title == CONTROLS_TITLE)
+                ):
+                    found.add(shown)
+        return frozenset(found)
+    finally:
+        user.SetThreadDpiAwarenessContext(previous)
+
+
+def _captured_rect(user, window, *, clipped: bool) -> tuple[int, int, int, int] | None:
+    affinity, outer, clip = wintypes.DWORD(), wintypes.RECT(), wintypes.RECT()
+    if not user.IsWindowVisible(window) or user.IsIconic(window):
+        return None
+    if user.GetWindowDisplayAffinity(window, ctypes.byref(affinity)) and affinity.value:
+        return None
+    if not user.GetWindowRect(window, ctypes.byref(outer)):
+        return None
+    x, y, width, height = 0, 0, outer.right - outer.left, outer.bottom - outer.top
+    # The shell cuts the live controls out of the studio's window. Zero: not clipped.
+    if user.GetWindowRgnBox(window, ctypes.byref(clip)):
+        x, y, width, height = clip.left, clip.top, clip.right - clip.left, clip.bottom - clip.top
+    elif clipped:
+        return None
+    return (outer.left + x, outer.top + y, width, height) if min(width, height) > 0 else None
 
 
 def find_player_window(region: tuple[int, ...]) -> PlayerWindow | None:

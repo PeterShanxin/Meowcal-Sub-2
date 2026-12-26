@@ -136,7 +136,7 @@ pub fn clip(_window: &WebviewWindow, _shown: Option<(Part, Place)>) -> Result<()
     Ok(())
 }
 
-/// Give the window its whole shape back, and its place in screenshots, for when
+/// Give the window its whole shape back, and its place in screen capture, for when
 /// it is the studio again.
 pub fn unclip(window: &WebviewWindow) -> Result<(), String> {
     #[cfg(windows)]

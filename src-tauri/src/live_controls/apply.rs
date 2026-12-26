@@ -69,6 +69,8 @@ pub struct Near {
     pub plate: Rect,
     pub region: Rect,
     pub reach: Rect,
+    /// The viewer wants our windows in recordings and streams.
+    pub recorded: bool,
 }
 
 pub fn keep_in_place(
@@ -107,7 +109,7 @@ pub fn keep_in_place(
                 clip(window, Some((uncovered, at)))?;
             }
         }
-        capture_exclusion::keep_from_motion(window, near.reach, near.region)?;
+        capture_exclusion::apply(window, near.reach, near.region, near.recorded)?;
         let visible = uncovered.of(at);
         if uncovered.width == 0 || visible.overlaps(near.plate) || is_covered(window, visible)? {
             raise_topmost(window)?;
