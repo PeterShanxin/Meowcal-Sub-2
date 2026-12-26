@@ -1470,6 +1470,39 @@ def test_a_line_stays_on_the_plate_until_the_viewer_lets_go_of_it(search_server)
         page.wait_for_function("window.fits.at(-1) === null")
 
 
+def test_the_strip_goes_at_once_when_its_line_ends(search_server):
+    sent = []
+    with _studio(search_server, 900, 500) as page:
+        page.route_web_socket("**/ws/app*", sent.append)
+        page.goto(urljoin(page.url, f"/overlay?token={TEST_TOKEN}"))
+        # A fade this slow is still near its start when the page is read.
+        sent[-1].send(json.dumps({"type": "style", "style": {"animationMs": 20000}}))
+        sent[-1].send(json.dumps({"type": "subtitle", "text": "你好", "source": "matched"}))
+        plate = page.locator("#plate")
+        expect(plate).to_have_text("你好")
+        plate.evaluate("el => el.getAnimations().forEach((fade) => fade.finish())")
+        expect(plate).to_have_css("opacity", "1")
+        sent[-1].send(json.dumps({"type": "subtitle", "text": "", "source": "matched"}))
+        expect(plate).to_have_class("plate is-empty")
+        assert plate.evaluate("el => getComputedStyle(el).opacity") == "0"
+
+
+def test_the_strip_shows_only_lines_with_something_to_read(search_server):
+    sent = []
+    with _studio(search_server, 900, 500) as page:
+        page.route_web_socket("**/ws/app*", sent.append)
+        page.goto(urljoin(page.url, f"/overlay?token={TEST_TOKEN}"))
+        plate = page.locator("#plate")
+        for blank in [" ", "\u200b", "\ufeff\n\u200e", "\u3164", "\u2800", "-", "……", "？！"]:
+            for text, name in [("好", "plate"), (blank, "plate is-empty")]:
+                sent[-1].send(json.dumps({"type": "subtitle", "text": text, "source": "matched"}))
+                expect(plate, repr(blank)).to_have_class(name)
+        for text in ["7", "♪", "ดี", "- 走吧\n- ……"]:
+            sent[-1].send(json.dumps({"type": "subtitle", "text": text, "source": "matched"}))
+            expect(page.locator("#line")).to_have_text(text)
+            expect(plate).to_have_class("plate")
+
+
 @pytest.mark.parametrize(
     ("start", "end"),
     [

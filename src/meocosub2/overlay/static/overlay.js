@@ -56,12 +56,18 @@
   // While the viewer chooses a style, an empty plate shows it on a sample.
   let sample = false;
 
+  // A cue can hold only an invisible character, or only punctuation, which the
+  // video already shows. Neither fills a plate. Hangul fillers count as letters
+  // and the Braille blank as a symbol, so they are ruled out by name.
+  const READABLE = /(?![\p{Default_Ignorable_Code_Point}\u2800])[\p{L}\p{N}\p{S}]/u;
+
   function hold(value) {
     held = value;
     if (!held && clearAfterwards) show("", null);
   }
 
-  function show(text, source) {
+  function show(said, source) {
+    const text = READABLE.test(said) ? said : "";
     clearAfterwards = held && !text;
     if (clearAfterwards) return;
     [current, currentSource] = [text, source];
