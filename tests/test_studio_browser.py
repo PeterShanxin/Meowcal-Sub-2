@@ -1137,6 +1137,21 @@ def test_keyboard_brings_the_title_or_search_back_into_view(ready_page, key):
     expect(target).to_be_in_viewport(ratio=1)
 
 
+def test_pending_page_scroll_keeps_the_language_menu_open(ready_page):
+    source = ready_page.get_by_role("button", name="Source language: EN", exact=True)
+    # Mouseup and click run together, before the browser delivers the scroll event.
+    source.evaluate("""button => {
+        const page = button.closest(".studio-page");
+        button.addEventListener("mouseup", () => {
+            page.addEventListener("scroll", () => { window.pageScrolled = true; }, {once: true});
+            page.scrollBy(0, 8);
+        }, {once: true});
+    }""")
+    source.click()
+    ready_page.wait_for_function("window.pageScrolled")
+    expect(ready_page.locator(".language-menu:popover-open")).to_be_visible()
+
+
 def test_scrolling_the_page_closes_the_language_menu(ready_page):
     source = ready_page.get_by_role("button", name="Source language: EN", exact=True)
     source.click()
