@@ -378,8 +378,9 @@ recordings and streams, wherever you put them. To show the strip and the control
 there, turn on **Settings → Subtitle style → Show overlay in recordings and streams**.
 The frame stays out.
 
-Lines from the subtitle file are upright. A line that the local model translated
-is in italics and slightly dimmer.
+While **Matched** applies, lines are upright. Before that, lines are in italics and
+slightly dimmer: the local model translated them, or the app is not yet sure that
+the line it found belongs to this video.
 
 When you use a subtitle file, the live controls show how the match is going. When
 that changes while they are closed, a short status beside the strip says so, then

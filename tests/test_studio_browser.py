@@ -1234,6 +1234,43 @@ def test_match_status_fits_the_pill_and_the_live_controls(tmp_path, language):
         assert stop["x"] + stop["width"] <= 620 - 8
 
 
+def test_each_match_is_announced_and_losing_the_place_is_not(tmp_path):
+    server = _prepared_server(tmp_path)
+    state = server.controller._state
+    state.status, state.subtitle_match = "running", "matching"
+    with _studio(server, 620, 44) as page:
+        page.add_init_script(
+            """window.asked = 0;
+            window.__TAURI__ = {
+              core: { invoke: async (command, args) => {
+                if (command === "peek_live_controls" && args.statusWidthCss) window.asked += 1;
+                return null;
+              } },
+              event: { listen: async () => () => {} },
+            };"""
+        )
+        sent = []
+        page.route_web_socket("**/ws/app*", sent.append)
+        page.goto(urljoin(page.url, f"/?token={TEST_TOKEN}&desktopLaunch=1"))
+        page.wait_for_function("window.asked === 1")
+
+        def report(match):
+            state.subtitle_match = match
+            message = {"type": "state", "state": server.controller.state_snapshot()}
+            sent[-1].send(json.dumps(message))
+
+        status = page.locator(".live-controls-status")
+        for match, label, asked in (
+            ("matched", "Matched", 2),
+            ("matching", "Matching subtitles", 2),
+            ("matched", "Matched", 3),
+        ):
+            report(match)
+            expect(status).to_contain_text(label)
+            page.wait_for_timeout(50)
+            assert page.evaluate("window.asked") == asked, match
+
+
 @pytest.mark.parametrize("language", ["en", "zh-CN"])
 def test_every_match_status_fits_beside_the_live_controls(tmp_path, language):
     server = _prepared_server(tmp_path)

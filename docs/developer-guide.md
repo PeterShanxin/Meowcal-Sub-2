@@ -243,6 +243,7 @@ The [November 2026 maintainability review](reviews/2026-11-20-maintainability.zh
 | OCR engine selection and passes | `src/meocosub2/capture.py`, `src/meocosub2/native_ocr.py` |
 | Capture loop and session strategies | `src/meocosub2/sync.py` |
 | What the viewer is told about the match | `src/meocosub2/match_status.py` |
+| The look of the line on the plate, which follows that status | `src/meocosub2/plate.py` |
 | Path 2 screen translations and target-file position | [target_follower.py](../src/meocosub2/target_follower.py) |
 | Path 3 current and background translations, completion and handoff | [source_track.py](../src/meocosub2/source_track.py), [live_translation.py](../src/meocosub2/live_translation.py) |
 | Names kept the same in Paths 2 and 4 | `src/meocosub2/names/`, [live_translation.py](../src/meocosub2/live_translation.py) |

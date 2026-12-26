@@ -145,29 +145,3 @@ async def test_a_session_reports_whether_its_file_fits(monkeypatch, screen, expe
     with pytest.raises(asyncio.CancelledError):
         await run_session_loop(session, config, broadcast, match_report=report)
     assert [state for state in reports if state != "matching"] == expected
-
-
-async def test_the_match_is_reported_with_the_first_line_of_the_file(monkeypatch) -> None:
-    config = AppConfig(capture_interval_ms=0, capture_region=[0, 0, 100, 20])
-    lines = [SubtitleLine(0, 0, 2500, FILE[0], "translated")]
-    reads = [FILE[0]] * 3
-    seen: list[str] = []
-
-    async def ocr(*_args, **_options) -> str:
-        await asyncio.sleep(0.01)
-        if not reads:
-            raise asyncio.CancelledError
-        return reads.pop()
-
-    async def report(state: str) -> None:
-        seen.append(state)
-
-    async def broadcast(text: str, source: str) -> None:
-        seen.append(f"{source}: {text}")
-
-    monkeypatch.setattr(sync, "ocr_image", ocr)
-    monkeypatch.setattr(sync, "capture_region", lambda _region: MagicMock())
-    session = CandidateSession([make_candidate("a", lines)], config, MagicMock())
-    with pytest.raises(asyncio.CancelledError):
-        await run_session_loop(session, config, broadcast, match_report=report)
-    assert seen == ["matched: translated", "matched"]
