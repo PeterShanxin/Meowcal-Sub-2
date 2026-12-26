@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, replace
+from itertools import islice
 from pathlib import Path
 from uuid import uuid4
 
@@ -41,20 +42,25 @@ from meocosub2.models import (
     SearchRequest,
     SourceSubtitleCandidate,
     SubtitleCheck,
-    SubtitleLine,
     SubtitlePair,
-    TargetAlignment,
 )
 from meocosub2.overlay.asset_repair import RepairReport, repair_assets
 from meocosub2.overlay.live_session import LiveSession
 from meocosub2.overlay.ocr_maintenance import install_ocr_language
-from meocosub2.overlay.source_downloads import SourceDownloads
+from meocosub2.overlay.subtitle_downloads import SubtitleDownloads
 from meocosub2.overlay.subtitle_editor import (
     SaveEdits,
     editor_files,
     stage_tracks,
     track_paths,
     validate_revisions,
+)
+from meocosub2.overlay.target_comparison import (
+    TARGET_ALIGNMENT_SAMPLE,
+    advice_is_worth_a_download,
+    likely_choices,
+    weigh,
+    weigh_rivals,
 )
 from meocosub2.overlay.target_language import (
     SOURCE_OWN_TRANSLATION,
@@ -70,6 +76,7 @@ from meocosub2.overlay.title_identity import (
     episode_match_belongs_to_work,
     episode_without_subtitles,
 )
+from meocosub2.overlay.translation_warmup import TranslationWarmup
 from meocosub2.overlay.watch_history import WatchHistory
 from meocosub2.prefill import fill_before_the_session
 from meocosub2.subtitle_sources import (
@@ -82,28 +89,12 @@ from meocosub2.subtitle_sources import (
     SubtitleSearchAggregator,
 )
 from meocosub2.subtitle_sources.utils import result_id_for
-from meocosub2.subtitles import (
-    align_subtitles,
-    alignment_report,
-    load_subtitle_file,
-)
+from meocosub2.subtitles import align_subtitles, load_subtitle_file
 from meocosub2.sync import MATCHED
 
 logger = logging.getLogger(__name__)
 AUTO_SOURCE_CANDIDATE_LIMIT = 3
 AUTO_TARGET_CANDIDATE_LIMIT = 1
-# How many target files the viewer did not choose are weighed against the source,
-# so they can see whether a better-aligned one was on offer. Each is tens of
-# kilobytes; the point is a comparison, not a survey.
-TARGET_ALIGNMENT_SAMPLE = 3
-# The whole comparison is advice arriving during preparation, so it is given a
-# budget rather than a provider's timeout. Whatever is weighed inside it is
-# reported; the rest is simply not mentioned.
-TARGET_ALIGNMENT_BUDGET_S = 15.0
-# Downloads left with a metered provider below which none are spent on advice.
-# A session costs a source file and a target file, so this keeps back enough for
-# the viewer to start one after the comparison decides against running.
-DOWNLOADS_KEPT_FOR_WATCHING = 2
 
 
 def search_result_payload(result: AggregatedSubtitleResult) -> dict[str, object]:
@@ -218,7 +209,11 @@ class GuiController:
         # starts with fewer of them left to answer against the viewer's reads.
         self._prefill_task: asyncio.Task[None] | None = None
         self._prepared_runtime: PreparedRuntime | None = None
-        self._source_downloads = SourceDownloads()
+        self._downloads = SubtitleDownloads()
+        self._warmup = TranslationWarmup()
+        # What the viewer need not wait for once a session is prepared.
+        self._comparison: asyncio.Task[None] | None = None
+        self._engine_check: asyncio.Task[None] | None = None
         self._prepare_owner: asyncio.Task | None = None
         self._runtime_port = config.overlay_port
         self._aggregator = SubtitleSearchAggregator(config)
@@ -291,6 +286,7 @@ class GuiController:
         self._translation_setup = True
         try:
             await self._stop_prefill()
+            await self._warmup.stop()
             yield
         finally:
             self._translation_setup = False
@@ -357,7 +353,8 @@ class GuiController:
         self._active_search_id = None
         self._start_generation += 1
         self._prepare_owner = None
-        self._source_downloads.clear()
+        self._drop_comparison()
+        self._downloads.clear()
         self._search_catalog = None
         self._state.search_results = []
         self._state.search_matches = []
@@ -995,6 +992,7 @@ class GuiController:
         self._prepare_owner = owner
         self._start_generation += 1
         try:
+            self._drop_comparison()
             await self._stop_prefill()
             async with self._prepare_write():
                 self._state.gap_fill = None
@@ -1073,6 +1071,9 @@ class GuiController:
         second script, so this downloads it - which the session was going to do
         anyway, so the answer costs nothing extra and nothing from a metered
         provider's daily allowance.
+
+        The viewer reads the target list next, so what every target needs starts
+        here too: the translation engine, and the files most likely to be picked.
         """
         entry = self._catalog_result(source_file_id)
         if entry is None:
@@ -1081,9 +1082,13 @@ class GuiController:
             )
         if feature_id and entry.match_id != feature_id:
             raise ValueError("Selected source subtitle does not belong to the chosen title.")
-        path = await self._source_downloads.get(entry, self._aggregator.download)
+        if not self._translation_setup:
+            self._warmup.start()
+        path = await self._downloads.get(entry, self._aggregator.download)
         lines = load_subtitle_file(path)
         report = split_bilingual(lines, self._state.source_language, self._state.target_language)
+        if not report.is_bilingual:
+            self._fetch_likely_targets(entry.match_id)
         return {
             "sourceFileId": source_file_id,
             "fileName": entry.file_name,
@@ -1119,11 +1124,13 @@ class GuiController:
                 stage="download", message="Downloading subtitle files...", current=0, total=2
             ),
         )
-        source_path = await self._source_downloads.get(source_entry, self._aggregator.download)
+        for entry in filter(None, (source_entry, target_entry)):
+            self._downloads.start(entry, self._aggregator.download)
+        source_path = await self._downloads.get(source_entry, self._aggregator.download)
         await self._set_progress("download", "Downloaded source subtitles.", 1, 2)
         target_path: Path | None = None
         if target_entry is not None:
-            target_path = await self._aggregator.download(target_entry)
+            target_path = await self._downloads.get(target_entry, self._aggregator.download)
         await self._set_progress("download", "Downloaded subtitle files.", 2, 2)
 
         checks: list[SubtitleCheck] = []
@@ -1145,20 +1152,16 @@ class GuiController:
         carried = [line.translated for line in source_lines]
 
         # Matched lines are translated as they appear rather than up front:
-        # a local 1.8B model needs hours for a whole subtitle file. It is
-        # needed only where nothing else answered - neither a target file
+        # a local 1.8B model needs hours for a whole subtitle file. The viewer
+        # waits for it only where nothing else answered - neither a target file
         # nor the source's own rows.
         used_translation = not target_lines and not bilingual.split_cues
-        engine_warning = await prepare_session_translation(required=used_translation)
-
-        # A file that answers itself has nothing to be compared against, and
-        # weighing rivals would download them for advice that cannot apply.
-        alignment = (
-            []
-            if own_translation
-            else await self._weigh_target_candidates(
-                effective_feature_id, target_entry, source_lines, target_lines, carried
-            )
+        if used_translation:
+            await prepare_session_translation(required=True)
+        chosen = (
+            weigh(target_entry, source_lines, target_lines, carried, chosen=True)
+            if target_entry is not None
+            else None
         )
         pair = align_subtitles(source_lines, target_lines)
         session = PreparedSession(
@@ -1190,7 +1193,7 @@ class GuiController:
             target_line_count=bilingual.split_cues if own_translation else len(target_lines),
             translated_line_count=sum(pair.presentation.has_answer(line) for line in source_lines),
             used_translation=used_translation,
-            target_alignment=alignment,
+            target_alignment=[chosen] if chosen else [],
             target_clock_unverified=bool(target_lines)
             and not pair.presentation.offset_corroborated,
             subtitle_checks=checks,
@@ -1216,12 +1219,70 @@ class GuiController:
             warnings.append(
                 "Using a Chinese-family source subtitle fallback because no exact source language match was available."
             )
-        if engine_warning:
-            warnings.append(engine_warning)
+        # Before the commit: once the session is published, engine setup may begin
+        # and must find this start to end it.
+        warming = self._warmup.start()
         await self._commit_prepare(session, runtime, "Session prepared.", " ".join(warnings))
-        if not engine_warning:
-            await self._start_prefill(pair, expected_runtime=runtime)
-        return asdict(session)
+        prepared = asdict(session)
+        if self._is_waiting_to_start(runtime, warming):
+            self._engine_check = asyncio.create_task(
+                self._warn_without_translation(runtime, warming)
+            )
+            self._comparison = asyncio.create_task(self._compare_targets(session, runtime, carried))
+        await self._start_prefill(pair, expected_runtime=runtime, warming=warming)
+        return prepared
+
+    def _drop_comparison(self) -> None:
+        if self._comparison is not None:
+            self._comparison.cancel()
+            self._comparison = None
+
+    async def _compare_targets(
+        self, session: PreparedSession, runtime: PreparedRuntime, carried: list[str]
+    ) -> None:
+        """Report target files that would leave the model less to write than the chosen one."""
+        chosen = next(iter(session.target_alignment), None)
+        if chosen is None or not chosen.unpaired_cues:
+            return
+        weighed = await weigh_rivals(
+            chosen,
+            self._rival_targets(session.feature_id, chosen.result_id),
+            lambda entry: self._downloads.get(entry, self._aggregator.download),
+            runtime.source_candidates[0].pair.source_lines,
+            carried,
+        )
+        async with self._lock:
+            if self._state.prepared_session is not session:
+                return
+            # In place: a Start that is under way holds this same session.
+            session.target_alignment = weighed
+        await self._emit_app_state()
+
+    async def _warn_without_translation(
+        self, runtime: PreparedRuntime, warming: asyncio.Task[str]
+    ) -> None:
+        """Say that gaps stay blank, once the engine turns out not to start."""
+        warning = await asyncio.shield(warming)
+        if not warning:
+            return
+        async with self._lock:
+            if self._prepared_runtime is not runtime or warning in self._state.warning_message:
+                return
+            self._state.warning_message = " ".join(
+                filter(None, (self._state.warning_message, warning))
+            )
+        await self._emit_app_state()
+
+    def _fetch_likely_targets(self, feature_id: str) -> None:
+        """Download the top of the target list while the viewer reads it.
+
+        A provider with a small daily allowance is left out: these are files the
+        viewer may not pick.
+        """
+        in_language = self._results_in(feature_id, self._state.target_language)
+        for entry in likely_choices(in_language):
+            if not self._aggregator.has_small_allowance(entry.provider):
+                self._downloads.start(entry, self._aggregator.download)
 
     async def _prepare_auto_candidate_session(self, feature_id: str | None) -> dict[str, object]:
         if feature_id is None:
@@ -1268,7 +1329,7 @@ class GuiController:
         target_lines = []
 
         for entry in source_entries:
-            source_path = await self._source_downloads.get(entry, self._aggregator.download)
+            source_path = await self._downloads.get(entry, self._aggregator.download)
             downloaded += 1
             await self._set_progress(
                 "download",
@@ -1497,9 +1558,16 @@ class GuiController:
             )
             if not resolution.available:
                 raise OcrUnavailableError(resolution.warning_message)
+            self._drop_comparison()
             await self._stop_prefill()
             check_selection()
-            warning = await restore_session_translation(runtime, resolution.warning_message)
+            warning = resolution.warning_message
+            if self._warmup.unfinished or engine.translation_was_released():
+                # Through the shared start, which engine setup knows to end.
+                warming = self._warmup.start()
+                await asyncio.wait({warming})
+                check_selection()
+                warning = await restore_session_translation(runtime, warning, warming)
             async with self._lock:
                 check_selection()
                 self._state.status = "running"
@@ -1652,19 +1720,33 @@ class GuiController:
 
     async def shutdown(self) -> None:
         self._prepare_owner = None
-        self._source_downloads.clear()
+        self._drop_comparison()
+        self._downloads.clear()
         await self._stop_prefill()
+        await self._warmup.stop()
         task = self._sync_task
         if task is not None and not task.done():
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
 
+    def _is_waiting_to_start(
+        self, runtime: PreparedRuntime, warming: asyncio.Task[str] | None
+    ) -> bool:
+        return (
+            self._prepared_runtime is runtime
+            and self._state.status == "idle"
+            and self._prepare_owner is None
+            and not self._translation_setup
+            and not (warming is not None and warming.cancelled())
+        )
+
     async def _start_prefill(
         self,
         pair: SubtitlePair,
         *,
         expected_runtime: PreparedRuntime | None = None,
+        warming: asyncio.Task[str] | None = None,
     ) -> None:
         """Use idle engine time to prepare the target or fill a partially covered track."""
         has_answer = pair.presentation.has_answer
@@ -1676,11 +1758,7 @@ class GuiController:
         async with self._lock:
             if self._translation_setup or (
                 expected_runtime is not None
-                and (
-                    self._prepared_runtime is not expected_runtime
-                    or self._state.status != "idle"
-                    or self._prepare_owner is not None
-                )
+                and not self._is_waiting_to_start(expected_runtime, warming)
             ):
                 return
             self._state.gap_fill = GapFillProgress(filled=0, total=gaps, active=True)
@@ -1691,7 +1769,7 @@ class GuiController:
         # the handle without cancelling would leave the earlier fill running
         # untracked, holding the engine's one slot for a file nobody chose.
         previous = self._prefill_task
-        self._prefill_task = asyncio.create_task(self._run_prefill(pair))
+        self._prefill_task = asyncio.create_task(self._run_prefill(pair, warming))
         if previous is not None and not previous.done():
             previous.cancel()
             with suppress(asyncio.CancelledError):
@@ -1699,8 +1777,11 @@ class GuiController:
         await self._emit_app_state()
 
     @engine.translation_use()
-    async def _run_prefill(self, pair: SubtitlePair) -> None:
+    async def _run_prefill(self, pair: SubtitlePair, warming: asyncio.Task[str] | None) -> None:
         try:
+            if warming is not None and await asyncio.shield(warming):
+                await self._prefill_finished(unavailable=True)
+                return
             await fill_before_the_session(pair, self.config, self._report_prefill)
         except asyncio.CancelledError:
             # The state is settled by whoever cancelled, which can await this
@@ -1720,7 +1801,7 @@ class GuiController:
             self._state.gap_fill = replace(current, filled=filled)
         await self._emit_app_state()
 
-    async def _prefill_finished(self) -> None:
+    async def _prefill_finished(self, *, unavailable: bool = False) -> None:
         """Say this pass is over, unless a later preparation has taken over.
 
         A fill that ends after being replaced is reporting on a file the app has
@@ -1730,7 +1811,9 @@ class GuiController:
             if self._prefill_task is not asyncio.current_task():
                 return
             self._prefill_task = None
-            if self._state.gap_fill is not None:
+            if unavailable:
+                self._state.gap_fill = None
+            elif self._state.gap_fill is not None:
                 self._state.gap_fill = replace(self._state.gap_fill, active=False)
         await self._emit_app_state()
 
@@ -1859,20 +1942,21 @@ class GuiController:
                 return item
         return None
 
+    def _results_in(self, feature_id: str, language: str) -> list[AggregatedSubtitleResult]:
+        return [
+            result
+            for result in (self._search_catalog.results if self._search_catalog else [])
+            if str(result.match_id) == str(feature_id)
+            and source_result_matches_requested_language(language, result.language)
+        ]
+
     def _candidate_results_for_feature(
         self,
         feature_id: str,
         language: str,
         limit: int,
     ) -> list[AggregatedSubtitleResult]:
-        if self._search_catalog is None:
-            return []
-        matches = [
-            result
-            for result in self._search_catalog.results
-            if str(result.match_id) == str(feature_id)
-            and source_result_matches_requested_language(language, result.language)
-        ]
+        matches = self._results_in(feature_id, language)
         requested = subtitle_code(language)
         matches.sort(
             key=lambda result: (
@@ -1885,104 +1969,21 @@ class GuiController:
         )
         return matches[:limit]
 
-    def _can_spend_a_download_on_advice(self, entry: AggregatedSubtitleResult) -> bool:
-        """Whether weighing this rival is worth what the download may cost.
-
-        OpenSubtitles meters downloads by the day. Weighing a rival is advice
-        about a session the viewer can already run, so it must never be what
-        uses up an allowance they need in order to watch something. The
-        provider's own count of what is left decides; a provider that does not
-        meter downloads reports nothing and is always weighed.
-
-        A file already in the cache costs no allowance, but saying which ones
-        those are means knowing how each provider names them, so this does not
-        try - the reserve below is what a cache miss is measured against.
-        """
-        remaining = self._aggregator.downloads_remaining(entry.provider)
-        if remaining is not None and remaining <= DOWNLOADS_KEPT_FOR_WATCHING:
-            logger.debug(
-                "Not weighing rival target files: %s has %d download(s) left today",
-                entry.provider,
-                remaining,
-            )
-            return False
-        return True
-
-    async def _weigh_target_candidates(
-        self,
-        feature_id: str | None,
-        chosen_entry: AggregatedSubtitleResult | None,
-        source_lines: list[SubtitleLine],
-        target_lines: list[SubtitleLine],
-        carried: list[str] | None = None,
-    ) -> list[TargetAlignment]:
-        """How the chosen target file compares with the others for this episode.
-
-        Target files differ by more than an order of magnitude in how much of the
-        source they answer, and every cue they do not answer is one the local
-        model writes instead of a translator. The viewer's choice is never
-        overridden: the comparison is reported and they decide what to do.
-
-        Weighing a rival costs a download, so the whole comparison runs on a
-        budget. A rival that will not arrive in time is simply not mentioned -
-        preparation must not fail, or slow down noticeably, for advice.
-        """
-        self._require_current_prepare()
-        if not target_lines or chosen_entry is None:
-            return []
-        chosen = alignment_report(source_lines, target_lines, carried)
-        weighed = [
-            TargetAlignment(
-                result_id=chosen_entry.result_id,
-                file_name=chosen_entry.file_name,
-                unpaired_cues=chosen.unpaired_cues,
-                unpaired_ms=chosen.unpaired_ms,
-                chosen=True,
-            )
-        ]
+    def _rival_targets(
+        self, feature_id: str | None, chosen_id: str
+    ) -> Iterator[AggregatedSubtitleResult]:
         if feature_id is None:
-            return weighed
-
-        rivals = [
+            return
+        candidates = self._candidate_results_for_feature(
+            feature_id, self._state.target_language, TARGET_ALIGNMENT_SAMPLE + 1
+        )
+        rivals = (
             entry
-            for entry in self._candidate_results_for_feature(
-                feature_id, self._state.target_language, TARGET_ALIGNMENT_SAMPLE + 1
-            )
-            if entry.result_id != chosen_entry.result_id
-            and self._can_spend_a_download_on_advice(entry)
-        ][:TARGET_ALIGNMENT_SAMPLE]
-
-        deadline = time.monotonic() + TARGET_ALIGNMENT_BUDGET_S
-        for entry in rivals:
-            self._require_current_prepare()
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                break
-            try:
-                path = await asyncio.wait_for(self._aggregator.download(entry), remaining)
-                rival_lines = load_subtitle_file(path)
-            except Exception as error:
-                # Deliberately without a traceback: a subtitle that fails to parse
-                # can carry the offending line into one, and this log records
-                # whatever the viewer is watching.
-                logger.debug(
-                    "Could not weigh target candidate %s: %s",
-                    entry.result_id,
-                    type(error).__name__,
-                )
-                continue
-            report = alignment_report(source_lines, rival_lines, carried)
-            weighed.append(
-                TargetAlignment(
-                    result_id=entry.result_id,
-                    file_name=entry.file_name,
-                    unpaired_cues=report.unpaired_cues,
-                    unpaired_ms=report.unpaired_ms,
-                )
-            )
-
-        weighed.sort(key=lambda item: (item.unpaired_ms, item.unpaired_cues))
-        return weighed
+            for entry in candidates
+            if entry.result_id != chosen_id
+            and advice_is_worth_a_download(self._aggregator.downloads_remaining(entry.provider))
+        )
+        yield from islice(rivals, TARGET_ALIGNMENT_SAMPLE)
 
     async def _set_progress(self, stage: str, message: str, current: int, total: int) -> None:
         async with self._prepare_write():

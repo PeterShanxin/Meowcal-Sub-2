@@ -19,6 +19,7 @@ from meocosub2.errors import OpenSubtitlesError
 from meocosub2.event_log import log_event
 from meocosub2.http_timeouts import provider_timeout
 from meocosub2.languages import subtitle_code
+from meocosub2.opensubtitles.allowance import DownloadAllowance
 from meocosub2.opensubtitles.types import FeatureCandidate, SearchCatalog, SearchResult
 from meocosub2.subtitle_sources.cache_paths import contained_path, subtitle_file_name
 from meocosub2.titleutil import canonical_title
@@ -96,14 +97,13 @@ class OpenSubtitlesClient:
         user_agent: str = "Meowcal-Sub-2/0.1.0",
         cache_dir: Path | None = None,
         enable_org_fallback: bool = False,
+        allowance: DownloadAllowance | None = None,
     ) -> None:
         self.api_key = api_key
         self.user_agent = user_agent
         self.cache_dir = cache_dir or (Path.home() / ".cache" / "meowcal-sub-2")
         self.enable_org_fallback = enable_org_fallback
-        # What the provider last said was left of the day's download allowance,
-        # None until a download has asked. A cached file never asks.
-        self.downloads_remaining: int | None = None
+        self.allowance = allowance or DownloadAllowance()
         self._client = httpx.AsyncClient(
             base_url=BASE_URL,
             headers={
@@ -263,11 +263,9 @@ class OpenSubtitlesClient:
         if destination.exists():
             return destination
 
-        link, remaining = await self.get_download_link(file_id)
-        # OpenSubtitles counts downloads against a daily allowance and says what
-        # is left of it on every one. Dropping that left the app spending a
-        # limited resource with nothing able to see the cost.
-        self.downloads_remaining = remaining
+        async with self.allowance.asking:
+            link, remaining = await self.get_download_link(file_id)
+            self.allowance.remaining = remaining
         logger.debug("OpenSubtitles download allowance remaining: %d", remaining)
         async with httpx.AsyncClient(
             timeout=provider_timeout(30.0), follow_redirects=True

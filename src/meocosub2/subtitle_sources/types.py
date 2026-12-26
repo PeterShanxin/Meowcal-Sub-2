@@ -12,6 +12,8 @@ class ProviderCapabilities:
     search: bool = True
     download: bool = True
     requires_auth: bool = False
+    # The day's downloads are few enough that each has to be one the viewer asked for.
+    small_allowance: bool = False
 
 
 @dataclass
