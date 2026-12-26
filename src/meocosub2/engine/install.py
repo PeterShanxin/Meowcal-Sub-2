@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import shutil
+import threading
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
@@ -49,6 +51,9 @@ def _download(
         _report(progress, f"{label.capitalize()}: {int(100 * share)}%{eta}", percent)
 
     def stage(text: str) -> None:
+        # What follows comes over a new connection, often from another source, at its own speed.
+        nonlocal resumed_at
+        resumed_at = None
         _report(progress, f"{label.capitalize()} {text}", percent)
 
     try:
@@ -96,6 +101,34 @@ def install_embedding(
         _download(artifact, paths.embedding_model, "subtitle matching model", progress, 37, 99)
     _report(progress, "Subtitle matching model installed.", 100)
     return True
+
+
+async def install_until_cancelled(
+    lock: asyncio.Lock, paths: InstallPaths, manifest: Manifest, runtime: Runtime
+) -> None:
+    """Install for a caller that may leave. The partial download stays for the next one."""
+    left = threading.Event()
+
+    def stop_when_left(_message: str, _percent: int) -> None:
+        if left.is_set():
+            raise EngineInstallError
+
+    async def install() -> None:
+        # Not cancelled with the caller: the lock is held until the thread has stopped writing.
+        async with lock:
+            if left.is_set() or paths.embedding_is_complete(manifest, runtime):
+                return
+            try:
+                await asyncio.to_thread(install_embedding, paths, manifest, runtime, stop_when_left)
+            except (EngineInstallError, OSError):
+                if not left.is_set():
+                    raise
+
+    try:
+        await asyncio.shield(asyncio.create_task(install()))
+    except asyncio.CancelledError:
+        left.set()
+        raise
 
 
 def _extract(paths: InstallPaths, runtime: Runtime) -> None:

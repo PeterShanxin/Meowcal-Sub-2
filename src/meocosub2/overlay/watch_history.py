@@ -12,7 +12,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel, TypeAdapter
 
 from meocosub2.config import default_config_path
-from meocosub2.config_store import replace_file
+from meocosub2.config_store import replace_file, retry
+from meocosub2.subtitle_sources.utils import canonical_imdb_id
 
 if TYPE_CHECKING:
     from meocosub2.overlay.controller import GuiController
@@ -67,14 +68,21 @@ def next_episode(
     if any(number > episode for number in here):
         return NextEpisode(season=season, episode=episode + 1)
     # A gap means that the list is incomplete, so its end may not be the finale.
+    # A season starts at 1 or, when numbering runs on, after the season before it.
+    first = min(here, default=0)
+    before = max((number for number in listed if 0 < number < season and listed[number]), default=0)
+    runs_on = before > 0 and first == max(listed[before]) + 1
+    complete = (first == 1 or runs_on) and here >= set(range(first, episode + 1))
     later = sorted(number for number in listed if number > season and listed[number])
-    if season < 1 or not later or not here >= set(range(min(here, default=0), episode + 1)):
+    if season < 1 or not later or not complete:
         return None
     return NextEpisode(season=later[0], episode=min(listed[later[0]]))
 
 
 def _is_same_title(watched: WatchedTitle, work: dict[str, Any]) -> bool:
-    for ours, theirs in ((watched.tmdbId, work["tmdbId"]), (watched.imdbId, work["imdbId"])):
+    # Sources write one IMDb id with or without its "tt" and leading zeros.
+    imdb_ids = (canonical_imdb_id(watched.imdbId), canonical_imdb_id(work["imdbId"]))
+    for ours, theirs in ((watched.tmdbId, work["tmdbId"]), imdb_ids):
         if ours and theirs:
             return ours == theirs
     return (watched.title.casefold(), watched.mediaType) == (
@@ -105,7 +113,7 @@ class WatchHistory:
 
     def _load(self) -> list[WatchedTitle]:
         try:
-            return _stored.validate_json(self._path.read_bytes())
+            return _stored.validate_json(retry(self._path.read_bytes))
         except FileNotFoundError:
             return []
         except (OSError, ValueError) as error:
@@ -122,9 +130,18 @@ class WatchHistory:
             logger.warning("Could not save the watch history (%s)", type(error).__name__)
 
     def record(self, state: dict[str, Any]) -> None:
-        """Put the title of the starting session first. A session without one leaves no trace."""
+        """Put the title of the running session first. A session without one leaves no trace."""
         prepared = state["prepared_session"]
-        found = _find_watched(state["search_works"], prepared["feature_id"])
+        if prepared is None:
+            return
+        match_id = prepared["feature_id"]
+        found = _find_watched(state["search_works"], match_id)
+        if found is None and match_id is not None:
+            # A source that answers late can change a film's match id. Its files keep theirs.
+            files = {prepared["source_file_id"], prepared["target_file_id"]}
+            matches = (r["matchId"] for r in state["search_results"] if r["resultId"] in files)
+            match_id = next(matches, None)
+            found = _find_watched(state["search_works"], match_id)
         if found is None:
             return
         work, season, episode = found
@@ -134,7 +151,7 @@ class WatchHistory:
             query=state["title"],
             posterUrl=work["posterUrl"],
             workId=None,
-            matchId=prepared["feature_id"],
+            matchId=match_id,
             season=season,
             episode=episode,
             next=next_episode(work, season, episode),

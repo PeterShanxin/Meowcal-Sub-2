@@ -1,6 +1,7 @@
 """What the studio remembers of the titles a viewer started."""
 
 import json
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -66,6 +67,16 @@ def _state(work, match_id, query="harbor", source="source", target=None):
         ({1: [1, 2]}, (1, 2), None),
         # Episode 2 is missing from this list, so episode 3 may not be the finale.
         ({1: [1, 3], 2: [1]}, (1, 3), None),
+        # The first episodes are missing, so later ones can be missing too.
+        ({1: [5], 2: [1]}, (1, 5), None),
+        ({1: [4, 5], 2: [1]}, (1, 5), None),
+        ({1: [1, 2], 2: [4, 5], 3: [6]}, (2, 5), None),
+        # Specials and season packs say nothing about where a season starts.
+        ({0: [1, 2, 3], 1: [4], 2: [1]}, (1, 4), None),
+        ({1: [None], 2: [1, 2], 3: [1]}, (2, 2), (3, 1)),
+        ({1: [1, 2], 2: [3, 4], 3: [5]}, (2, 4), (3, 5)),
+        # A season in two halves after a longer one.
+        ({1: [1, 2, 3], 2: [1], 3: [2], 4: [1]}, (3, 2), (4, 1)),
         ({0: [1, 2], 1: [1]}, (0, 2), None),
         ({1: [None], 2: [1]}, (1, None), None),
         ({}, (None, None), None),
@@ -113,10 +124,37 @@ def test_open_results_place_a_title_and_know_newer_episodes(tmp_path):
     assert (placed.next.season, placed.next.episode) == (1, 3)
 
 
+@pytest.mark.parametrize("theirs", ["tt0133093", "0133093", "133093"])
+def test_an_imdb_id_is_the_same_however_a_source_writes_it(tmp_path, theirs):
+    history = WatchHistory(tmp_path / "config.toml")
+    history.record(_state(_work("Lanterns", imdbId="133093"), "film:Lanterns"))
+    film = _work("Lanterns", imdbId=theirs)
+    assert history.titles([film])[0].workId == "work:Lanterns"
+    assert history.titles([_work("Lanterns", imdbId="tt1330930")])[0].workId is None
+
+    history.record(_state(film, "film:Lanterns"))
+    assert len(history.titles([])) == 1
+
+
 def test_only_a_chosen_title_is_remembered(tmp_path):
     history = WatchHistory(tmp_path / "config.toml")
     history.record(_state(_work(seasons={1: [1]}), None))
     assert history.titles([]) == []
+
+
+def test_a_film_that_got_another_match_id_is_remembered(tmp_path):
+    """A film is prepared, then a slower source supplies its IMDb id."""
+    film = _work("Lanterns", imdbId="tt0133093")
+    state = _state(film, "film before its IMDb id", target="target")
+    state["search_results"] = [
+        {"resultId": "other", "matchId": "film:Harbor"},
+        {"resultId": "source", "matchId": "film:Lanterns"},
+    ]
+    history = WatchHistory(tmp_path / "config.toml")
+    history.record(state)
+    [watched] = history.titles([film])
+    assert (watched.title, watched.matchId) == ("Lanterns", "film:Lanterns")
+    assert (watched.sourceResultId, watched.targetResultId) == ("source", "target")
 
 
 def test_the_oldest_title_makes_room(tmp_path):
@@ -137,6 +175,23 @@ def test_a_damaged_file_starts_an_empty_history(tmp_path, content):
     history.record(_state(_work("Lanterns"), "film:Lanterns"))
     stored = json.loads((tmp_path / "watch-history.json").read_text(encoding="utf-8"))
     assert [title["title"] for title in stored] == ["Lanterns"]
+
+
+def test_a_history_that_is_locked_for_a_moment_is_kept(tmp_path, monkeypatch):
+    WatchHistory(tmp_path / "config.toml").record(_state(_work("Lanterns"), "film:Lanterns"))
+    read, refusals = Path.read_bytes, [PermissionError()]
+
+    def locked_once(path):
+        if path.name == "watch-history.json" and refusals:
+            raise refusals.pop()
+        return read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", locked_once)
+    history = WatchHistory(tmp_path / "config.toml")
+    history.record(_state(_work("Harbor"), "film:Harbor"))
+    assert not refusals
+    stored = WatchHistory(tmp_path / "config.toml").titles([])
+    assert [title.title for title in stored] == ["Harbor", "Lanterns"]
 
 
 def test_a_history_that_cannot_be_saved_does_not_stop_the_session(tmp_path, monkeypatch, caplog):
