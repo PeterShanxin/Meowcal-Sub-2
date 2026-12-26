@@ -71,7 +71,12 @@ pub fn place(app: &AppHandle, plate: &PlacedPlate) -> Result<(), String> {
         .set_size(PhysicalSize::new(at.width, at.height))
         .and_then(|()| window.set_position(PhysicalPosition::new(at.x, at.y)))
         .map_err(|error| error.to_string())?;
-    capture_exclusion::keep_from_motion(&window, plate.visible_rect(), plate.anchor.region_rect())?;
+    capture_exclusion::apply(
+        &window,
+        plate.visible_rect(),
+        plate.anchor.region_rect(),
+        plate.recorded,
+    )?;
     // The player may have moved itself to the front since the previous line.
     // The overlay page calls this again when its visible text changes.
     overlay_zorder::raise_topmost(&window)?;

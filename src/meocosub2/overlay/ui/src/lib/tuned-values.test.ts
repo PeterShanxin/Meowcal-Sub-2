@@ -16,7 +16,13 @@ const defaults = {
   capture: { region: [], intervalMs: 250, ocrLanguage: "en-US", ocrEngine: "auto" },
   matching: { fuzzyThreshold: 65, windowSize: 30, windowBackward: 5 },
   translation: { timeoutS: 30 },
-  overlay: { port: 8765, fontSize: 28, fontFamily: "Aptos", radiusPx: 28 },
+  overlay: {
+    port: 8765,
+    showInScreenCapture: false,
+    fontSize: 28,
+    fontFamily: "Aptos",
+    radiusPx: 28,
+  },
 } as unknown as BackendConfig;
 
 const saved: BackendConfig = {
@@ -26,7 +32,7 @@ const saved: BackendConfig = {
     opensubtitles: { ...defaults.subtitleSources.opensubtitles, apiKey: "kept" },
   },
   capture: { ...defaults.capture, region: [1, 2, 3, 4], ocrEngine: "windows" },
-  overlay: { ...defaults.overlay, port: 9000 },
+  overlay: { ...defaults.overlay, port: 9000, showInScreenCapture: true },
 };
 
 describe("values without a control", () => {
@@ -55,7 +61,7 @@ describe("values without a control", () => {
     expect(withoutTunedValues(tuned, defaults)).toEqual(saved);
   });
 
-  it("restores the whole style but keeps the port", () => {
+  it("restores the whole style but keeps the port and the overlay in recordings", () => {
     const styled = { ...saved, overlay: { ...saved.overlay, fontSize: 40, radiusPx: 4 } };
     expect(hasDefaultStyle(styled, defaults)).toBe(false);
     expect(withDefaultStyle(styled, defaults)).toEqual(saved);

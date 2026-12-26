@@ -90,12 +90,14 @@ pub struct PlacedPlate {
     pub tallest_css: f64,
     /// Where the viewer put it. Without one it goes beside the region.
     pub pin: Option<PlatePin>,
+    /// The viewer wants our windows in recordings and streams.
+    pub recorded: bool,
     /// Between lines the plate keeps its place, with nothing drawn on it.
     pub empty: bool,
 }
 
 impl PlacedPlate {
-    pub fn new(anchor: OverlayAnchor, scale: f64, pin: Option<PlatePin>) -> Self {
+    pub fn new(anchor: OverlayAnchor, scale: f64, pin: Option<PlatePin>, recorded: bool) -> Self {
         Self {
             anchor,
             scale,
@@ -103,6 +105,7 @@ impl PlacedPlate {
             height_css: DEFAULT_HEIGHT_CSS,
             tallest_css: 0.0,
             pin,
+            recorded,
             empty: true,
         }
     }
@@ -307,7 +310,7 @@ mod tests {
 
     #[test]
     fn the_visible_plate_is_the_middle_of_its_window() {
-        let mut plate = PlacedPlate::new(MONITOR, 1.25, None);
+        let mut plate = PlacedPlate::new(MONITOR, 1.25, None, false);
         plate.width_css = 200.0;
         plate.height_css = 70.0;
         let (position, size) = plate_bounds(MONITOR, 1.25, 70.0);

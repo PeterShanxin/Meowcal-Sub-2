@@ -13,6 +13,7 @@ fn placed(region: [i32; 4], width_css: f64) -> PlacedPlate {
         height_css: 70.0,
         tallest_css: 70.0,
         pin: None,
+        recorded: false,
         empty: false,
     }
 }

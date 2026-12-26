@@ -15,6 +15,7 @@ from meocosub2.playback_observation import PlaybackObserver
 from meocosub2.player_window import (
     PlayerWindow,
     VisualContext,
+    captured_windows,
     find_player_window,
     find_visual_context,
 )
@@ -29,6 +30,18 @@ MEDIA_TIMEOUT_S = 0.25
 
 class PlaybackCaptureError(RuntimeError):
     """A failed frame cannot support continued subtitle projection."""
+
+
+def _grab(
+    grab: Callable, region: tuple[int, ...]
+) -> tuple[Image.Image, frozenset[tuple[int, int, int, int]]]:
+    """The picture, and where our own windows can be in it.
+
+    The plate changes size with its line, which can be while the picture is taken.
+    """
+    before = captured_windows()
+    image = grab(region)
+    return image, before | captured_windows()
 
 
 class PlaybackCapture:
@@ -145,7 +158,7 @@ class PlaybackCapture:
         if owner is None:
             owner = await asyncio.to_thread(find_visual_context, region)
         observed_region = owner.region if owner is not None else region
-        image = await asyncio.to_thread(grab, observed_region)
+        image, covered = await asyncio.to_thread(_grab, grab, observed_region)
         audio = await self._read_audio(owner, monotonic())
         state = self._observer.observe(
             image,
@@ -154,6 +167,7 @@ class PlaybackCapture:
             audio,
             owner.process_id if owner else None,
             playing=self._playing,
+            covered=covered,
         )
         if owner is not None:
             x, y, width, height = region

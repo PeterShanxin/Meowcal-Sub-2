@@ -221,6 +221,7 @@
   "Token": "令牌",
   "TMDb API key": "TMDb API 密钥",
   "Automatic": "自动",
+  "Show overlay in recordings and streams": "在录屏和串流中显示浮窗",
   "Checking...": "正在检查…",
   "Retry download": "重新下载",
   "Download engine": "下载翻译引擎",

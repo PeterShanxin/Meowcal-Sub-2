@@ -10,7 +10,7 @@ import {
   TextColorControl,
   TextSizeControl,
 } from "../plate-style-controls";
-import { Heading, SettingsGroup } from "./settings-controls";
+import { Heading, SettingsGroup, Toggle } from "./settings-controls";
 import type { SectionProps } from "./settings-draft";
 import "./style-section.css";
 
@@ -71,6 +71,20 @@ export function StyleSection({
       >
         {t("Restore default style")}
       </button>
+      <SettingsGroup>
+        <div className="settings-row">
+          <Toggle
+            checked={draft.overlay.showInScreenCapture === true}
+            onChange={(showInScreenCapture) =>
+              update((config) => ({
+                ...config,
+                overlay: { ...config.overlay, showInScreenCapture },
+              }))
+            }
+            label={t("Show overlay in recordings and streams")}
+          />
+        </div>
+      </SettingsGroup>
     </>
   );
 }

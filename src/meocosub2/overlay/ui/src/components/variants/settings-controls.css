@@ -183,6 +183,18 @@
   outline-offset: 2px;
 }
 
+/* In a row of its own the switch is where the other controls are. */
+.settings-row > .settings-toggle {
+  flex: 1;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  padding: 0;
+}
+
+.settings-row > .settings-toggle input {
+  right: 0;
+}
+
 .settings-nav {
   display: flex;
   flex-direction: column;
