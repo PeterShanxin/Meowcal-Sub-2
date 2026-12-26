@@ -40,8 +40,6 @@ import {
 } from "./state/mappers";
 import type { BackendConfig, PaletteTabId, Phase, TitleMediaFilter, WorkItem } from "./lib/types";
 
-const COMPACT_PALETTE_TOP = 56;
-
 function clientEventId(prefix: string): string {
   if (crypto.randomUUID) return `${prefix}-${crypto.randomUUID()}`;
   const bytes = new Uint8Array(16);
@@ -101,8 +99,6 @@ export function App(): JSX.Element {
   const viewportWidth = useViewportWidth();
   const inputRef = useRef<HTMLInputElement>(null);
   const backgroundRef = useRef<HTMLDivElement>(null);
-  const paletteBoxRef = useRef<HTMLDivElement>(null);
-  const [paletteHeight, setPaletteHeight] = useState(0);
   const searchAbort = useRef<AbortController | null>(null);
   const titleSearchCompletion = useRef<Promise<void> | null>(null);
   const lastSearchedQuery = useRef<string>("");
@@ -313,6 +309,7 @@ export function App(): JSX.Element {
   const focusPalette = useCallback(() => {
     setFirstLaunchDismissed(true);
     inputRef.current?.focus();
+    inputRef.current?.scrollIntoView({ block: "nearest" });
   }, []);
 
   const runSearch = useCallback(async (title: string): Promise<boolean> => {
@@ -1385,18 +1382,6 @@ export function App(): JSX.Element {
     : "—";
   const palettePhase = settingsVisible ? "settings" : phase;
 
-  // The palette's height moves with its filter rows and result count, so the
-  // cards below it are placed from a measurement rather than a fixed offset.
-  useEffect(() => {
-    const box = paletteBoxRef.current;
-    if (!box) return;
-    const measure = (): void => setPaletteHeight(box.offsetHeight);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [phase]);
-
   useEffect(() => {
     const background = backgroundRef.current as (HTMLDivElement & { inert?: boolean }) | null;
     if (!background) return;
@@ -1423,175 +1408,168 @@ export function App(): JSX.Element {
       <div
         ref={backgroundRef}
         aria-hidden={settingsVisible}
+        className={phase === "live" ? undefined : "studio-page"}
+        onScroll={(event) => {
+          event.currentTarget
+            .querySelector<HTMLElement>(".language-menu:popover-open")
+            ?.hidePopover();
+        }}
         style={{
           position: "absolute",
           inset: 0,
+          gridTemplateRows: isEmpty
+            ? "120px 1fr"
+            : isCompact
+              ? "minmax(min-content, 56px) auto 1fr"
+              : isIdle
+                ? "minmax(min-content, 210px) auto"
+                : "minmax(min-content, 88px) auto",
           pointerEvents: settingsVisible ? "none" : "auto",
         }}
       >
         {phase !== "live" && (
-          <TopBar
-            phase={phase}
-            wsConnected={wsConnected}
-            engineStatus={engineStatus}
-            sourcesCount={configuredSources}
-            onOpenSettings={openSettings}
-            onClearSession={
-              selectedEpisodeMatchId || snapshot?.prepared_session
-                ? () => void clearSession()
-                : undefined
-            }
-          />
-        )}
-        {phase !== "live" && sourceNotices.length > 0 && (
-          <SourceHealthStrip
-            notices={sourceNotices}
-            compact={isCompact}
-            onOpenSettings={() => openSettingsAt("sources")}
-            onRepair={() => openRepair(true)}
-          />
-        )}
-        {isEmpty && !query && (
-          <EmptyState
-            sourceLabel={languageLabel(config?.languages.source)}
-            targetLabel={languageLabel(config?.languages.target)}
-            onOpenPalette={focusPalette}
-          />
-        )}
-
-        {phase !== "live" && (
-          <div
-            ref={paletteBoxRef}
-            style={{
-              position: "absolute",
-              top: isCompact ? COMPACT_PALETTE_TOP : isIdle ? 210 : 88,
-              // Centred in every phase so only the width animates. Swapping the
-              // horizontal anchor instead would snap `left` while `transform` was
-              // still easing, throwing the palette off the side of the screen.
-              left: "50%",
-              transform: "translateX(-50%)",
-              width: isCompact
-                ? "calc(var(--view-width) - 40px)"
-                : "min(920px, calc(var(--view-width) - 28px))",
-              // Above the search notice, which is advisory and would otherwise
-              // cover the language dropdown that opens under the chips.
-              zIndex: 8,
-              transition:
-                "top 520ms cubic-bezier(.22, 1.3, .36, 1), width 280ms cubic-bezier(.2,.7,.3,1)",
-            }}
-          >
-            {!isCompact && !isEmpty && (
-              <div style={{ textAlign: "center", marginBottom: 26 }}>
-                <div
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 700,
-                    letterSpacing: 3.2,
-                    color: "var(--text-label)",
-                    textTransform: "uppercase",
-                  }}
-                >
-                  {t("Meowcal Studio")}
-                </div>
-                <h1
-                  className="display-serif"
-                  style={{
-                    margin: "10px 0 0",
-                    fontSize: 52,
-                    fontWeight: 500,
-                    letterSpacing: -1.2,
-                    lineHeight: 1.1,
-                    color: "var(--text-heading)",
-                  }}
-                >
-                  {t("What are you watching?")}
-                </h1>
-              </div>
-            )}
-            {!isEmpty && (
-              <Palette
-                phase={palettePhase}
-                compact={isCompact}
-                query={query}
-                onQueryChange={onQueryChange}
-                tab={tab}
-                onTabChange={onTabChange}
-                works={filteredWorks}
-                totalWorksCount={works.length}
-                history={history}
-                titleMediaFilter={titleMediaFilter}
-                selectedSeasonFilters={selectedSeasonFilters}
-                availableSeasonNumbers={availableSeasonNumbers}
-                onTitleMediaFilterChange={onTitleMediaFilterChange}
-                onToggleSeasonFilter={onToggleSeasonFilter}
-                onClearSeasonFilters={onClearSeasonFilters}
-                sources={sources}
-                targets={targets}
-                inspectingSource={inspectingSource}
-                selectedWorkId={selectedWorkId}
-                expandedWorkId={expandedWorkId}
-                expandedSeasonNumber={expandedSeasonNumber}
-                selectedEpisodeMatchId={selectedEpisodeMatchId}
-                selectedSourceId={selectedSourceId}
-                selectedTargetId={selectedTargetId}
-                cursorIndex={cursorIndex}
-                onCursorChange={(index) => store.set({ cursorIndex: index })}
-                onToggleExpandWork={onToggleExpandWork}
-                onToggleExpandSeason={onToggleExpandSeason}
-                onPickWork={onPickWork}
-                onPickEpisode={onPickEpisode}
-                onHydrateEpisode={(workId, season, episode) =>
-                  void onHydrateEpisode(workId, season, episode)
-                }
-                onPickSource={onPickSource}
-                onPickTarget={(id) => void onPickTarget(id)}
-                onTranslateScreen={
-                  config &&
-                  !searching &&
-                  !works.length &&
-                  (!configuredSources || lastSearchedQuery.current)
-                    ? () => void onPickTarget(null)
-                    : null
-                }
-                onPrimary={() => void onPrimaryConfirm()}
-                inputRef={inputRef}
-                sourceLang={sourceLang}
-                targetLang={targetLang}
-                searching={searching}
-                searchStatusMessage={searchStatusMessage}
-                hydrating={hydrating}
-                errorMessage={paletteError}
-                onRepair={
-                  componentError && componentError.message === paletteError
-                    ? () => openRepair(componentError.component === "translation")
-                    : undefined
-                }
-                searchedQuery={lastSearchedQuery.current}
-                onRetrySearch={lastSearchedQuery.current || query.trim() ? retrySearch : null}
-                onDismissError={dismissError}
-                preparing={preparing}
-                preparingReplacement={preparingReplacement}
-                onChangeLang={(type, code) => void onChangeLang(type, code)}
+          <header className={isCompact ? "studio-header-compact" : undefined}>
+            <TopBar
+              phase={phase}
+              wsConnected={wsConnected}
+              engineStatus={engineStatus}
+              sourcesCount={configuredSources}
+              onOpenSettings={openSettings}
+              onClearSession={
+                selectedEpisodeMatchId || snapshot?.prepared_session
+                  ? () => void clearSession()
+                  : undefined
+              }
+            />
+            {sourceNotices.length > 0 && (
+              <SourceHealthStrip
+                notices={sourceNotices}
+                onOpenSettings={() => openSettingsAt("sources")}
+                onRepair={() => openRepair(true)}
               />
             )}
-          </div>
+          </header>
         )}
+        {isEmpty
+          ? !query && (
+              <EmptyState
+                sourceLabel={languageLabel(config?.languages.source)}
+                targetLabel={languageLabel(config?.languages.target)}
+                onOpenPalette={focusPalette}
+              />
+            )
+          : phase !== "live" && (
+              <div
+                style={{
+                  justifySelf: "center",
+                  width: isCompact ? "calc(100% - 40px)" : "min(920px, calc(100% - 28px))",
+                  marginBottom: isCompact ? 0 : 16,
+                  transition: "width 280ms cubic-bezier(.2,.7,.3,1)",
+                }}
+              >
+                {!isCompact && (
+                  <div style={{ textAlign: "center", marginBottom: 26 }}>
+                    <div
+                      style={{
+                        fontSize: 13,
+                        fontWeight: 700,
+                        letterSpacing: 3.2,
+                        color: "var(--text-label)",
+                        textTransform: "uppercase",
+                      }}
+                    >
+                      {t("Meowcal Studio")}
+                    </div>
+                    <h1
+                      className="display-serif"
+                      style={{
+                        margin: "10px 0 0",
+                        fontSize: 52,
+                        fontWeight: 500,
+                        letterSpacing: -1.2,
+                        lineHeight: 1.1,
+                        color: "var(--text-heading)",
+                      }}
+                    >
+                      {t("What are you watching?")}
+                    </h1>
+                  </div>
+                )}
+                <Palette
+                  phase={palettePhase}
+                  compact={isCompact}
+                  query={query}
+                  onQueryChange={onQueryChange}
+                  tab={tab}
+                  onTabChange={onTabChange}
+                  works={filteredWorks}
+                  totalWorksCount={works.length}
+                  history={history}
+                  titleMediaFilter={titleMediaFilter}
+                  selectedSeasonFilters={selectedSeasonFilters}
+                  availableSeasonNumbers={availableSeasonNumbers}
+                  onTitleMediaFilterChange={onTitleMediaFilterChange}
+                  onToggleSeasonFilter={onToggleSeasonFilter}
+                  onClearSeasonFilters={onClearSeasonFilters}
+                  sources={sources}
+                  targets={targets}
+                  inspectingSource={inspectingSource}
+                  selectedWorkId={selectedWorkId}
+                  expandedWorkId={expandedWorkId}
+                  expandedSeasonNumber={expandedSeasonNumber}
+                  selectedEpisodeMatchId={selectedEpisodeMatchId}
+                  selectedSourceId={selectedSourceId}
+                  selectedTargetId={selectedTargetId}
+                  cursorIndex={cursorIndex}
+                  onCursorChange={(index) => store.set({ cursorIndex: index })}
+                  onToggleExpandWork={onToggleExpandWork}
+                  onToggleExpandSeason={onToggleExpandSeason}
+                  onPickWork={onPickWork}
+                  onPickEpisode={onPickEpisode}
+                  onHydrateEpisode={(workId, season, episode) =>
+                    void onHydrateEpisode(workId, season, episode)
+                  }
+                  onPickSource={onPickSource}
+                  onPickTarget={(id) => void onPickTarget(id)}
+                  onTranslateScreen={
+                    config &&
+                    !searching &&
+                    !works.length &&
+                    (!configuredSources || lastSearchedQuery.current)
+                      ? () => void onPickTarget(null)
+                      : null
+                  }
+                  onPrimary={() => void onPrimaryConfirm()}
+                  inputRef={inputRef}
+                  sourceLang={sourceLang}
+                  targetLang={targetLang}
+                  searching={searching}
+                  searchStatusMessage={searchStatusMessage}
+                  hydrating={hydrating}
+                  errorMessage={paletteError}
+                  onRepair={
+                    componentError && componentError.message === paletteError
+                      ? () => openRepair(componentError.component === "translation")
+                      : undefined
+                  }
+                  searchedQuery={lastSearchedQuery.current}
+                  onRetrySearch={lastSearchedQuery.current || query.trim() ? retrySearch : null}
+                  onDismissError={dismissError}
+                  preparing={preparing}
+                  preparingReplacement={preparingReplacement}
+                  onChangeLang={(type, code) => void onChangeLang(type, code)}
+                />
+              </div>
+            )}
 
         {phase === "prep" && (
           <div
             style={{
-              position: "absolute",
-              top: COMPACT_PALETTE_TOP + paletteHeight + 16,
-              left: 20,
-              right: 20,
-              bottom: 20,
+              alignSelf: "stretch",
+              margin: "16px 20px 20px",
               display: "grid",
-              // Side by side while both fit, stacked in a narrow window. A short
-              // window scrolls here: the session card holds the editor and the
-              // start hint, and the page itself never scrolls.
               gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
               gridAutoRows: "minmax(min-content, 1fr)",
-              overflowY: "auto",
               gap: 16,
             }}
           >

@@ -71,9 +71,11 @@ async def _catalog(self, query, languages):
 
 
 @contextlib.contextmanager
-def _studio(app, width, height, locale="en-US"):
+def _studio(app, width, height, locale="en-US", *, scrollbars=False):
     with running_studio(app) as url, sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(
+            ignore_default_args=["--hide-scrollbars"] if scrollbars else []
+        )
         try:
             page = browser.new_page(viewport={"width": width, "height": height}, locale=locale)
             page.set_default_timeout(7000)
@@ -1098,6 +1100,66 @@ def test_up_arrow_with_more_subtitles_than_titles(search_server, monkeypatch, ta
         assert errors == []
 
 
+@pytest.fixture
+def ready_page(search_server, monkeypatch):
+    async def catalog(self, query, languages):
+        movies = [_match(str(i), f"Lantern {i}", "movie") for i in range(8)]
+        return ProviderSearchCatalog(
+            matches=movies,
+            results=[
+                _result(movie, f"{movie.title}.{lang}.srt", lang)
+                for movie in movies
+                for lang in ("en", "zh")
+            ],
+        )
+
+    monkeypatch.setattr(SubdlProvider, "search_catalog", catalog)
+    with _studio(search_server, 1024, 600) as page:
+        search = _search(page, "Lantern")
+        page.get_by_text("Lantern 1", exact=True).click()
+        page.get_by_text("Lantern 1.en.srt").click()
+        page.get_by_text("Lantern 1.zh.srt").click()
+        expect(page.get_by_role("button", name="Start OCR and sync")).to_be_enabled()
+        page.get_by_role("button", name="Titles 8").click()
+        search.fill("Lantern ")
+        expect(page.locator(".work-row")).to_have_count(8)
+        yield page
+
+
+@pytest.mark.parametrize("key", ["ArrowDown", "Control+k"])
+def test_keyboard_brings_the_title_or_search_back_into_view(ready_page, key):
+    search = ready_page.locator('input[data-palette="true"]')
+    ready_page.get_by_role("button", name="Edit subtitles", exact=True).scroll_into_view_if_needed()
+    expect(search).to_be_focused()
+    expect(search).not_to_be_in_viewport()
+    ready_page.keyboard.press(key)
+    target = search if key == "Control+k" else ready_page.locator('.work-row[data-focused="true"]')
+    expect(target).to_be_in_viewport(ratio=1)
+
+
+def test_scrolling_the_page_closes_the_language_menu(ready_page):
+    source = ready_page.get_by_role("button", name="Source language: EN", exact=True)
+    source.click()
+    menu = ready_page.locator(".language-menu:popover-open")
+    expect(menu).to_be_visible()
+    ready_page.mouse.move(20, 300)
+    ready_page.mouse.wheel(0, 600)
+    expect(source).not_to_be_in_viewport()
+    expect(menu).to_be_hidden()
+
+
+def test_large_start_button_fits_the_narrow_palette(search_server):
+    search_server.controller.config.subdl_api_key = ""
+    with _studio(search_server, 320, 600, scrollbars=True) as page:
+        page.evaluate("localStorage.setItem('meocosub2.fontScale', 'large')")
+        page.goto(f"{page.url.split('?')[0]}?token={TEST_TOKEN}")
+        page.get_by_role("button", name="Translate on-screen subtitles").click()
+        start = page.get_by_role("button", name="Start OCR and sync")
+        expect(start).to_be_enabled()
+        start.scroll_into_view_if_needed()
+        expect(start).to_be_in_viewport(ratio=1)
+
+
 def test_a_narrow_window_keeps_the_prepared_session_usable(search_server):
     with _studio(search_server, 390, 844) as page:
         _search(page, "Paper")
@@ -1516,7 +1578,47 @@ def test_an_update_started_in_settings_keeps_its_progress_and_can_be_retried(sea
         expect(prompt.get_by_text("Could not download the update.")).to_have_count(0)
 
 
-@pytest.mark.parametrize("size", ["compact", "large"])
+INTERFACE_SIZES = ["compact", "default", "comfortable", "large"]
+
+
+@pytest.mark.parametrize("size", INTERFACE_SIZES)
+@pytest.mark.parametrize(
+    "locale,open_palette,translate,start",
+    [
+        ("zh-CN", "打开命令面板", "翻译屏幕上的字幕", "开始识别并同步"),
+        ("en-US", "Open command palette", "Translate on-screen subtitles", "Start OCR and sync"),
+    ],
+    ids=["zh-CN", "en-US"],
+)
+def test_home_buttons_are_reachable_in_a_short_window(
+    search_server, size, locale, open_palette, translate, start
+):
+    def click_visible_button(name):
+        button = page.get_by_role("button", name=name)
+        button.scroll_into_view_if_needed()
+        box = button.bounding_box()
+        assert box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"], (
+            name,
+            box,
+        )
+        assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"]
+        button.click()
+
+    search_server.controller.config.capture_region = [0, 0, 0, 0]
+    search_server.controller.config.subdl_api_key = ""
+    with _studio(search_server, 1024, 600, locale) as page:
+        page.evaluate("size => localStorage.setItem('meocosub2.fontScale', size)", size)
+        page.goto(f"{page.url.split('?')[0]}?token={TEST_TOKEN}")
+        click_visible_button(open_palette)
+        click_visible_button(translate)
+        expect(page.get_by_role("button", name=start)).to_be_enabled()
+        page.set_viewport_size({"width": 1024, "height": 220})
+        page.evaluate("window.__TAURI__ = {core: {invoke: cmd => { window.command = cmd }}}")
+        click_visible_button(start)
+        assert page.evaluate("window.command") == "open_area_selector"
+
+
+@pytest.mark.parametrize("size", INTERFACE_SIZES)
 @pytest.mark.parametrize("width", [1024, 1440])
 def test_the_studio_fits_its_window_at_every_interface_size(search_server, size, width):
     def inside(locator):

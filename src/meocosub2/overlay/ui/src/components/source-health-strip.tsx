@@ -11,18 +11,16 @@ interface SourceNotice {
 
 export function SourceHealthStrip({
   notices,
-  compact,
   onOpenSettings,
   onRepair,
 }: {
   notices: SourceNotice[];
   onRepair: () => void;
-  compact: boolean;
   onOpenSettings: () => void;
 }): JSX.Element {
   const translationWarning = notices[0].id === "translation-warning";
   return (
-    <div className="source-health-strip" data-compact={compact} aria-live="polite">
+    <div className="source-health-strip" aria-live="polite">
       <span className="source-health-text" title={notices[0].detail || notices[0].label}>
         {notices[0].detail || notices[0].label}
       </span>
