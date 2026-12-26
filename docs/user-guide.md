@@ -101,7 +101,9 @@ clears the current selection and runs the last search again. Titles and episodes
 you looked up in the last 30 minutes open from those results without another
 online search.
 
-The OCR language follows the source language.
+The OCR language follows the source language. With **Simplified Chinese** chosen
+and a Traditional Chinese subtitle file, the screen is read as Traditional
+Chinese for that session.
 
 #### Translation targets (unreleased)
 

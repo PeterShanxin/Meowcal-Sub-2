@@ -68,14 +68,6 @@ def source_result_matches_requested_language(requested_language: str, result_lan
     return requested == result or (is_chinese_family(requested) and is_chinese_family(result))
 
 
-def source_language_mode(requested_language: str, resolved_language: str) -> str:
-    requested = subtitle_code(requested_language)
-    resolved = subtitle_code(resolved_language)
-    if requested != resolved and is_chinese_family(requested) and is_chinese_family(resolved):
-        return "family_fallback"
-    return "exact"
-
-
 def windows_pack_candidates(tag: str) -> tuple[str, ...]:
     return {
         "zh-CN": ("zh-CN", "zh-Hans-CN"),

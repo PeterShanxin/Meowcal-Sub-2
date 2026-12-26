@@ -27,14 +27,16 @@ export function SourceHealthStrip({
         {notices[0].detail || notices[0].label}
       </span>
       {notices.length > 1 && <span className="source-health-count">+{notices.length - 1}</span>}
-      <button
-        className="source-health-button"
-        type="button"
-        onClick={translationWarning ? onRepair : onOpenSettings}
-        aria-label={translationWarning ? t("Check & Repair") : t("Open subtitle source settings")}
-      >
-        {translationWarning ? t("Check & Repair") : t("Set up sources")}
-      </button>
+      {notices.some((notice) => notice.id !== "screen-script") && (
+        <button
+          className="source-health-button"
+          type="button"
+          onClick={translationWarning ? onRepair : onOpenSettings}
+          aria-label={translationWarning ? t("Check & Repair") : t("Open subtitle source settings")}
+        >
+          {translationWarning ? t("Check & Repair") : t("Set up sources")}
+        </button>
+      )}
     </div>
   );
 }
@@ -81,7 +83,9 @@ export function buildSourceNotices(config: BackendConfig | null, warning: string
     notices.unshift({
       id: warning.includes("Local translation is not installed.")
         ? "translation-warning"
-        : "backend-warning",
+        : warning.endsWith("so the screen is read as Traditional Chinese too.")
+          ? "screen-script"
+          : "backend-warning",
       label: t("Warning"),
       detail,
       tone: "info",

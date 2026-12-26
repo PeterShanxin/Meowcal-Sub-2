@@ -24,7 +24,6 @@ from meocosub2.language_catalog import language_catalog
 from meocosub2.languages import (
     expand_search_languages,
     is_chinese_family,
-    source_language_mode,
     source_result_matches_requested_language,
     subtitle_code,
 )
@@ -47,6 +46,7 @@ from meocosub2.models import (
 from meocosub2.overlay.asset_repair import RepairReport, repair_assets
 from meocosub2.overlay.live_session import LiveSession
 from meocosub2.overlay.ocr_maintenance import install_ocr_language
+from meocosub2.overlay.screen_script import reading_config, reads_traditional
 from meocosub2.overlay.subtitle_downloads import SubtitleDownloads
 from meocosub2.overlay.subtitle_editor import (
     SaveEdits,
@@ -1184,10 +1184,6 @@ class GuiController:
             source_language=self._state.source_language,
             target_language=self._state.target_language,
             resolved_source_language=source_entry.language or self._state.source_language,
-            source_language_mode=source_language_mode(
-                self._state.source_language,
-                source_entry.language or self._state.source_language,
-            ),
             session_mode="subtitle_pair",
             target_match_mode=target_mode("subtitle_pair", bool(target_lines), own_translation),
             feature_id=effective_feature_id,
@@ -1229,9 +1225,9 @@ class GuiController:
             ],
         )
         warnings = []
-        if session.source_language_mode != "exact":
+        if reads_traditional(self.config, runtime):
             warnings.append(
-                "Using a Chinese-family source subtitle fallback because no exact source language match was available."
+                "This subtitle is in Traditional Chinese, so the screen is read as Traditional Chinese too."
             )
         # Before the commit: once the session is published, engine setup may begin
         # and must find this start to end it.
@@ -1395,9 +1391,6 @@ class GuiController:
             source_language=self._state.source_language,
             target_language=self._state.target_language,
             resolved_source_language=primary_source.language,
-            source_language_mode=source_language_mode(
-                self._state.source_language, primary_source.language
-            ),
             session_mode="auto_candidates",
             target_match_mode=target_mode("auto_candidates", bool(target_lines)),
             feature_id=feature_id,
@@ -1442,9 +1435,9 @@ class GuiController:
             source_candidates=source_candidates,
         )
         warnings = []
-        if session.source_language_mode != "exact":
+        if reads_traditional(self.config, runtime):
             warnings.append(
-                "Using Chinese-family source subtitle candidates because no exact source language match was available."
+                "These subtitles are in Traditional Chinese, so the screen is read as Traditional Chinese too."
             )
         if target_entry is None:
             warnings.append(
@@ -1493,7 +1486,6 @@ class GuiController:
             source_language=self._state.source_language,
             target_language=self._state.target_language,
             resolved_source_language=self._state.source_language,
-            source_language_mode="exact",
             session_mode="ocr_fallback",
             target_match_mode=target_mode("ocr_fallback", bool(target_lines)),
             source_summary="On-screen OCR",
@@ -1552,7 +1544,7 @@ class GuiController:
         log_event("session.start.requested", layer="backend", session_id=session_id)
         prepared, runtime = self._ready_to_start(session_id, start_generation)
         self._starts_requested += 1
-        config = self.config
+        config = reading_config(self.config, runtime)
         generation = self._start_generation
 
         def check_selection() -> None:

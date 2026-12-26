@@ -136,7 +136,6 @@ class PreparedSession:
     source_language: str
     target_language: str
     resolved_source_language: str
-    source_language_mode: Literal["exact", "family_fallback"]
     session_mode: Literal["subtitle_pair", "ocr_fallback", "auto_candidates"] = "subtitle_pair"
     target_match_mode: Literal[
         "subtitle_file",
