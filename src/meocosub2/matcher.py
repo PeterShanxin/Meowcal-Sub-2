@@ -22,15 +22,14 @@ from typing import NamedTuple
 
 from rapidfuzz import fuzz, process
 
+from meocosub2.match_status import is_telling
 from meocosub2.models import MatchResult, SubtitleLine
 from meocosub2.semantic import SemanticIndex
 from meocosub2.textnorm import (
     clean_cjk_text,
-    collapse_whitespace,
     format_subtitle_cue,
     is_cjk_char,
     is_cjk_compactable_char,
-    normalize_ocr_spaced_cjk,
     to_simplified,
 )
 
@@ -81,12 +80,7 @@ class _Candidate(NamedTuple):
     position: int
     span: int
     score: float
-
-
-def _collapse(text: str) -> str:
-    """`normalize_ocr_spaced_cjk` is general despite its name: it decides whether
-    the join needs a space, which between two CJK characters it does not."""
-    return normalize_ocr_spaced_cjk(collapse_whitespace(text))
+    telling: bool = False
 
 
 def _joined(parts: Iterable[str], separator: str = " ") -> str:
@@ -531,7 +525,8 @@ class SubtitleMatcher:
             self.subtitles[position].text[:40],
             normalized_ocr[:40],
         )
-        return _Candidate(position, span, score)
+        line = self._join.join(table[position : position + span])
+        return _Candidate(position, span, score, is_telling(normalized_ocr, line))
 
     def _result(self, candidate: _Candidate, confidence: str) -> MatchResult:
         covered = self.subtitles[candidate.position : candidate.position + candidate.span]
@@ -547,4 +542,5 @@ class SubtitleMatcher:
             span=candidate.span,
             translated=all(bool(part.translated) for part in covered),
             confidence=confidence,
+            telling=candidate.telling,
         )
