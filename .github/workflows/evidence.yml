@@ -11,12 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: windows-2022, arch: x64, kind: use }
-          - { runner: windows-11-arm, arch: arm64, kind: use }
-          - { runner: windows-2022, arch: x64, kind: stress1 }
-          - { runner: windows-11-arm, arch: arm64, kind: stress1 }
-          - { runner: windows-11-arm, arch: arm64, kind: stress2 }
-          - { runner: windows-11-arm, arch: arm64, kind: stress3 }
+          - { runner: windows-2022, arch: x64, kind: race }
+          - { runner: windows-11-arm, arch: arm64, kind: race }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env: { PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", RUN_ID: "51896214065", SHA: "a9b5a15b8a6f6398087b1cb388ce75f500a421b0" }
@@ -83,7 +79,7 @@ jobs:
             Set-ItemProperty $key -Name DumpFolder -Value "$env:RUNNER_TEMP\dumps"
             Set-ItemProperty $key -Name DumpType -Value 1 -Type DWord
           }
-          python evidence/stress.py "$env:RUNNER_TEMP\sub2" "$env:RUNNER_TEMP\e2e" 20
+          python evidence/race.py "$env:RUNNER_TEMP\sub2" 10
           Get-ChildItem "$env:RUNNER_TEMP\dumps" -ErrorAction SilentlyContinue
       - name: Use it
         if: matrix.kind == 'use'
