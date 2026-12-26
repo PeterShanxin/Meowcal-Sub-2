@@ -26,7 +26,7 @@ shots = work / "five"
 shots.mkdir(parents=True, exist_ok=True)
 profile = Path(os.environ["APPDATA"]) / "meowcal-sub-2"
 config = profile / "config.toml"
-CDP, SITE = 9333, 8765
+CDP, SITE = 9333, 18765
 results, asked = [], []
 user = ctypes.WinDLL("user32")
 gdi = ctypes.WinDLL("gdi32")

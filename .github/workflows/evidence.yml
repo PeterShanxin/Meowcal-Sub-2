@@ -78,7 +78,7 @@ jobs:
         run: |
           $file = Get-ChildItem "$env:RUNNER_TEMP\sub2" -Recurse -Filter subdl.py | Where-Object FullName -Match subtitle_sources
           $file.FullName
-          $text = [IO.File]::ReadAllText($file.FullName).Replace('https://api.subdl.com', 'http://127.0.0.1:8765').Replace('https://dl.subdl.com', 'http://127.0.0.1:8765')
+          $text = [IO.File]::ReadAllText($file.FullName).Replace('https://api.subdl.com', 'http://127.0.0.1:18765').Replace('https://dl.subdl.com', 'http://127.0.0.1:18765')
           [IO.File]::WriteAllText($file.FullName, $text)
           Remove-Item "$env:RUNNER_TEMP\e2e\play", "$env:RUNNER_TEMP\e2e\quit", "$env:RUNNER_TEMP\e2e\finished" -ErrorAction SilentlyContinue
       - name: The five changes
