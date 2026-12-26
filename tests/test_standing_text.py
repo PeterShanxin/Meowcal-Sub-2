@@ -117,6 +117,23 @@ def test_a_glyph_can_move_one_edge_more_than_the_height_of_a_wide_logo():
     assert play(reads, drop_small=False)[-4:] == [cue.text] * 4
 
 
+def test_a_misread_can_grow_the_logo_box_without_moving_the_text():
+    # Windows included seven more pixels below the letters on a noisy background.
+    logo = OcrLine("MEOWTV", 1141, 27, 102, 17)
+    reads = [read for _, read in scene(logo, 5)]
+    cue = line(CUES[1])
+    reads.extend([[cue, OcrLine("MEOWTY", 1141, 27, 104, 24)]] * 3)
+    assert play(reads, drop_small=False)[-3:] == [cue.text] * 3
+
+
+def test_several_confirmed_spellings_do_not_replace_the_original_logo():
+    reads = [read for _, read in scene(LOGO, 5)]
+    cue = line(CUES[1])
+    for text in ("ME0WTV", "MEOWTY", "NEOWTV", "MEOWTV"):
+        reads.extend([[cue, replace(LOGO, text=text)]] * 4)
+    assert play(reads, drop_small=False)[-16:] == [cue.text] * 16
+
+
 @pytest.mark.parametrize("first", [False, True])
 def test_a_logo_joined_to_dialogue_can_be_misread_at_either_end(first):
     logo = replace(LOGO, x=30) if first else LOGO
@@ -131,6 +148,17 @@ def test_a_logo_joined_to_dialogue_can_be_misread_at_either_end(first):
     assert play(reads, drop_small=False)[-9:] == [cue.text] * 9
 
 
+def test_an_unclear_joined_read_does_not_bring_the_logo_back_on_the_next_cue():
+    reads = [read for _, read in scene(LOGO, 5)]
+    cue = line(CUES[1])
+    joined = replace(cue, text=f"{cue.text} MEOWT", width=LOGO.x + LOGO.width - cue.x)
+    reads.extend([[joined]] * 3)
+    reads.extend([[line(CUES[2]), LOGO]] * 3)
+    left = play(reads, drop_small=False)
+    assert left[-6:-3] == [joined.text] * 3
+    assert left[-3:] == [CUES[2]] * 3
+
+
 @pytest.mark.parametrize(
     ("original", "changed"),
     [
@@ -142,6 +170,7 @@ def test_a_logo_joined_to_dialogue_can_be_misread_at_either_end(first):
         ("明日も来ます", "明日は来ます"),
         ("I know him", "I know her"),
         ("FRIEND", "FRIENDS"),
+        ("SISTER", "MISTER"),
         ("SUNSET", "SUNRISE"),
         ("NORTH", "N0RTH"),
     ],
@@ -162,6 +191,12 @@ def test_a_similar_second_subtitle_in_the_same_box_is_kept():
     assert play(reads, drop_small=False) == [cue.text] * 12 + [next_cue.text] * 12
 
 
+def test_a_repeated_opening_word_is_still_part_of_left_aligned_dialogue():
+    replies = ("No", "No chance.", "No one told me.", "No more rides.", "No way through!")
+    reads = [[OcrLine(text, 70, 40, 25 * len(text), 48)] for text in replies for _ in range(10)]
+    assert play(reads, drop_small=False) == [read[0].text for read in reads]
+
+
 @pytest.mark.parametrize("alone", [True, False])
 def test_similar_words_alone_or_in_a_different_box_are_kept(alone):
     reads = [read for _, read in scene(LOGO, 5)]
@@ -175,6 +210,13 @@ def test_similar_words_alone_or_in_a_different_box_are_kept(alone):
 def test_a_word_at_the_wrong_edge_of_a_long_line_is_kept():
     reads = [read for _, read in scene(LOGO, 5)]
     cue = OcrLine("NIEOWTV is back on air.", 240, 85, 1126, 50)
+    reads.extend([[cue]] * 4)
+    assert play(reads, drop_small=False)[-4:] == [cue.text] * 4
+
+
+def test_a_similar_word_at_the_end_of_dialogue_is_kept():
+    reads = [read for _, read in scene(replace(LOGO, text="SISTER"), 5)]
+    cue = OcrLine("I said MISTER", 240, 85, 1126, 50)
     reads.extend([[cue]] * 4)
     assert play(reads, drop_small=False)[-4:] == [cue.text] * 4
 
