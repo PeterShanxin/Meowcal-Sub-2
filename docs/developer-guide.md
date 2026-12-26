@@ -429,7 +429,8 @@ The source matcher compares normalized OCR text with source cues using fuzzy
 text matching. A strong text hit is sufficient. For a locked candidate with a
 ready BGE embedding index, weaker reads can also be matched by meaning. The
 index is optional. A seek outside the expected window needs stronger evidence
-than an ordinary nearby match. See [the matcher](../src/meocosub2/matcher.py)
+than an ordinary nearby match. Chinese is compared in Simplified characters on
+both sides, converted by Windows. See [the matcher](../src/meocosub2/matcher.py)
 and [the capture loop](../src/meocosub2/sync.py).
 
 An anchor unconfirmed for 90 seconds is dropped and its plate

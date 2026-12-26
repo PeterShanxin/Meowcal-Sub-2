@@ -97,7 +97,6 @@ class CandidateSession:
                 config.fuzzy_threshold,
                 config.match_window_size,
                 config.match_window_backward,
-                target_language=config.target_language,
             )
             for candidate in candidates
         }
