@@ -132,6 +132,10 @@ with sync_playwright() as pw:
     studio.keyboard.press("Escape")
     time.sleep(1)
 
+    studio.evaluate(
+        """fetch('/api/config', {method: 'PUT', headers: {'Content-Type': 'application/json', 'X-Meowcal-Token': window.__MEOWCAL__?.token || ''},
+        body: JSON.stringify({overlay: {showInScreenCapture: true}})}).then(r => r.status)"""
+    )
     player = subprocess.Popen([sys.executable, str(Path(__file__).with_name("player.py")), str(work)])
     time.sleep(2)
     COVERS = ["taskkill", "/f", "/im", "StartMenuExperienceHost.exe", "/im", "wsl.exe", "/im", "WindowsTerminal.exe", "/im", "OpenConsole.exe"]
