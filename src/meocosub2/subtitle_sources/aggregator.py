@@ -384,6 +384,13 @@ class SubtitleSearchAggregator:
         provider = next(item for item in self.providers if item.provider_code == result.provider)
         return await provider.download(result.provider_result)
 
+    def _provider(self, code: str) -> SubtitleSourceProvider | None:
+        return next((item for item in self.providers if item.provider_code == code), None)
+
+    def has_small_allowance(self, provider_code: str) -> bool:
+        provider = self._provider(provider_code)
+        return provider is not None and provider.capabilities.small_allowance
+
     def downloads_remaining(self, provider_code: str) -> int | None:
         """What a metered provider last said was left of its download allowance.
 
@@ -391,10 +398,7 @@ class SubtitleSearchAggregator:
         for one yet. Only OpenSubtitles reports this today, and only a download
         that was not already cached asks.
         """
-        provider = next(
-            (item for item in self.providers if item.provider_code == provider_code), None
-        )
-        return getattr(provider, "downloads_remaining", None)
+        return getattr(self._provider(provider_code), "downloads_remaining", None)
 
     def _year_bonus(self, match_year: int | None, query_year: int | None) -> float:
         if query_year is None or match_year is None:

@@ -62,7 +62,9 @@ def test_a_cancelled_or_failed_operation_gives_no_result(failure):
     assert call.result.releases == 0
 
 
-def test_this_windows_answers_for_a_window_with_no_player():
+def test_this_windows_answers_for_a_window_with_no_player(monkeypatch):
+    # The first query on a machine also starts the service that answers it.
+    monkeypatch.setattr(media, "READ_DEADLINE_S", 10.0)
     desktop = ctypes.windll.user32.GetShellWindow() or ctypes.windll.user32.GetDesktopWindow()
     window, sessions = media.read_media(desktop)
     assert isinstance(window, WindowIdentity)

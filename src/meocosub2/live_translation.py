@@ -139,17 +139,19 @@ async def prepare_session_translation(*, required: bool) -> str:
     return ""
 
 
-async def restore_session_translation(runtime: PreparedRuntime, ocr_warning: str) -> str:
-    if not engine.translation_was_released():
-        return ocr_warning
+async def restore_session_translation(
+    runtime: PreparedRuntime, ocr_warning: str, warming: asyncio.Task[str]
+) -> str:
+    """Settle a session that starts after `warming`, which has ended, tried to start the engine."""
     has_file_answer = bool(runtime.target_lines) or any(
         line.translated
         for candidate in runtime.source_candidates
         for line in candidate.pair.source_lines
     )
-    warning = await prepare_session_translation(
-        required=not runtime.source_candidates or not has_file_answer
-    )
+    required = not runtime.source_candidates or not has_file_answer
+    warning = "" if warming.cancelled() else warming.result()
+    if warming.cancelled() or (warning and required):
+        warning = await prepare_session_translation(required=required)
     return " ".join(filter(None, (ocr_warning, warning)))
 
 
