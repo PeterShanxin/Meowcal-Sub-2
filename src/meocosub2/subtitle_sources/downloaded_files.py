@@ -101,18 +101,29 @@ class DownloadedFiles:
     def _drop_old(self) -> None:
         newest = sorted(self._files, key=lambda key: float(str(self._files[key]["used"])))[::-1]
         oldest_kept = time.time() - KEEP_S
-        for place, key in enumerate(newest):
-            if place < KEEP_AT_MOST and float(str(self._files[key]["used"])) >= oldest_kept:
-                continue
-            path = self._path(key)
+        dropped = [
+            key
+            for number, key in enumerate(newest)
+            if number >= KEEP_AT_MOST or float(str(self._files[key]["used"])) < oldest_kept
+        ]
+        places = {self._place(key) for key in dropped}
+        for key in dropped:
             del self._files[key]
-            if path is None or path == self._folder.resolve():
+        # A bilingual file is one file for two results.
+        for place in places - {self._place(key) for key in self._files}:
+            if place is None:
                 continue
-            # An archive has a folder of its own: <source>/<result>/<file>.
-            if len(path.relative_to(self._folder.resolve()).parts) == 3:
-                shutil.rmtree(path.parent, ignore_errors=True)
+            if place.is_dir():
+                shutil.rmtree(place, ignore_errors=True)
             else:
-                path.unlink(missing_ok=True)
+                place.unlink(missing_ok=True)
+
+    def _place(self, key: str) -> Path | None:
+        """What to delete with a file: an archive has a folder, <source>/<result>/<file>."""
+        path, folder = self._path(key), self._folder.resolve()
+        if path is None or path == folder:
+            return None
+        return path.parent if len(path.relative_to(folder).parts) == 3 else path
 
     def _save(self) -> None:
         try:

@@ -8,7 +8,11 @@ import pytest
 
 from meocosub2.config import AppConfig
 from meocosub2.errors import SubtitleSourceError
-from meocosub2.subtitle_sources import downloaded_files, recent_searches
+from meocosub2.subtitle_sources import (
+    ProviderSearchCatalog,
+    downloaded_files,
+    recent_searches,
+)
 from meocosub2.subtitle_sources.aggregator import SubtitleSearchAggregator
 from meocosub2.subtitle_sources.downloaded_files import DownloadedFiles
 from tests.test_recent_searches import CountingProvider, open_episode, search, studio  # noqa: F401
@@ -86,6 +90,19 @@ def test_old_files_make_room(tmp_path, monkeypatch):
     assert [path.parent.exists() for path in paths] == [False, False, False, True]
 
 
+def test_a_file_shared_by_two_results_stays_while_one_is_kept(tmp_path, monkeypatch):
+    path = tmp_path / "assrt" / "1" / "file.srt"
+    path.parent.mkdir(parents=True)
+    path.write_text(SUBTITLES)
+    files = DownloadedFiles(tmp_path)
+    files.keep("simplified", path)
+    later = time.time() + downloaded_files.KEEP_S + 1
+    monkeypatch.setattr(downloaded_files.time, "time", lambda: later)
+    files.keep("english", path)
+    assert files.get("simplified") is None
+    assert files.get("english") == path
+
+
 @pytest.mark.parametrize(
     "saved", ["not json", "[]", '{"a": 1}', '{"a": {"file": "../../secret.srt", "used": 1}}']
 )
@@ -135,18 +152,29 @@ async def test_an_old_answer_shows_while_the_new_one_is_on_its_way(source, monke
     assert shown == [([], [], [before.result_id]), (["subdl"], ["subdl"], [before.result_id])]
 
 
-async def test_an_old_answer_stands_in_for_a_source_that_fails(source, monkeypatch):
+@pytest.mark.parametrize("raises", [True, False])
+async def test_an_old_answer_stands_in_for_a_source_that_fails(source, monkeypatch, raises):
     app = started_app(source)
     before = await pick(app)
     monkeypatch.setattr(recent_searches, "KEEP_S", 0)
 
     async def fail(*_question):
-        raise SubtitleSourceError("SubDL is down.")
+        if raises:
+            raise SubtitleSourceError("SubDL is down.")
+        return ProviderSearchCatalog(matches=[], results=[], warnings=["SubDL is down."])
 
     source.search_catalog = fail
     found = await app.search_catalog("Rick and Morty", "en")
     assert [item.result_id for item in found.results] == [before.result_id]
     assert "SubDL is down." in found.warnings[0]
+
+
+async def test_a_source_that_finds_nothing_any_more_clears_the_old_answer(source, monkeypatch):
+    app = started_app(source)
+    await pick(app)
+    monkeypatch.setattr(recent_searches, "KEEP_S", 0)
+    source.answer = ProviderSearchCatalog(matches=[], results=[])
+    assert (await app.search_catalog("Rick and Morty", "en")).results == []
 
 
 async def test_an_episode_and_its_season_are_looked_up_together(studio, monkeypatch):  # noqa: F811

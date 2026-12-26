@@ -21,7 +21,7 @@ from meocosub2.subtitle_sources.provider_availability import (
     ProviderUnreachable,
     provider_availability,
 )
-from meocosub2.subtitle_sources.recent_searches import RecentSearches
+from meocosub2.subtitle_sources.recent_searches import RecentSearches, best_answer
 from meocosub2.subtitle_sources.season_skeleton import build_season_skeleton
 from meocosub2.subtitle_sources.subdl import SubdlProvider
 from meocosub2.subtitle_sources.tmdb import TMDbClient, TMDbSeries, poster_url_from_path
@@ -162,9 +162,7 @@ class SubtitleSearchAggregator:
                 interim = self._merge_catalogs(ordered, languages, query_year, dispatch_query)
                 # Succeeded and settled are reported separately: a provider that
                 # fails must drop off "waiting on..." without having answered.
-                await on_provider_update(
-                    list(catalogs_by_provider.keys()), list(settled_codes), interim
-                )
+                await on_provider_update(list(catalogs_by_provider), list(settled_codes), interim)
 
             pending = set(tasks)
             try:
@@ -174,11 +172,12 @@ class SubtitleSearchAggregator:
                     done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
                     for task in done:
                         provider = tasks[task]
+                        code = provider.provider_code
                         try:
-                            catalogs_by_provider[provider.provider_code] = task.result()
+                            catalogs_by_provider[code] = best_answer(code, task.result(), earlier)
                         except Exception as exc:
                             errors.append(_provider_error_warning(provider.provider_label, exc))
-                        settled_codes.append(provider.provider_code)
+                        settled_codes.append(code)
                         if on_provider_update is not None:
                             await show()
             finally:

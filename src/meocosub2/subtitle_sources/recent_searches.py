@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections import OrderedDict
+from dataclasses import replace
 
 from meocosub2.config import AppConfig
 from meocosub2.subtitle_sources.types import ProviderSearchCatalog
@@ -71,6 +72,15 @@ class RecentSearches:
         words = _words(query)
         for question in [item for item in self._answers if item[1] == words]:
             del self._answers[question]
+
+
+def best_answer(
+    provider: str, new: ProviderSearchCatalog, earlier: dict[str, ProviderSearchCatalog]
+) -> ProviderSearchCatalog:
+    """A source can report a failure as an answer with a warning and no files."""
+    if provider in earlier and new.warnings and not new.results:
+        return replace(earlier[provider], warnings=new.warnings)
+    return new
 
 
 def _question(provider: str, query: str, languages: str) -> Question:
