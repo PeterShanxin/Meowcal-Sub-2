@@ -153,7 +153,7 @@ async def test_prepare_prefill_playback_and_restart_keep_worker_until_final_stop
         "meocosub2.overlay.controller.fill_before_the_session", lambda *args: hold(filling, *args)
     )
     mocker.patch(
-        "meocosub2.overlay.controller.run_session_loop",
+        "meocosub2.overlay.live_session.run_session_loop",
         lambda *args, **kwargs: hold(playing, *args, **kwargs),
     )
     mocker.patch(
@@ -224,7 +224,7 @@ async def test_stop_during_committed_close_cancels_start_and_next_start_warms_be
         running.set()
         await asyncio.Event().wait()
 
-    mocker.patch("meocosub2.overlay.controller.run_session_loop", capture)
+    mocker.patch("meocosub2.overlay.live_session.run_session_loop", capture)
     await engine.ensure_ready()
     pending_close = asyncio.create_task(asyncio.to_thread(clock.advance, 300))
     assert await asyncio.to_thread(closing.wait, 2)

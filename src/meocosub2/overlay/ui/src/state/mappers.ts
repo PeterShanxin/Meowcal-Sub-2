@@ -25,7 +25,7 @@ export function derivePhase(snapshot: BackendSnapshot | null, manualView: Phase 
   return "home";
 }
 
-function episodeCode(season: number, episode: number): string {
+export function episodeCode(season: number, episode: number): string {
   return `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}`;
 }
 
@@ -188,7 +188,8 @@ function recommendedUpTo(total: number): number {
 
 export const OCR_SOURCE_ID = "__ocr_source__";
 
-const LOCAL_TRANSLATION_ID = "__local__";
+export const SOURCE_TRANSLATION_ID = "__source__";
+export const LOCAL_TRANSLATION_ID = "__local__";
 export const OCR_ONLY_ID = "__ocr__";
 
 export function prepareSelection(sourceId: string, targetId: string) {
@@ -297,7 +298,7 @@ export function mapResultsToTarget(
   const carried: TargetItem[] = inspection?.carriesTranslation
     ? [
         {
-          id: "__source__",
+          id: SOURCE_TRANSLATION_ID,
           kind: "source" as const,
           title: t("Translation inside the source file"),
           note: t("{translated} of {total} lines · exact timing · nothing to download", {

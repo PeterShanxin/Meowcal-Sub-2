@@ -279,9 +279,19 @@ a shell rebuild.
   the live controls, the tray, the updater, and the backend process when it starts
   one. It reads the runtime token from `runtime.json`. During a session the studio
   window holds the live controls: `src-tauri/src/live_controls` clips it to nothing
-  at rest and opens it on the side of the plate away from the capture region, so
-  OCR does not read it. A change in the match shows there as a narrower
-  pill, which the page measures and the shell cuts out of the same window.
+  at rest and opens it beside the plate, or beside the capture region when the
+  viewer moved the plate away from it. It never covers the region, so OCR does not
+  read it. A change in the match shows there as a narrower pill, which the page
+  measures and the shell cuts out of the same window. That window is always tall
+  enough for the largest panel, on the side away from the plate and the region, so
+  opening one only uncovers more of it. While the controls are open,
+  `src-tauri/src/live_edit` puts two native windows around the region and over the
+  plate that take a drag. Pixels inside the region are transparent to clicks. At
+  rest those windows do not exist, and every click reaches the player.
+  `capture_region.rs` hides a plate that has to move while the backend changes
+  regions. `capture_exclusion.rs` keeps the plate and the live controls out of screen
+  capture, or in it when `[overlay] show_in_screen_capture` is on. A plate over the
+  region, where nothing else fits, stays out of it either way.
 
 ### End-to-end sequence
 
@@ -299,18 +309,21 @@ a shell rebuild.
    [Subtitle discovery](#subtitle-discovery)). When the TMDb merge is on and a
    TMDb key is set, works in different languages can merge.
 4. **Selection.** The viewer picks a work and an episode. Selecting an episode
-   runs one exact lookup for that episode. The studio then lists Source and
+   runs one exact lookup for that episode. An episode without any file stays
+   selectable, so the viewer can use OCR. The studio then lists Source and
    Target results by opaque IDs. Choosing a Source reads it once to find a
-   carried translation before the Target list is shown. If no source is
+   carried translation before the Target list is shown, and starts the work every
+   Target needs (see [Early preparation](#early-preparation)). If no source is
    configured or no title is found, **Translate on-screen subtitles** prepares
    Path 4 directly with no catalog or file IDs.
 5. **Download and validation.** Preparation loads the chosen files and
    checks each one (see [Subtitle checks and editing](#subtitle-checks-and-editing)).
 6. **Preparation.** With both files, the backend builds the source candidates
-   and target presentation track, checks their clock offset, and weighs alternative
-   targets within a fixed budget. The [session mode](#session-modes) determines
-   engine requirements and whether there are gaps to fill. The studio shows
-   **Session ready**.
+   and target presentation track and checks their clock offset. The
+   [session mode](#session-modes) determines engine requirements and whether
+   there are gaps to fill. The studio shows **Session ready**. When the chosen
+   target leaves gaps, the backend then weighs alternative targets within a fixed
+   budget and adds the result to the card.
 7. **Capture.** In the shell, **Start OCR and sync** opens the capture selector,
    and confirming a region starts the session. Browser mode starts with the saved
    region. The backend resolves the OCR engine when the session starts.
@@ -328,6 +341,13 @@ a shell rebuild.
    Late answers get a reading interval; after 15 seconds of backlog or 32 queued
    cues, the queue skips older work to catch up. Region changes, capture loss,
    and stopping discard pending work. This queue does not drive any file track.
+
+A session that starts with a chosen title puts it first in the watch history
+(`overlay/watch_history.py`), with the episode, the chosen files and the query
+that found it. Going back to a title runs that query again and then the same
+selection steps. The next episode comes from the listing at that time. Without
+TMDb a listing holds only episodes that have subtitles, so a listed later episode
+proves the next number, and a season with a gap does not lead to the next season.
 
 The two-file path answers two timing questions. Preparation relates the clocks
 in the two files. During playback, OCR establishes where the viewer is on the
@@ -379,8 +399,8 @@ choosing another work still blocks starting the previous session.
 Preparing a choice belongs to the search and request that selected it. Manual
 source and target files must belong to the chosen title before any download.
 A newer choice or search supersedes earlier work, including its progress,
-errors and idle translation. Inspection and preparation share a single source
-download per result within the search. A failed download can be retried.
+errors and idle translation. Inspection, preparation and comparison share a
+single download per result within the search. A failed download can be retried.
 The studio preserves a bilingual file's carried translation when catalog
 enrichment identifies the same title under a new ID.
 
@@ -482,6 +502,21 @@ scheduler reads the same clock with zero file offset, including paused positions
 and blank intervals. An incomplete pass keeps live translation available.
 Stopping retains completed answers for the same prepared source. Editing or
 replacing it creates a new track. Generated answers stay in session memory.
+
+### Early preparation
+
+Choosing a Source starts two things while the viewer reads the Target list:
+
+- **The translation engine.** A cold start takes several seconds, and the engine
+  is released after five idle minutes. `translation_warmup.py` owns the start, so
+  the picks that follow join it. A session with human answers is ready without
+  waiting for it; a warning appears if the engine cannot start. A session that
+  depends on local translation waits. **Start** always waits for the engine.
+  Engine setup and repair end an early start first.
+- **The recommended Target files**, unless the source carries its own translation.
+  A provider whose `ProviderCapabilities` declare `small_allowance`
+  (OpenSubtitles) is left out, because each of its downloads has to be a file the
+  viewer asked for.
 
 ### Session modes
 
@@ -610,7 +645,7 @@ key names are data and are not translated.
 - The backend writes the saved value into each page it serves
   (`window.__MEOWCAL__.uiLanguage`), so the studio and the subtitle plate paint
   in the right language, and every state snapshot carries it in `config.ui`. The
-  studio follows the snapshot. **Settings → Appearance → Interface language**
+  studio follows the snapshot. **Settings → General → Interface language**
   applies at once and saves only that field.
 - The studio sends its resolved locale to the shell (`set_tray_locale`) for the
   tray menu. The splash shows before the backend answers, so it reads the saved
@@ -639,6 +674,7 @@ Windows-managed data directory, see [Microsoft Store edition](microsoft-store.md
 | Configuration | `%APPDATA%\meowcal-sub-2\config.toml` |
 | Configuration backup, refreshed on each save | `%APPDATA%\meowcal-sub-2\config.bak.toml` |
 | Damaged configuration kept for inspection | `%APPDATA%\meowcal-sub-2\config.corrupt.toml` |
+| Watched titles | `%APPDATA%\meowcal-sub-2\watch-history.json` |
 | Runtime token (deleted when `serve` exits normally) | `%APPDATA%\meowcal-sub-2\runtime.json` |
 | TMDb cache | `%APPDATA%\meowcal-sub-2\tmdb_cache.json` |
 | Corrected subtitle copies | `%APPDATA%\meowcal-sub-2\subtitles\corrected` |

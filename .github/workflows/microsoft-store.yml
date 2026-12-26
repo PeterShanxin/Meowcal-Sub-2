@@ -29,6 +29,12 @@ on:
 permissions:
   contents: read
 
+# A new push replaces the pull request's previous run. Release and dispatched
+# runs each have a group of their own, so nothing cancels a submission build.
+concurrency:
+  group: microsoft-store-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   release-gate:
     name: Verify Store release source
@@ -147,4 +153,4 @@ jobs:
             SHA256SUMS.txt
             release-provenance.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 14 }}

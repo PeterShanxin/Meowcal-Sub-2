@@ -260,5 +260,7 @@
   "Installing or repairing the translation runtime...": "正在安装翻译引擎…",
   "HY-MT model already downloaded.": "翻译模型已下载。",
   "Warming up and checking a sample translation...": "正在翻译测试样句…",
-  "Local Translation Engine verified.": "翻译引擎已通过校验，正在收尾…"
+  "Local Translation Engine verified.": "翻译引擎已通过校验，正在收尾…",
+  "Start a session before changing its language.": "请先开始同步，再更换语言。",
+  "The session changed before the new language was ready.": "新语言准备好之前，同步已变化，请再选一次。"
 }

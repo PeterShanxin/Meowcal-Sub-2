@@ -35,13 +35,11 @@ export function RuntimeReport(): JSX.Element {
   }
 
   return (
-    <section
+    <div
       style={{
         display: "grid",
         gap: 14,
-        margin: "-10px 0 24px",
-        paddingBottom: 24,
-        borderBottom: "var(--glass-border)",
+        padding: 16,
       }}
     >
       <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: "#a8a8b2" }}>
@@ -91,6 +89,6 @@ export function RuntimeReport(): JSX.Element {
           }}
         />
       )}
-    </section>
+    </div>
   );
 }

@@ -5,6 +5,7 @@ import type {
   EngineStatus,
   LanguagesPayload,
   SourceInspection,
+  WatchedTitle,
 } from "../lib/types";
 import { accessToken } from "../lib/session";
 
@@ -158,6 +159,7 @@ export const api = {
   // caller changing one setting sends that setting rather than the whole file.
   putConfig: (payload: Partial<BackendSnapshot["config"]>) =>
     request<BackendSnapshot["config"]>("PUT", "/api/config", payload),
+  getDefaultConfig: () => request<BackendSnapshot["config"]>("GET", "/api/config/defaults"),
   getLanguages: () => request<LanguagesPayload>("GET", "/api/languages"),
   getEngineStatus: () => request<EngineStatus>("GET", "/api/engine/status"),
   checkRepair: (
@@ -216,7 +218,18 @@ export const api = {
     request<SourceInspection>("POST", "/api/source/inspect", body),
   prepareSession: (body: PrepareBody) =>
     request<{ session: BackendSnapshot["prepared_session"] }>("POST", "/api/session/prepare", body),
+  getWatchHistory: () => request<WatchedTitle[]>("GET", "/api/watch-history"),
+  removeWatchedTitle: (id: string) =>
+    request<WatchedTitle[]>("DELETE", `/api/watch-history/${encodeURIComponent(id)}`),
   startSession: (intent: StartIntent) =>
     request<{ status: string }>("POST", "/api/session/start", intent),
+  changeTargetLanguage: (language: string) =>
+    request<{ targetFileId: string | null; usesFile: boolean }>(
+      "POST",
+      "/api/session/target-language",
+      { language },
+    ),
+  previewStyle: (overlay: Record<string, unknown>, sample: boolean) =>
+    request<{ status: string }>("POST", "/api/overlay/style-preview", { overlay, sample }),
   stopSession: () => request<{ status: string }>("POST", "/api/session/stop"),
 };

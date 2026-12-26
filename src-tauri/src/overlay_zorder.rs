@@ -2,13 +2,23 @@
 
 use tauri::{AppHandle, WebviewWindow};
 
-use super::{anchor_for, overlay_window, place, PlacedPlate};
+use super::{anchor_for, overlay_window, place, PlacedPlate, PlatePin};
 
-/// Put the plate on screen beside `region`, returning where it was placed.
-pub fn show(app: &AppHandle, region: [i32; 4]) -> Result<PlacedPlate, String> {
+/// Put the plate of a new session on screen, returning where it was placed.
+pub fn show(
+    app: &AppHandle,
+    region: [i32; 4],
+    pin: Option<PlatePin>,
+    recorded: bool,
+) -> Result<PlacedPlate, String> {
     let (anchor, scale) = anchor_for(app, region)?;
-    let plate = PlacedPlate::new(anchor, scale);
-    place(app, &plate)?;
+    let plate = PlacedPlate::new(anchor, scale, pin, recorded);
+    show_at(app, &plate)?;
+    Ok(plate)
+}
+
+pub fn show_at(app: &AppHandle, plate: &PlacedPlate) -> Result<(), String> {
+    place(app, plate)?;
     let window = overlay_window(app)?;
     // The plate is scenery, not a control: clicks belong to the player behind it.
     window
@@ -18,8 +28,7 @@ pub fn show(app: &AppHandle, region: [i32; 4]) -> Result<PlacedPlate, String> {
     window
         .set_always_on_top(true)
         .map_err(|error| error.to_string())?;
-    raise_topmost(&window)?;
-    Ok(plate)
+    raise_topmost(&window)
 }
 
 /// Reinsert a window at the front of the topmost band without taking focus.

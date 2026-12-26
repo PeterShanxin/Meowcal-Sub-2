@@ -4,15 +4,25 @@
 
 - Local translation into 36 languages, and more languages to read from the screen: Czech, Dutch, Filipino, Indonesian, Italian, Malay, Polish and Portuguese with the built-in reader, and Kazakh, Mongolian, Russian, Tamil, Thai and Ukrainian with a small recognizer pack that **Check & Repair** installs. Korean uses its pack when you have a source subtitle file and Windows OCR otherwise.
 - Runs on Windows 10 22H2 as well as Windows 11.
+- The start screen lists what you watched last. Choose a title to prepare the same episode with the same subtitle files, or **Next episode** to go straight to the next one. After **Stop sync**, **Next episode** is beside **Start OCR and sync**. The list stays on this PC, and you can remove a title from it.
+- An episode without any subtitle file can be chosen and watched with on-screen OCR.
+- While a session runs, only the subtitle strip stays on screen. Move the pointer to the capture region or over the strip to open the timing, region, style, language and stop controls. They also show for a few seconds when a session starts. The tray's **Open App** and Alt+Tab open them too.
+- Move and resize the capture region while you watch: drag the frame that appears around it with the controls. Clicks inside it still reach the player.
+- Drag the subtitle strip to where you want to read it. The app remembers the place. A double-click, or **Reset position** under **Style**, puts it back beside the region.
+- Change the subtitle style and the target language on the live controls, without going back to the app. Another language keeps the place in the film, and uses a subtitle file for the title when there is one.
+- The subtitle strip and the live controls stay out of screenshots, recordings and streams, wherever you put them. To show them there, turn on **Settings → Subtitle style → Show overlay in recordings and streams**.
+- **Stop sync** on the live controls leaves the app in the taskbar instead of opening it over the video.
+- With a target subtitle file, a session is ready soon after you pick the file. The translation model starts, and the recommended target files download, while you read the target list. A suggestion of a better target file appears on the card a moment later.
+- Settings are shorter, with no technical values to fill in: **General**, **Subtitle sources**, **Translation**, **Subtitle style** with a preview, **Check & Repair**, **Updates** and **Diagnostics**. A technical value you changed before stays in use until you choose **Restore defaults** under **Translation**.
+- **Settings → Translation → Subtitle recognition** replaces **OCR engine**: **Automatic**, **Lighter (Windows OCR)** or **More accurate (PP-OCRv6)**.
 - **Settings → Check & Repair** checks translation, acceleration, subtitle recognition and subtitle matching, and fixes what it can from files already on the PC before it offers a download.
 - Local translation measures the PC and chooses between CPU, GPU and a supported NPU. **Start OCR and sync** offers a missing acceleration component once.
-- While a session runs, only the subtitle strip stays on screen. Move the pointer over the strip to open the timing, region, settings and stop controls beside it. The tray's **Open App** and Alt+Tab open them too.
 - A short status beside the strip says when the subtitle file matches the video, with the title and episode, and when there is no match yet and AI translates the screen. The live controls keep showing it.
 - The strip no longer carries a **SUB** or **AI** mark. Lines from the local model stay in italics and slightly dimmer.
 - The capture selector keeps **Confirm** and **Cancel** on screen when the box is near an edge, and the studio window no longer grows a little each time a session stops.
 - When you watch in a browser with a subtitle file, subtitles keep time through a still picture with sound and through black scenes, and stop as soon as you pause, even on a black screen.
 - The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a backup source. Settings shows the size and the time left.
-- Without a subtitle file, a caption that appears in two steps is treated as one line, and its full translation replaces the first half at once.
+- Without a subtitle file, a caption that appears in two steps is treated as one line. Its first half can show for a moment, and the full translation replaces it at once.
 - Without a subtitle file, translation between Chinese and English keeps the names of people and places the same from line to line. A name settles after it has appeared once or twice, so its first lines can still differ.
 - Without a subtitle file, a channel logo or watermark next to the captions is no longer translated again in every pause. It can still appear during the first few lines.
 - When the screen reader gets several characters of a line wrong, live translation no longer stays blank for that line and the ones after it, and it no longer shows part of the instructions sent to the translation model.
@@ -20,7 +30,7 @@
 - App updates and the subtitle matching model continue after a dropped connection instead of starting over, and can use a backup source when GitHub or Hugging Face is unreachable. A progress bar shows how much of an update has arrived. This applies to updates installed from 0.5.0 onwards.
 - A power cut or a full disk while settings are being saved no longer loses your subtitle provider keys.
 - The translation model is released after five idle minutes, and translation on the CPU uses less processor time between subtitles.
-- **Settings → Debug → Copy report** copies a report of the last session without any subtitle text.
+- **Settings → Diagnostics → Copy report** copies a report of the last session without any subtitle text.
 - Bundles Meowcal Core 0.3.7.
 
 See the [release notes](docs/releases/v0.5.0.md).
@@ -29,15 +39,25 @@ See the [release notes](docs/releases/v0.5.0.md).
 
 - 本地翻译支持 36 种目标语言和变体，屏幕上能识别的语言也更多：捷克语、荷兰语、菲律宾语、印度尼西亚语、意大利语、马来语、波兰语和葡萄牙语使用内置识别器；哈萨克语、蒙古语、俄语、泰米尔语、泰语和乌克兰语需要一个小的识别包，可在**检查与修复**中安装。韩语在有原文字幕文件时使用识别包，否则使用 Windows OCR。
 - 除 Windows 11 外，也支持 Windows 10 22H2。
+- 首页会列出最近看过的片子。点片名就用同样的字幕文件准备好同一集，点**下一集**直接接着看。停止同步后，**开始识别并同步**旁边也有**下一集**。记录只存在这台电脑上，可以逐条移除。
+- 没有字幕文件的剧集现在也能选，用屏幕识别来看。
+- 会话进行时，屏幕上只留字幕条。把鼠标移到捕获区域或字幕条上，会出现时间调整、选区、样式、语言和停止；会话开始时也会显示几秒。托盘菜单的**打开应用**或 Alt+Tab 也能打开。
+- 看片时可以直接调整捕获区域：控制栏打开时，拖动区域的边框就能移动或改变大小。框内的点击仍然交给播放器。
+- 可以把字幕条拖到你喜欢的位置，应用会记住。双击字幕条，或在**样式**里选择**恢复位置**，就能放回捕获区域旁边。
+- 字幕样式和译文语言可以直接在实时控制栏上改，不用回到应用。换语言后，字幕仍跟着影片当前的位置；有对应语言的字幕文件就用文件，没有就由 AI 翻译。
+- 字幕条和实时控制栏放在哪里，都不会出现在截图、录屏和串流里。想录进去，请打开**设置 → 字幕样式 → 在录屏和串流中显示浮窗**。
+- 在实时控制栏上停止同步后，应用留在任务栏，不会弹出来挡住画面。
+- 选好译文字幕后，很快就能开始同步。你在看译文列表时，应用已经在启动翻译模型，并下载推荐的译文字幕。如果有更合适的译文，稍后会在卡片上提示。
+- 设置精简了，不再有要自己填的技术参数，现在是**通用**、**字幕来源**、**翻译**、带预览的**字幕样式**、**检查与修复**、**更新**和**诊断**。以前改过的参数会继续生效，想还原就在**翻译**里点**恢复默认**。
+- **设置 → 翻译 → 字幕识别**取代了**文字识别引擎**，可选**自动**、**更省资源（Windows OCR）**或**更准确（PP-OCRv6）**。
 - **设置 → 检查与修复**可检查翻译、翻译加速、字幕识别和字幕匹配，先用电脑上已有的文件修复，仍缺文件时才询问是否下载。
 - 本地翻译会实测这台电脑，在 CPU、GPU 和受支持的 NPU 之间选择。缺少加速组件时，**开始识别并同步**会提示一次。
-- 会话进行时，屏幕上只留字幕条。把鼠标移到字幕条上，旁边会出现时间调整、选区、设置和停止；托盘菜单的**打开应用**或 Alt+Tab 也能打开。
 - 字幕匹配上视频时，字幕条旁边会短暂显示片名和集数；暂时没匹配上、先由 AI 翻译屏幕文字时也会说明。之后在控制栏里随时能看到。
 - 字幕条上不再有“字幕”或“AI”角标。本地模型翻译的行仍然是斜体，颜色稍暗。
 - 框选靠近屏幕边缘时，**确认**和**取消**会留在屏幕内；停止同步后，工作室窗口也不会再每次变大一点。
 - 在浏览器里跟着字幕文件看片时，画面静止但有声音，或者整段黑屏，字幕都会继续按时间走；一按暂停就停住，黑屏时暂停也一样。
 - 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能改用备用下载源。设置里会显示大小和剩余时间。
-- 没有字幕文件时，分两步出现的字幕会当成一句来翻译，整句译好后立刻换掉前半句。
+- 没有字幕文件时，分两步出现的字幕会当成一句来翻译。前半句可能会先闪一下，整句译好就立刻换上。
 - 没有字幕文件时，中英互译会让人名、地名前后译得一致。名字出现一两次后译名才定下来，所以头一两句仍可能不同。
 - 没有字幕文件时，字幕旁边的台标或水印不会再在每次停顿时反复翻译，只在开头几句可能出现。
 - 屏幕文字认错几个字时，实时翻译不会再让这一句和后面几句一直空着，也不会再把发给翻译模型的说明文字显示出来。
@@ -45,7 +65,7 @@ See the [release notes](docs/releases/v0.5.0.md).
 - 应用更新和字幕匹配模型下载中断后会接着下，不用从头再来；连不上 GitHub 或 Hugging Face 时，可以改用备用下载源。更新时用进度条显示下载了多少。从 0.5.0 往后的更新开始生效。
 - 保存设置时断电或磁盘写满，不会再丢失字幕来源的密钥。
 - 空闲五分钟后会释放翻译模型；用 CPU 翻译时，两句字幕之间占用的处理器更少。
-- **设置 → 调试 → 复制报告**可以复制最近一次会话的报告，其中不含任何字幕文字。
+- **设置 → 诊断 → 复制报告**可以复制最近一次会话的报告，其中不含任何字幕文字。
 - 附带 Meowcal Core 0.3.7。
 
 请看[版本说明](docs/releases/v0.5.0.zh-CN.md)。

@@ -5,10 +5,14 @@
 //! stay out because their tests start and look up Windows processes.
 #![allow(dead_code)]
 
+#[path = "../../src-tauri/src/capture_exclusion.rs"]
+mod capture_exclusion;
 #[path = "../../src-tauri/src/config_port.rs"]
 mod config_port;
 #[path = "../../src-tauri/src/live_controls/mod.rs"]
 mod live_controls;
+#[path = "../../src-tauri/src/live_edit/mod.rs"]
+mod live_edit;
 #[path = "../../src-tauri/src/overlay_window.rs"]
 mod overlay_window;
 #[path = "../../src-tauri/src/ui_language.rs"]

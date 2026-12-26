@@ -59,7 +59,7 @@ installed.
 
 The interface is in English or Simplified Chinese. By default it follows the
 Windows display language: a Chinese display language shows Simplified Chinese,
-and any other language shows English. To choose, open **Settings → Appearance →
+and any other language shows English. To choose, open **Settings → General →
 Interface language** and select **System**, **English**, or **简体中文**. The
 change applies immediately and is kept after a restart. With **System**, the tray
 menu shows English until the studio window has loaded.
@@ -73,7 +73,7 @@ To search for subtitle files, open **Settings → Subtitle sources** and turn on
 
 | Source | Credential |
 | --- | --- |
-| OpenSubtitles | **API key**; **Username** and **Password** when the provider requires them |
+| OpenSubtitles | **API key** |
 | SubDL | **API key** |
 | ASSRT | **Token** |
 
@@ -86,8 +86,8 @@ access, and download allowances depend on the provider. OpenSubtitles limits
 downloads per day; the app does not spend the last two remaining downloads on
 comparing alternative target files.
 
-**TMDb cross-lingual merge** with a **TMDb API key** groups the same title across
-languages. TMDb is not a subtitle source.
+**Combine the same title across languages** with a **TMDb API key** lists a title once
+when the sources name it differently. TMDb is not a subtitle source.
 
 ### Languages
 
@@ -99,8 +99,7 @@ has two choices: **Simplified Chinese** (`zh`) and **Traditional Chinese**
 swaps the pair if the new source has a subtitle reader. Changing a language
 clears the current selection and runs the last search again.
 
-The OCR language follows the source language. **Settings → Capture → OCR
-language** shows it.
+The OCR language follows the source language.
 
 #### Translation targets
 
@@ -113,8 +112,9 @@ Core can read: English, Simplified and Traditional Chinese, Japanese, Korean,
 Spanish, French, German, Czech, Dutch, Filipino, Indonesian, Italian, Malay,
 Polish, Portuguese, Kazakh, Mongolian, Russian, Tamil, Thai and Ukrainian.
 Choosing a source selects its reader. A translation target needs no OCR pack.
-For a custom subtitle-provider code, open **Settings → Capture**, open a language
-menu, enter the code and choose **Use custom code**. If Core is unavailable when
+For a custom subtitle-provider code, open **Settings → Translation**, open a language
+menu, enter the code and choose **Use custom code**. For a custom source, also enter its
+language tag, such as `en-US`, under **On-screen text language**. If Core is unavailable when
 the app starts, the studio keeps your saved pair. Restore the bundled Core and
 restart the app to reload the choices.
 
@@ -190,8 +190,8 @@ ahead. Stopping and restarting the same prepared session keeps its answers.
    opens on the screen. Drag a box around the player's subtitle area and choose
    **Confirm**. Choose **Switch display** if the player is on another screen, or
    **Cancel** to return without starting.
-6. The studio becomes the subtitle strip. For a moment, **Matching subtitles**
-   shows beside it. Use your player to
+6. The studio becomes the subtitle strip. For a few seconds the live controls show
+   beside it, with a frame around the capture region. Use your player to
    play, pause, or seek. The app uses visible captions to check the position when
    following a file. With no files, the next readable cue triggers translation.
 7. When finished, move the pointer over the strip and choose **Stop sync**. The prepared session stays
@@ -200,6 +200,23 @@ ahead. Stopping and restarting the same prepared session keeps its answers.
 Each start asks for the capture region. Include the complete visible subtitle
 lines and exclude player controls and other text. Keep the Meowcal strip and its
 controls outside the region so OCR does not read the app's own translation.
+
+### Continue a title you watched
+
+The start screen lists the titles you watched under **Recently watched**, newest
+first, with the last episode of each.
+
+- **Next episode** finds that episode and opens its source subtitles. The button
+  crosses into the next season. A film, or the last listed episode, has none.
+- Choosing the title itself prepares the same episode with the same subtitle
+  files. If a file is no longer offered, choose another one.
+- After **Stop sync**, **Next episode** is also beside **Start OCR and sync**.
+- When an episode has no subtitle files, choose **Use on-screen OCR**.
+- **Recently watched** above the search results brings the list back.
+- **×** removes a title. The list holds the last 30 titles and stays on this PC.
+
+A title is added when a session starts. A session without a chosen title is not
+added.
 
 Closing the studio window stops the session and exits the app. The tray's
 **Exit** action does the same.
@@ -227,8 +244,8 @@ Checking a source and preparing it share the same download for that search.
   list puts **Translation inside the source file** first. It has exact timing and
   needs no download. The app skips credit lines from the file's makers, such as staff names and
   website addresses.
-- **Better targets.** After preparation, the card can suggest another target file
-  that answers more lines. Choose **Use it** to prepare with that file.
+- **Better targets.** A moment after preparation, the card can suggest another
+  target file that answers more lines. Choose **Use it** to prepare with that file.
 - **Target timing is unverified.** This note means that no shared human
   subtitle text confirmed that the source and target files use the same clock.
   Watch the first minutes and correct the target file in the editor if needed.
@@ -261,10 +278,10 @@ in the search panel, then **Start OCR and sync**.
 | Results with a notice | Some sources failed and others answered | Results from the working sources are usable. |
 | `No subtitles for this episode` | The open Source or Target list has no file for this episode | Choose another episode, check the language pair, or use the fallback choices in the list. |
 
-## OCR engine
+## Subtitle recognition
 
-**Settings → Capture → OCR engine** has three choices. The choice applies when a
-session starts.
+**Settings → Translation → Subtitle recognition** has three choices. The choice applies
+when a session starts.
 
 - **Automatic** uses Windows OCR for English, Chinese, Japanese, Spanish,
   French, and German when the exact Windows language pack is installed.
@@ -277,8 +294,8 @@ session starts.
   even if you have a target file. It also accepts a compatible Windows pack,
   such as Simplified Chinese for Traditional Chinese text, because PP-OCRv6
   reads more scene text.
-- **Windows OCR** always uses Windows OCR and its language packs.
-- **PP-OCRv6** uses PP-OCRv6 or an installed recognizer pack for the languages
+- **Lighter (Windows OCR)** always uses Windows OCR and its language packs.
+- **More accurate (PP-OCRv6)** uses PP-OCRv6 or an installed recognizer pack for the languages
   above. It tries the Korean pack even without a source file.
   If the pack is missing or fails to start, it tries Windows OCR.
 
@@ -339,17 +356,34 @@ else or import it into another session.
 ## Adjust while watching
 
 While a session runs, only the subtitle strip stays on screen. Move the pointer
-over the strip to open the live controls beside it. They close when the pointer
-moves away. When no line is showing, choose **Open App** in the tray menu, or switch
-to Meowcal Sub 2 with Alt+Tab. The controls then stay open until you go back to
-the player, and Tab and Enter work in them.
+to the capture region or over the strip to open the live controls. They close a
+moment after the pointer moves away. You can also choose **Open App** in the tray
+menu, or switch to Meowcal Sub 2 with Alt+Tab. The controls then stay open until
+you go back to the player, and Tab and Enter work in them.
+
+While the controls are open, a frame shows around the region. You can drag both the
+region and the strip:
+
+- Drag the **frame around the region** to move it. Its corners and the thicker
+  marks in the middle of each side resize it. Clicks inside the frame still go to
+  the player.
+- Drag the **strip** to where you want to read it. It cannot cover the region. The
+  app remembers the place for later sessions and other screens. To put the strip
+  back beside the region, choose **Style** and then **Reset position**, or double-click the strip.
+
+Both stay on the screen they are on. To change screens, use **Region**.
+
+The strip, the live controls and the frame do not appear in screenshots, screen
+recordings and streams, wherever you put them. To show the strip and the controls
+there, turn on **Settings → Subtitle style → Show overlay in recordings and streams**.
+The frame stays out.
 
 Lines from the subtitle file are upright. A line that the local model translated
 is in italics and slightly dimmer.
 
-When you use a subtitle file, a short status beside the strip tells you how the
-match is going, then goes away. The live controls show the same status whenever
-they are open:
+When you use a subtitle file, the live controls show how the match is going. When
+that changes while they are closed, a short status beside the strip says so, then
+goes away:
 
 - **Matching subtitles**: the app is looking for its place in the file.
 - **Matched**, with the title and episode: at least two different lines on screen
@@ -361,13 +395,26 @@ A session without a subtitle file shows **AI translating**.
 
 The live controls are:
 
-- **Region** reselects the capture box without ending the session. Use it after
-  you move the player or change monitors.
-- **Settings** changes capture, language, and subtitle appearance options.
+- **Region** draws a new capture box without ending the session. Use it after you
+  change monitors. For a small correction, drag the frame instead.
+- **Style** opens a panel with the text size, text color, background and opacity of
+  the strip. The strip shows each change at once, with a sample line when it is
+  empty. A strip you moved also has **Reset position** here. **More settings** opens
+  the app's Settings; the session keeps running. **Settings → Subtitle style** has the
+  same choices with a preview, and **Restore default style**.
+- **The language name** changes what the subtitles are translated into. The app
+  looks for a subtitle file in that language for the same title, and lets AI
+  translate if there is none. The old language stays until the new one is ready.
+  The app keeps its place in the source subtitles. A session without a source
+  subtitle file starts matching again in the new language. To change the source
+  language, stop sync and choose it in the app.
 - **+** shows subtitles earlier and **−** shows them later. Use small steps and
   watch the next few cues. The timing control cannot repair a file from a
   different cut of the video.
-- **Stop sync** ends the session.
+- **Stop sync** ends the session. The app stays in the taskbar, so nothing covers the
+  video.
+
+A panel closes when you click the player, press Esc or select its button again.
 
 After you stop sync, the translation model stays ready for a quick restart. Five minutes without translation activity releases its inference resources. Active background translation can finish first. The next session loads the model from your saved downloads and Automatic calibration.
 
@@ -400,6 +447,10 @@ readable text inside the selected area.
 In the GitHub edition, configuration lives at `%APPDATA%\meowcal-sub-2\config.toml`.
 [config.example.toml](../config.example.toml) shows the configuration format;
 Settings is the usual way to edit it. Changing the studio port requires a restart.
+The file also holds technical values that Settings does not list, such as the capture
+interval, the matching values and the time limit for one translated line. A value you
+changed stays in use. **Settings → Translation** then says that technical values you
+changed are still in use, and **Restore defaults** puts the defaults back.
 The app keeps a backup, `config.bak.toml`, in the same folder and restores it if
 the settings file is damaged. To reset the app, close it and delete `config.toml`.
 Both files, and `config.corrupt.toml` if it exists, can hold your provider
@@ -436,7 +487,7 @@ can contain titles, search queries, file names, and error text. Detailed OCR and
 subtitle traces, which contain recognized text and subtitle lines, are written
 only when a developer runs the backend in verbose mode.
 
-**Settings → Debug → Send per-capture OCR diagnostics, including recognized
+**Settings → Diagnostics → Developer options → Send per-capture OCR diagnostics, including recognized
 text, to developer tools** sends timing and match data for each capture over the
 studio connection. The studio does not display it, and it does not add detail
 to the log files.
@@ -460,7 +511,7 @@ folder, then delete these folders:
 
 | Folder | Contents |
 | --- | --- |
-| `%APPDATA%\meowcal-sub-2` | Configuration, logs, corrected subtitles |
+| `%APPDATA%\meowcal-sub-2` | Configuration, watched titles, logs, corrected subtitles |
 | `%USERPROFILE%\.cache\meowcal-sub-2` | Downloaded subtitles |
 | `%LOCALAPPDATA%\com.meowcal.sub2` | Embedding model, WebView data |
 | `%LOCALAPPDATA%\Meowcal\Core\sub2` | Translation engine |
@@ -493,7 +544,7 @@ it under **Settings → Translation**, or choose a target file.
 ### No line appears or OCR reads the wrong text
 
 Choose **Region** and check that the box contains the full player subtitle.
-Check the source language and the **OCR engine** setting. For Windows OCR,
+Check the source language and the **Subtitle recognition** setting. For Windows OCR,
 confirm that Windows lists the language pack as installed. Avoid capturing
 player controls or the Meowcal strip. Protected playback surfaces may not be
 capturable; OCR cannot read a blank or black capture.
@@ -517,7 +568,7 @@ remains, restart Windows before reporting it.
 
 ## Report a problem
 
-After reproducing a problem, stop the translation and choose **Settings → Debug →
+After reproducing a problem, stop the translation and choose **Settings → Diagnostics →
 Copy report**. Review the report before pasting it into an issue. This copies
 the most recent completed session. Leave the developer option off. The app
 never uploads the report.
@@ -528,7 +579,7 @@ Include:
 - the app version, from **Settings → Updates** or the release you installed;
 - whether you use Microsoft Store, the GitHub installer, the portable package, or a source build;
 - the Windows version and architecture;
-- the steps, the OCR engine setting, and which sources were enabled;
+- the steps, the **Subtitle recognition** setting, and which sources were enabled;
 - the exact error text, with titles and personal details removed.
 
 Do not attach private subtitle dialogue, viewing screenshots, raw logs,

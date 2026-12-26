@@ -116,13 +116,18 @@ export interface BackendProgress {
   total: number;
 }
 
+/** Where the viewer dragged the plate, which only the shell reads. */
+export interface PlatePosition {
+  x: number;
+  y: number;
+  edge: "top" | "bottom";
+}
+
 export interface BackendConfig {
   subtitleSources: {
     opensubtitles: {
       enabled: boolean;
       apiKey: string;
-      username: string;
-      password: string;
       enableOrgFallback: boolean;
     };
     subdl: { enabled: boolean; apiKey: string };
@@ -136,12 +141,13 @@ export interface BackendConfig {
     ocrLanguage: string;
     ocrEngine: "auto" | "windows" | "ppOcrV6";
   };
-  matching: { fuzzyThreshold: number; windowSize: number };
+  matching: { fuzzyThreshold: number; windowSize: number; windowBackward: number };
   translation: {
     timeoutS: number;
   };
   sync: { biasMs: number };
   overlay: Record<string, unknown>;
+  plate: { position: PlatePosition | null };
   debug: { mode: boolean };
   ui: { language: UiLanguage };
 }
@@ -210,6 +216,24 @@ export interface BackendSnapshot {
   warning_message: string;
   gap_fill: BackendGapFill | null;
   config: BackendConfig;
+}
+
+/** A title the viewer started, and the last episode of it. */
+export interface WatchedTitle {
+  id: string;
+  query: string;
+  title: string;
+  mediaType: "movie" | "series";
+  year: number | null;
+  posterUrl: string | null;
+  /** The work in the open search results, null when it is not in them. */
+  workId: string | null;
+  matchId: string;
+  season: number | null;
+  episode: number | null;
+  next: { season: number; episode: number } | null;
+  sourceResultId: string | null;
+  targetResultId: string | null;
 }
 
 export interface WorkEpisodeItem {

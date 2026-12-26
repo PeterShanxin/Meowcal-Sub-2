@@ -30,6 +30,7 @@ body {
   padding: calc(var(--plate-padding, 14px) + 3px) calc(var(--plate-padding, 14px) * 1.6);
   border-radius: var(--plate-radius, 18px);
   background: var(--plate-bg, rgba(0, 0, 0, 0.75));
+  color: var(--plate-color, #fff);
   overflow: hidden;
   transition: opacity var(--plate-fade, 160ms) ease;
 }
@@ -45,8 +46,7 @@ body {
   font-weight: 500;
   line-height: 1.28;
   text-align: center;
-  color: var(--plate-color, #fff);
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+  text-shadow: var(--plate-shadow, 0 2px 10px rgba(0, 0, 0, 0.7));
   overflow-wrap: anywhere;
   /* Two speakers overlapping in time arrive as two rows. A cue is flattened to
      one before it gets here, so a row on this plate means a second voice rather
@@ -58,6 +58,6 @@ body {
 /* A line the local model translated because no subtitle line matched yet. It is
    less trustworthy than the file's own line, so it does not look the same. */
 .line.is-provisional {
-  color: var(--plate-color-provisional, rgba(255, 255, 255, 0.82));
+  color: color-mix(in srgb, var(--plate-color, #fff) 82%, transparent);
   font-style: italic;
 }

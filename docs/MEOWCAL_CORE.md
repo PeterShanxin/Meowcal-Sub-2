@@ -60,8 +60,8 @@ code itself as the prompt label when Core has no entry.
 
 ## OCR engine selection
 
-`capture.ocr_engine` is `auto`, `windows`, or `ppOcrV6` (**Settings → Capture →
-OCR engine**). The OCR language follows the source language. The backend
+`capture.ocr_engine` is `auto`, `windows`, or `ppOcrV6` (**Settings →
+Translation → Subtitle recognition**). The OCR language follows the source language. The backend
 resolves the engine when a session starts and records the requested and
 resolved engine in the `ocr.engine.ready` event. A changed setting applies to
 the next start.

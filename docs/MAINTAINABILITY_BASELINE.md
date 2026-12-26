@@ -52,6 +52,24 @@ Recorded ceiling changes and their reasons:
 
 | File | From | To | Why |
 | --- | ---: | ---: | --- |
+| `config.py` | 566 | 576 | Store whether the overlay is shown in recordings and streams. |
+| `overlay/ui/src/app.tsx` | 1767 | 1771 | Tell the shell whether to show the overlay in recordings when a session starts. |
+| `src-tauri/src/main.rs` | 975 | 977 | Take that setting with the start of a session. |
+| `overlay/ui/src/components/variants/settings.tsx` | 1355 | 444 | Give each section its own file, and drop the controls for technical values. What is shared between them is in `settings-controls.tsx`. |
+| `overlay/controller.py` | 2080 | 2081 | Prepare a session without waiting for the engine or for the comparison of target files, and end an early engine start when setup begins. The comparison is in `target_comparison.py` and the start in `translation_warmup.py`. |
+| `subtitle_sources/aggregator.py` | 1481 | 1485 | Say which providers have too small a daily allowance for early downloads. |
+| `opensubtitles/client.py` | 932 | 930 | Move the download allowance to `allowance.py`, so that downloads at the same time share one count. |
+| `overlay/ui/src/app.tsx` | 1740 | 1767 | Give the search, selection and keyboard paths to the watch history. Its state is in `hooks/use-watch-history.ts`. |
+| `overlay/ui/src/components/palette.tsx` | 1484 | 1480 | Move the poster to `work-poster.tsx` and list the watched titles from `watch-history.tsx`. |
+| `overlay/controller.py` | 2081 | 2080 | Keep an episode without subtitles selectable, and record the title of a session that starts. |
+| `src-tauri/src/main.rs` | 1001 | 975 | Move turning the studio window into the live controls and back to `live_controls/studio.rs`. |
+| `overlay/controller.py` | 2123 | 2081 | Move the running session to `live_session.py` and title identity to `title_identity.py`, and change the target language of a running session. How that language is prepared is in `target_language.py`. |
+| `sync.py` | 991 | 1009 | Swap a session's answers under its own lock, clock and matching index when the target language changes. |
+| `overlay/ui/src/app.tsx` | 1733 | 1740 | Tell the shell when a session was stopped next to the video, and name the language on the live controls. |
+| `src-tauri/src/main.rs` | 1051 | 1001 | Move changing the capture region to `capture_region.rs`. |
+| `src-tauri/src/overlay_window.rs` | 334 | none | Move where the plate goes to `plate_placement.rs`. The file is under the limit for new files. |
+| `config.py` | 557 | 566 | Keep where the viewer put the plate. Its checks are in `plate_position.py`. |
+| `overlay/ui/src/app.tsx` | 1730 | 1733 | Hand that place to the shell and to the live controls. |
 | `sync.py` | 984 | 991 | Report whether the subtitle file fits the video after each capture. The decision is in `match_status.py`. |
 | `overlay/controller.py` | 2115 | 2123 | Publish that report with the session state. |
 | `overlay/ui/src/app.tsx` | 1728 | 1730 | Hand it to the live controls. |
@@ -229,19 +247,19 @@ to 1,051 lines and `overlay_window.rs` from 443 to 334.
 | --- | ---: | --- |
 | Ruff | 0 | clean |
 | Clippy (`-D warnings`) | 0 | clean |
-| Biome | 13 | debt, described below |
+| Biome | 12 | debt, described below |
 
 Ruff and Clippy are at zero and enforced at zero, so neither needs a budget so
 much as a floor under it. Budgets ratchet the same way ceilings do: beating one
 means lowering it in the same change.
 
-Biome's 13 are pre-existing findings in the studio UI, deliberately not fixed
+Biome's 12 are pre-existing findings in the studio UI, deliberately not fixed
 inside a formatting change:
 
 | Rule | Count | Why it is held rather than fixed |
 | --- | ---: | --- |
 | `a11y/noStaticElementInteractions` | 1 | the Settings backdrop handles pointer dismissal |
-| `correctness/useExhaustiveDependencies` | 4 | React hook dependency arrays; changing one blind risks a render loop |
+| `correctness/useExhaustiveDependencies` | 3 | React hook dependency arrays; changing one blind risks a render loop |
 | `suspicious/useIterableCallbackReturn` | 3 | `forEach` callbacks returning values |
 | `complexity/noImportantStyles` | 3 | deliberate CSS overrides |
 | `suspicious/noArrayIndexKey` | 1 | needs a stable identity to key on |

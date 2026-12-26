@@ -14,6 +14,7 @@ from meocosub2.config import (
     config_to_payload,
     load_config,
     normalize_sync_bias_ms,
+    overlay_style_payload,
     save_config,
 )
 
@@ -54,6 +55,22 @@ def test_ocr_engine_roundtrips_disk_and_partial_api_config(tmp_path, engine):
     assert load_config(path).ocr_engine == engine
     assert config_to_payload(config)["capture"]["ocrEngine"] == engine
     assert config_from_payload({"debug": {"mode": True}}, config).ocr_engine == engine
+
+
+def test_overlay_stays_out_of_screen_capture_until_the_viewer_wants_it_there(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text("[overlay]\nfont_size = 30\n")
+    before = load_config(path)
+    assert not before.overlay_in_screen_capture
+
+    shown = config_from_payload({"overlay": {"showInScreenCapture": True}}, before)
+    save_config(shown, path)
+    assert load_config(path).overlay_in_screen_capture
+    assert config_to_payload(shown)["overlay"]["showInScreenCapture"] is True
+    # The live controls save the style on its own.
+    styled = config_from_payload({"overlay": {"fontSize": 40}}, shown)
+    assert styled.overlay_in_screen_capture
+    assert "showInScreenCapture" not in overlay_style_payload(styled)
 
 
 @pytest.mark.parametrize("engine", ["unknown", "", 1, None])
