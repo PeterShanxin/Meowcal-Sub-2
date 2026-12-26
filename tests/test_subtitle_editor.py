@@ -52,7 +52,6 @@ def editor_server(tmp_path: Path) -> OverlayServer:
         source_language="en",
         target_language="zh",
         resolved_source_language="en",
-        source_language_mode="exact",
         source_file_id="source-1",
         source_path=str(source),
         source_file_name=source.name,

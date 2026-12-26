@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from meocosub2.matcher import (
@@ -10,6 +12,7 @@ from meocosub2.matcher import (
 )
 from meocosub2.models import SubtitleLine
 from meocosub2.semantic import SemanticHit
+from meocosub2.textnorm import to_simplified
 
 
 def make_lines(count: int = 100) -> list[SubtitleLine]:
@@ -235,7 +238,7 @@ def bilingual_lines() -> list[SubtitleLine]:
 
 
 def test_a_read_is_scored_against_its_own_half_of_a_bilingual_cue() -> None:
-    matcher = SubtitleMatcher(bilingual_lines(), target_language="en")
+    matcher = SubtitleMatcher(bilingual_lines())
     result = matcher.match("慢慢来老大")
     assert result is not None
     assert result.line_index == 3
@@ -244,14 +247,14 @@ def test_a_read_is_scored_against_its_own_half_of_a_bilingual_cue() -> None:
 
 
 def test_a_read_of_something_that_is_not_a_subtitle_matches_nothing() -> None:
-    matcher = SubtitleMatcher(bilingual_lines(), target_language="en")
+    matcher = SubtitleMatcher(bilingual_lines())
     # A stray read of a terminal. Scored against whole bilingual cues it used to
     # come back at 85.5, because a long line rewards a good match on a fragment.
     assert matcher.match("o ps c formerd repos meowcal sub 2 src tauri") is None
 
 
 def test_a_read_far_shorter_than_the_line_is_not_that_line() -> None:
-    matcher = SubtitleMatcher(bilingual_lines(), target_language="en")
+    matcher = SubtitleMatcher(bilingual_lines())
     assert matcher.match("你不是说") is None
 
 
@@ -656,7 +659,7 @@ def test_a_korean_read_is_scored_against_its_own_half_of_a_bilingual_cue() -> No
     which Korean needs kept - so Hangul was excluded from it, both rows of a
     Korean cue classified alike, and the read was scored against the pair.
     """
-    matcher = SubtitleMatcher(korean_bilingual_lines(), target_language="en")
+    matcher = SubtitleMatcher(korean_bilingual_lines())
     result = matcher.match("천천히 하세요 보스")
     assert result is not None
     assert result.line_index == 3
@@ -698,3 +701,39 @@ def test_nothing_has_started_before_the_first_cue() -> None:
 def test_only_a_long_line_read_whole_tells_the_file(line, read, telling) -> None:
     result = SubtitleMatcher([SubtitleLine(0, 0, 1000, line)]).match(read or line)
     assert result is not None and result.telling is telling
+
+
+SIMPLIFIED = [
+    "我还以为你早就已经走了",
+    "你听见楼上的声音了吗",
+    "他为什么不愿意见我们",
+    "这件事发生在你来之后",
+]
+TRADITIONAL = [
+    "我還以為你早就已經走了",
+    "你聽見樓上的聲音了嗎",
+    "他為什麼不願意見我們",
+    "這件事發生在你來之後",
+]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows converts the script")
+@pytest.mark.parametrize(
+    ("in_file", "on_screen"), [(SIMPLIFIED, TRADITIONAL), (TRADITIONAL, SIMPLIFIED)]
+)
+def test_a_file_follows_a_screen_in_the_other_chinese_script(in_file, on_screen) -> None:
+    lines = [
+        SubtitleLine(index=i, start_ms=i * 1000, end_ms=(i + 1) * 1000, text=text)
+        for i, text in enumerate(in_file)
+    ]
+    matcher = SubtitleMatcher(lines)
+    for index, text in enumerate(on_screen):
+        result = matcher.match(text)
+        assert result is not None
+        assert (result.line_index, result.score) == (index, 100)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows converts the script")
+def test_simplifying_keeps_everything_that_is_not_traditional() -> None:
+    kept = "𠮷野家 🎬 Hello ありがとう 안녕, 7"
+    assert to_simplified(kept) == kept
