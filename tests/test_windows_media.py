@@ -66,9 +66,7 @@ def test_this_windows_answers_for_a_window_with_no_player(monkeypatch):
     # The first query on a machine also starts the service that answers it.
     monkeypatch.setattr(media, "READ_DEADLINE_S", 10.0)
     desktop = ctypes.windll.user32.GetShellWindow() or ctypes.windll.user32.GetDesktopWindow()
-    # A cold media service can miss the short live deadline, which reads as no answer.
-    answers = (media.read_media(desktop) for _ in range(20))
-    window, sessions = next(answer for answer in answers if answer is not None)
+    window, sessions = media.read_media(desktop)
     assert isinstance(window, WindowIdentity)
     assert isinstance(sessions, list)
 
