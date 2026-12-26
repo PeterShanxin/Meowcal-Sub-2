@@ -6,7 +6,7 @@
     "src/meocosub2/config.py": 566,
     "src/meocosub2/engine/runtime.py": 211,
     "src/meocosub2/matcher.py": 550,
-    "src/meocosub2/opensubtitles/client.py": 932,
+    "src/meocosub2/opensubtitles/client.py": 930,
     "src/meocosub2/overlay/controller.py": 2081,
     "src/meocosub2/overlay/ui/src/app.tsx": 1767,
     "src/meocosub2/overlay/ui/src/components/palette.tsx": 1480,
