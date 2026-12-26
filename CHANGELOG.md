@@ -18,9 +18,14 @@
 - **Settings → Check & Repair** checks translation, acceleration, subtitle recognition and subtitle matching, and fixes what it can from files already on the PC before it offers a download.
 - Local translation measures the PC and chooses between CPU, GPU and a supported NPU. **Start OCR and sync** offers a missing acceleration component once.
 - A short status beside the strip says when the subtitle file matches the video, with the title and episode, and when there is no match yet and AI translates the screen. The live controls keep showing it.
-- The strip no longer carries a **SUB** or **AI** mark. Lines from the local model stay in italics and slightly dimmer.
+- The strip no longer carries a **SUB** or **AI** mark. Lines are in italics and slightly dimmer while the local model translates them or the app is not yet sure that the subtitle file fits. They turn upright together with **Matched**.
 - The capture selector keeps **Confirm** and **Cancel** on screen when the box is near an edge, and the studio window no longer grows a little each time a session stops. It also keeps its size when the video is on a display with another scale.
-- The app fits its window at every **Interface size**. At **Large**, the settings button and part of Settings were cut off.
+- The app fits its window at every **Interface size**. At **Large**, the settings button and part of Settings were cut off. In a short window the start page now scrolls, so the start button is always within reach.
+- The app opens faster, because two waits no longer repeat at every start.
+- Going back to a title takes less waiting. Titles and episodes you looked up in the last 30 minutes open from those results, older results show at once while the app looks for new ones, and a subtitle file you chose in the last 30 days needs no second download.
+- A Simplified Chinese subtitle file follows Traditional Chinese subtitles on screen, and the other way round. With **Simplified Chinese** chosen and a Traditional file, the screen is read as Traditional for that session.
+- **Matched** appears with the first line that is long enough to identify the file, instead of always waiting for a second one.
+- The strip disappears together with its line. A short empty strip no longer stays on the video for a moment.
 - When you watch in a browser with a subtitle file, subtitles keep time through a still picture with sound and through black scenes, and stop as soon as you pause, even on a black screen.
 - The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a faster or a backup source. Settings shows the size and the time left. If a later setup step fails, the downloaded model is kept.
 - Without a subtitle file, a caption that appears in two steps is treated as one line. Its first half can show for a moment, and the full translation replaces it at once.
@@ -55,9 +60,14 @@ See the [release notes](docs/releases/v0.5.0.md).
 - **设置 → 检查与修复**可检查翻译、翻译加速、字幕识别和字幕匹配，先用电脑上已有的文件修复，仍缺文件时才询问是否下载。
 - 本地翻译会实测这台电脑，在 CPU、GPU 和受支持的 NPU 之间选择。缺少加速组件时，**开始识别并同步**会提示一次。
 - 字幕匹配上视频时，字幕条旁边会短暂显示片名和集数；暂时没匹配上、先由 AI 翻译屏幕文字时也会说明。之后在控制栏里随时能看到。
-- 字幕条上不再有“字幕”或“AI”角标。本地模型翻译的行仍然是斜体，颜色稍暗。
+- 字幕条上不再有“字幕”或“AI”角标。由本地模型翻译，或者还不确定字幕文件对不对得上时，字幕是斜体，颜色稍暗；显示**已匹配**的同时变成正体。
 - 框选靠近屏幕边缘时，**确认**和**取消**会留在屏幕内；停止同步后，工作室窗口也不会再每次变大一点，视频在另一块缩放不同的屏幕上时也一样。
-- 不管**界面大小**选哪一档，应用内容都会留在窗口里。以前选**大**，设置按钮和一部分设置会被挤出窗口。
+- 不管**界面大小**选哪一档，应用内容都会留在窗口里。以前选**大**，设置按钮和一部分设置会被挤出窗口。窗口较矮时，首页现在可以滚动，开始按钮总能点到。
+- 打开应用更快了，不再每次启动都重复两段等待。
+- 回头再看同一部片，等待更少。30 分钟内查过的影片和剧集直接用已有结果；更早查过的会先显示上次的结果，同时查找新的；30 天内选过的字幕文件不用重新下载。
+- 简体字幕文件可以跟上画面上的繁体字幕，反过来也可以。原文选了**简体中文**、字幕文件是繁体时，这次会话会按繁体识别屏幕上的字。
+- 第一句对白够长、足以认出是哪个文件时，马上显示**已匹配**，不用再等第二句。
+- 一句结束时，字幕条和文字一起消失，不会再留下一小条空的停在画面上。
 - 在浏览器里跟着字幕文件看片时，画面静止但有声音，或者整段黑屏，字幕都会继续按时间走；一按暂停就停住，黑屏时暂停也一样。
 - 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能换到更快的或备用的下载源。设置里会显示大小和剩余时间。后面的步骤失败时，已下载的模型会保留。
 - 没有字幕文件时，分两步出现的字幕会当成一句来翻译。前半句可能会先闪一下，整句译好就立刻换上。
