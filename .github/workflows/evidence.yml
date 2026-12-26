@@ -1,0 +1,25 @@
+name: Schemas
+on:
+  push:
+    branches: [tmp/251-schemas]
+permissions:
+  contents: write
+jobs:
+  schemas:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - shell: pwsh
+        working-directory: src-tauri
+        run: |
+          New-Item resources/core -ItemType Directory -Force | Out-Null
+          foreach ($f in 'meowcal-core.exe','meowcal-core.json','LICENSE') { New-Item "resources/core/$f" -Force | Out-Null }
+          cargo check --locked
+          git status --short; git diff --stat
+      - shell: bash
+        run: |
+          git config user.name "LI SHANXIN"; git config user.email "128674037+PeterShanxin@users.noreply.github.com"
+          git add src-tauri/gen/schemas; git commit -qm "temp: regenerated schemas" || echo "SCHEMAS CURRENT"
+          git push -q origin HEAD:tmp/251-schemas-out
