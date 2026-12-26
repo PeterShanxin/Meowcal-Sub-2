@@ -44,6 +44,17 @@ class RecentSearches:
         asked, catalog = self._answers.get(_question(provider, query, languages), (0.0, None))
         return catalog if time.monotonic() - asked < KEEP_S else None
 
+    def earlier(
+        self, providers: list[str], query: str, languages: str
+    ) -> dict[str, ProviderSearchCatalog]:
+        """The last answers whatever their age, to show until new ones are there."""
+        questions = {provider: _question(provider, query, languages) for provider in providers}
+        return {
+            provider: self._answers[question][1]
+            for provider, question in questions.items()
+            if question in self._answers
+        }
+
     def keep(
         self, provider: str, query: str, languages: str, catalog: ProviderSearchCatalog
     ) -> None:

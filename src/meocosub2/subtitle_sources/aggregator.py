@@ -15,6 +15,7 @@ from meocosub2.config import AppConfig
 from meocosub2.errors import SubtitleSourceError
 from meocosub2.event_log import event_correlation, log_event
 from meocosub2.subtitle_sources.assrt import AssrtProvider
+from meocosub2.subtitle_sources.downloaded_files import DownloadedFiles
 from meocosub2.subtitle_sources.opensubtitles import OpenSubtitlesProvider
 from meocosub2.subtitle_sources.provider_availability import (
     ProviderUnreachable,
@@ -117,6 +118,7 @@ class SubtitleSearchAggregator:
             tmdb_client = TMDbClient(config.tmdb_api_key)
         self._tmdb_client = tmdb_client
         self.recent_searches = RecentSearches()
+        self._downloaded = DownloadedFiles()
 
     async def search_catalog(
         self,
@@ -151,8 +153,23 @@ class SubtitleSearchAggregator:
             catalogs_by_provider: dict[str, ProviderSearchCatalog] = {}
             errors: list[str] = []
             settled_codes: list[str] = []
+            codes = [provider.provider_code for provider in self.providers]
+            earlier = self.recent_searches.earlier(codes, dispatch_query, languages)
+
+            async def show() -> None:
+                known = earlier | catalogs_by_provider
+                ordered = [known[code] for code in codes if code in known]
+                interim = self._merge_catalogs(ordered, languages, query_year, dispatch_query)
+                # Succeeded and settled are reported separately: a provider that
+                # fails must drop off "waiting on..." without having answered.
+                await on_provider_update(
+                    list(catalogs_by_provider.keys()), list(settled_codes), interim
+                )
+
             pending = set(tasks)
             try:
+                if earlier and on_provider_update is not None:
+                    await show()
                 while pending:
                     done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
                     for task in done:
@@ -163,32 +180,15 @@ class SubtitleSearchAggregator:
                             errors.append(_provider_error_warning(provider.provider_label, exc))
                         settled_codes.append(provider.provider_code)
                         if on_provider_update is not None:
-                            ordered = [
-                                catalogs_by_provider[p.provider_code]
-                                for p in self.providers
-                                if p.provider_code in catalogs_by_provider
-                            ]
-                            interim = (
-                                self._merge_catalogs(ordered, languages, query_year, dispatch_query)
-                                if ordered
-                                else AggregatedSearchCatalog(matches=[], results=[])
-                            )
-                            # Succeeded and settled are reported separately: a provider
-                            # that fails is done (it must drop off "waiting on...") but
-                            # never appears in the interim results.
-                            await on_provider_update(
-                                list(catalogs_by_provider.keys()), list(settled_codes), interim
-                            )
+                            await show()
             finally:
                 for task in pending:
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
 
-        catalogs = [
-            catalogs_by_provider[p.provider_code]
-            for p in self.providers
-            if p.provider_code in catalogs_by_provider
-        ]
+        # What a source found before stands in when it cannot be reached now.
+        known = earlier | catalogs_by_provider
+        catalogs = [known[code] for code in codes if code in known]
         warnings = [w for catalog in catalogs for w in catalog.warnings]
 
         if not catalogs:
@@ -340,7 +340,7 @@ class SubtitleSearchAggregator:
 
     async def download(self, result: AggregatedSubtitleResult) -> Path:
         provider = next(item for item in self.providers if item.provider_code == result.provider)
-        return await provider.download(result.provider_result)
+        return await self._downloaded.fetch(result, provider.download)
 
     def _provider(self, code: str) -> SubtitleSourceProvider | None:
         return next((item for item in self.providers if item.provider_code == code), None)

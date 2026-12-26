@@ -43,6 +43,14 @@ def isolated_watch_history(tmp_path, monkeypatch):
     )
 
 
+@pytest.fixture(autouse=True)
+def isolated_downloads(tmp_path, monkeypatch):
+    """Downloads made by one test are not there for the next, or for the installed app."""
+    monkeypatch.setattr(
+        "meocosub2.subtitle_sources.downloaded_files.default_folder", lambda: tmp_path / "downloads"
+    )
+
+
 def studio_client(server: OverlayServer) -> TestClient:
     """A client that carries this run's token, like the studio page does."""
     return TestClient(server.app, headers={TOKEN_HEADER: TEST_TOKEN})

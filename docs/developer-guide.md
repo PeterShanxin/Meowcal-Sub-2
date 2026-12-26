@@ -301,7 +301,8 @@ a shell rebuild.
    when each provider finishes. A disabled or unconfigured provider adds a
    warning, not results. A provider's complete answer is reused for 30 minutes
    for the same query and languages, until a subtitle source or TMDb setting
-   changes. An answer with a warning or no files is not kept.
+   changes. An answer with a warning or no files is not kept. An older answer is
+   shown until the new one arrives and stands in for a provider that fails.
 2. **Language parsing.** Each adapter maps its own language data to internal
    codes: `zh` is Simplified Chinese and `zht` is Traditional Chinese.
    OpenSubtitles uses `zh-cn`/`zh-tw` on the wire. SubDL buckets are normalized
@@ -404,6 +405,9 @@ source and target files must belong to the chosen title before any download.
 A newer choice or search supersedes earlier work, including its progress,
 errors and idle translation. Inspection, preparation and comparison share a
 single download per result within the search. A failed download can be retried.
+`files.json` in the download folder remembers which file each result became, for
+30 days after it was last chosen and at most 300 files, so a later search or a
+restart downloads nothing again. A file without subtitles in it is not kept.
 The studio preserves a bilingual file's carried translation when catalog
 enrichment identifies the same title under a new ID.
 
