@@ -1284,6 +1284,93 @@ async def test_cues_changing_faster_than_a_poll_are_all_drawn(monkeypatch, sched
     assert [text for text in broadcasts if text] == ["你好", "再见", "回见"]
 
 
+async def play_one_line(
+    monkeypatch, *, states: dict[float, object], halves: bool = False
+) -> tuple[int | None, list[str]]:
+    """Watch the first line of a file, and change the language after 2.5 seconds of it.
+
+    One capture takes half a second. `states` holds what the picture did from a
+    capture on. With `halves`, the file splits the caption into two lines. Returns
+    the clock after 4 seconds, and the lines that were shown.
+    """
+    import meocosub2.sync as sync
+    import meocosub2.timeline as timeline
+    from meocosub2.timeline import PlaybackState
+
+    monkeypatch.setattr(sync, "DISPLAY_LEAD_MS", 0)
+    first_end = 15_000 if halves else 20_000
+
+    def lines(first: str, second: str) -> list[SubtitleLine]:
+        whole = [SubtitleLine(0, 10_000, first_end, "Hello there", translated=first)]
+        rest = SubtitleLine(1, 15_000, 20_000, "my old friend", translated=second)
+        return [*whole, rest] if halves else whole
+
+    candidate = make_candidate("a", lines("你好", "老朋友"))
+    session = CandidateSession([candidate], config(), fake_translator("live"))
+    other = SubtitlePair(lines("こんにちは", "旧友"))
+    caption = "Hello there my old friend" if halves else "Hello there"
+    now, state, shown = 0.0, PlaybackState.ADVANCING, []
+    monkeypatch.setattr(sync, "monotonic", lambda: now)
+    monkeypatch.setattr(timeline, "monotonic", lambda: now)
+
+    class Capture:
+        confidence = 1.0
+        state_since = None
+
+        async def capture(self, grab, region, at):
+            nonlocal now, state
+            await asyncio.sleep(0.01)
+            if now == 4:
+                raise asyncio.CancelledError
+            if now in states:
+                state, self.state_since = states[now], now
+            captured = state
+            if state is PlaybackState.INVALIDATED:
+                state = PlaybackState.ADVANCING
+            now += 0.5
+            if now == 2.5:
+                session.change_answers({"a": other})
+            return grab(region), captured
+
+        def observe_text(self, text, at, captured):
+            return captured
+
+    async def broadcast(text: str, source: str) -> None:
+        shown.append(text)
+
+    monkeypatch.setattr(sync, "PlaybackCapture", lambda _: Capture())
+    monkeypatch.setattr(sync, "ocr_image", AsyncMock(return_value=caption))
+    monkeypatch.setattr(sync, "capture_region", lambda region: MagicMock())
+    with pytest.raises(asyncio.CancelledError):
+        await run_session_loop(session, config(), broadcast)
+    return session.clock_ms(now), shown
+
+
+@pytest.mark.parametrize(("paused_at", "reached"), [(None, 14_000), (1.5, 11_500)])
+async def test_another_language_keeps_the_clock_inside_a_line(
+    monkeypatch, paused_at, reached
+) -> None:
+    from meocosub2.timeline import PlaybackState
+
+    states = {} if paused_at is None else {paused_at: PlaybackState.STOPPED}
+    clock, shown = await play_one_line(monkeypatch, states=states)
+    assert abs(clock - reached) <= 100
+    assert shown == ["你好", "", "こんにちは"]
+
+
+async def test_a_caption_over_two_lines_comes_back_whole_in_another_language(monkeypatch) -> None:
+    _, shown = await play_one_line(monkeypatch, states={}, halves=True)
+    assert [text.split() for text in shown] == [["你好", "老朋友"], [], ["こんにちは", "旧友"]]
+
+
+async def test_another_language_and_region_at_once_show_the_line_again(monkeypatch) -> None:
+    """The new region drops the clock, and the line on screen is still translated."""
+    from meocosub2.timeline import PlaybackState
+
+    _, shown = await play_one_line(monkeypatch, states={2.5: PlaybackState.INVALIDATED})
+    assert shown == ["你好", "", "live"]
+
+
 class StubIndex:
     """An index that is already built, standing in for the embedding engine."""
 

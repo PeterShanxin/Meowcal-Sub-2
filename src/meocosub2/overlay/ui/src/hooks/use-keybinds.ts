@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 
 export interface KeyHandlers {
   onFocusPalette: () => void;
@@ -22,7 +22,8 @@ function isTypingContext(target: EventTarget | null): boolean {
 }
 
 export function useKeybinds(h: KeyHandlers): void {
-  useEffect(() => {
+  // Before the page is drawn, so that a key acts on the list the viewer can see.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.target instanceof HTMLElement && e.target.closest("dialog[open]")) return;
       // ⌘K / Ctrl+K — always

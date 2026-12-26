@@ -228,6 +228,21 @@ def test_subtitle_recognition_survives_settings_save_and_reload(search_server):
             dialog.get_by_role("button", name="Close settings", exact=True).click()
 
 
+def test_closing_settings_drops_what_was_not_saved(search_server):
+    with _studio(search_server, 1280, 900) as page:
+        dialog = page.get_by_role("dialog", name="Settings", exact=True)
+        choice = dialog.get_by_role("combobox", name="Subtitle recognition", exact=True)
+        page.get_by_role("button", name="Open settings", exact=True).click()
+        dialog.get_by_role("button", name="Translation", exact=True).click()
+        choice.select_option("windows")
+        expect(dialog.get_by_role("button", name="Save changes", exact=True)).to_be_enabled()
+        dialog.get_by_role("button", name="Close settings", exact=True).click()
+        page.get_by_role("button", name="Open settings", exact=True).click()
+        dialog.get_by_role("button", name="Translation", exact=True).click()
+        expect(choice).to_have_value("auto")
+        expect(dialog.get_by_role("button", name="Save changes", exact=True)).to_be_disabled()
+
+
 def test_the_overlay_can_be_put_in_recordings_from_the_keyboard(search_server):
     with _studio(search_server, 1280, 900) as page:
         page.get_by_role("button", name="Open settings", exact=True).click()

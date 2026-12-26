@@ -71,7 +71,7 @@ export function SettingsView({
   syncing: boolean;
 }): JSX.Element {
   const [section, setSection] = useState<SectionId>("sources");
-  const { draft, setDraft, dirty, setDirty } = useSettingsDraft(initialConfig);
+  const { draft, setDraft, dirty, setDirty } = useSettingsDraft(initialConfig, open);
   const defaults = useDefaultConfig(open);
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<{

@@ -600,7 +600,9 @@ tests use the same server settings and verify that its thread and requests exit.
 
 - **Search.** Each search has an ID. A result that arrives after a newer search
   started returns to its caller but does not change the newer state. Episode and
-  season lookups apply only while their own search catalog is current.
+  season lookups apply only while their own search catalog is current. An episode
+  lookup clears the prepared session, unless that session was prepared or started
+  after the lookup began or is running.
 - **Source checking and preparation.** A preparation that completes for a
   selection the viewer already left is ignored. A new search clears a session
   that an earlier search prepared.

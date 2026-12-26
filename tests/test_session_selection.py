@@ -8,7 +8,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from meocosub2.capture import OcrResolution
 from meocosub2.models import SearchRequest
+from meocosub2.subtitle_sources import AggregatedSearchCatalog, AggregatedWork
 from tests.test_controller import _pair_controller
 
 
@@ -138,3 +140,77 @@ async def test_a_failed_inspection_can_retry(tmp_path: Path, mocker):
         await controller.inspect_source("result-1")
     assert (await controller.inspect_source("result-1"))["sourceFileId"] == "result-1"
     assert download.await_count == 2
+
+
+@pytest.mark.parametrize("meanwhile", ["nothing", "prepares", "starts", "runs", "stops"])
+async def test_an_episode_lookup_leaves_what_the_viewer_did_meanwhile(
+    tmp_path: Path, mocker, meanwhile
+):
+    controller, _, _ = _pair_controller(tmp_path, mocker)
+    controller.config = replace(controller.config, capture_region=[0, 0, 500, 100])
+    for entry in controller._search_catalog.results:
+        entry.provider_result = SimpleNamespace(display_label=lambda: "Example")
+    lookup_ends, capture_ready = asyncio.Event(), asyncio.Event()
+
+    async def search_catalog(*_args, **_kwargs):
+        await lookup_ends.wait()
+        return AggregatedSearchCatalog(matches=[], results=[])
+
+    async def prepare_ocr(*_args, **_kwargs):
+        await capture_ready.wait()
+        return OcrResolution("en-US", "en-US")
+
+    async def look_up():
+        task = asyncio.create_task(
+            controller.hydrate_episode(work_id="work", title="Fate", season=1, episode=2)
+        )
+        await asyncio.sleep(0)
+        return task
+
+    controller._search_catalog.works = [
+        AggregatedWork(
+            id="work",
+            title="Fate",
+            media_type="series",
+            year=2024,
+            year_end=None,
+            imdb_id=None,
+            tmdb_id=None,
+            poster_url=None,
+            providers=("subdl",),
+            provider_labels=("SubDL",),
+        )
+    ]
+    mocker.patch.object(controller._aggregator, "search_catalog", new=search_catalog)
+    mocker.patch("meocosub2.overlay.controller.prepare_ocr", new=prepare_ocr)
+    mocker.patch.object(controller, "_run_sync_loop", new=lambda *_: asyncio.Event().wait())
+    pair = ("subtitle_pair", "match-1", "result-1", "result-2")
+
+    if meanwhile == "prepares":
+        lookup = await look_up()
+        await controller.prepare_session(*pair)
+    elif meanwhile == "runs":
+        await controller.prepare_session(*pair)
+        capture_ready.set()
+        await controller.start_session()
+        lookup = await look_up()
+    else:
+        await controller.prepare_session(*pair)
+        lookup = await look_up()
+    prepared = controller._state.prepared_session
+    if meanwhile in {"starts", "stops"}:
+        start = asyncio.create_task(controller.start_session())
+        await asyncio.sleep(0)
+    if meanwhile == "stops":
+        capture_ready.set()
+        await start
+        await controller.stop_session()
+
+    lookup_ends.set()
+    await lookup
+
+    assert controller._state.prepared_session is (None if meanwhile == "nothing" else prepared)
+    if meanwhile == "starts":
+        capture_ready.set()
+        assert await start == {"status": "running"}
+    await controller.stop_session()

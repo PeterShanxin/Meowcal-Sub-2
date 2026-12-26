@@ -10,6 +10,7 @@ interface Props {
   pair: { source: string; target: string };
   onChoose: (code: string) => void;
   settings?: boolean;
+  disabled?: boolean;
 }
 
 /** By any name it goes by: in the interface, in English, in itself, or its code. */
@@ -31,7 +32,13 @@ export function findLanguages<T extends LanguageOption>(
   );
 }
 
-export function LanguagePicker({ side, pair, onChoose, settings = false }: Props) {
+export function LanguagePicker({
+  side,
+  pair,
+  onChoose,
+  settings = false,
+  disabled = false,
+}: Props) {
   const locale = useLocale();
   const catalog = useStore((state) => state.languages);
   const id = useId();
@@ -64,6 +71,7 @@ export function LanguagePicker({ side, pair, onChoose, settings = false }: Props
         type="button"
         className={`language-trigger ${side}${settings ? " settings-language" : ""}`}
         popoverTarget={id}
+        disabled={disabled}
         aria-label={
           source
             ? t("Source language: {language}", { language: value })

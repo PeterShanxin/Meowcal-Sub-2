@@ -28,20 +28,22 @@ export function chooseDraftLanguage(
  * The settings draft, reset whenever the saved config changes. The interface
  * language saves on its own and broadcasts a new config; with unsaved edits
  * pending, only the language is taken from it so those edits survive.
+ * Closing Settings drops them: the live controls change the config meanwhile,
+ * and saving an old draft would undo that.
  */
-export function useSettingsDraft(initialConfig: BackendConfig) {
+export function useSettingsDraft(initialConfig: BackendConfig, open: boolean) {
   const [draft, setDraft] = useState<BackendConfig>(initialConfig);
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   useEffect(() => {
-    if (dirtyRef.current) {
+    if (open && dirtyRef.current) {
       setDraft((current) => ({ ...current, ui: initialConfig.ui }));
       return;
     }
     setDraft(initialConfig);
     setDirty(false);
-  }, [initialConfig]);
+  }, [initialConfig, open]);
   return { draft, setDraft, dirty, setDirty };
 }
 
