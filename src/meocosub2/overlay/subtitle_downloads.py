@@ -1,4 +1,4 @@
-"""Share source downloads between inspection and playback preparation for one search."""
+"""Share each subtitle download between inspection, preparation and comparison for one search."""
 
 from __future__ import annotations
 
@@ -9,8 +9,10 @@ from typing import Any
 
 from meocosub2.subtitle_sources import AggregatedSubtitleResult
 
+Download = Callable[[AggregatedSubtitleResult], Coroutine[Any, Any, Path]]
 
-class SourceDownloads:
+
+class SubtitleDownloads:
     def __init__(self) -> None:
         self._files: dict[str, asyncio.Task[Path]] = {}
 
@@ -19,11 +21,8 @@ class SourceDownloads:
             task.cancel()
         self._files.clear()
 
-    async def get(
-        self,
-        entry: AggregatedSubtitleResult,
-        download: Callable[[AggregatedSubtitleResult], Coroutine[Any, Any, Path]],
-    ) -> Path:
+    def start(self, entry: AggregatedSubtitleResult, download: Download) -> asyncio.Task[Path]:
+        """Download this file unless it is here or on its way."""
         key = entry.result_id
         task = self._files.get(key)
         if (
@@ -37,10 +36,16 @@ class SourceDownloads:
             self._files[key] = task
             # A cancelled HTTP caller can leave the shared lookup without a waiter.
             task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+        return task
+
+    async def get(self, entry: AggregatedSubtitleResult, download: Download) -> Path:
+        key = entry.result_id
+        task = self.start(entry, download)
         try:
             path = await asyncio.shield(task)
         except asyncio.CancelledError:
-            if self._files.get(key) is task:
+            waiter = asyncio.current_task()
+            if self._files.get(key) is task or (waiter is not None and waiter.cancelling()):
                 raise
             raise ValueError(
                 "These results are out of date. Search again to pick a title."

@@ -38,7 +38,9 @@ export function UpdatesSection(): JSX.Element {
   return (
     <section style={{ display: "grid", gap: 16 }}>
       <div>
-        <h2 style={{ margin: "0 0 6px" }}>{t("App updates")}</h2>
+        <h2 className="settings-title" style={{ marginBottom: 10 }}>
+          {t("Updates")}
+        </h2>
         <p style={{ color: "var(--text-muted)", fontSize: 13, margin: 0 }}>
           {t("The app checks for updates at most once a day when it opens.")}
         </p>

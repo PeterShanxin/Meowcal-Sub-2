@@ -160,11 +160,11 @@ def test_new_target_is_searchable_in_both_choosers_and_cannot_swap_into_ocr(sear
 
         page.get_by_role("button", name="打开设置", exact=True).click()
         dialog = page.get_by_role("dialog")
-        dialog.get_by_role("button", name="画面捕获", exact=True).click()
+        dialog.get_by_role("button", name="翻译", exact=True).click()
         dialog.locator(".language-trigger.source").click()
         menu.get_by_role("searchbox").fill("Japanese")
         menu.get_by_role("button", name="日语 ja", exact=True).click()
-        expect(dialog.get_by_placeholder("en-US")).to_have_value("ja-JP")
+        expect(dialog.get_by_label("屏幕文字的语言")).to_have_count(0)
         dialog.locator(".language-trigger.target").click()
         menu.get_by_role("searchbox").fill("id")
         expect(menu.get_by_role("button", pressed=True)).to_contain_text("印度尼西亚语")
@@ -173,6 +173,7 @@ def test_new_target_is_searchable_in_both_choosers_and_cannot_swap_into_ocr(sear
         with page.expect_response("**/api/config") as saved:
             dialog.get_by_role("button", name="保存更改", exact=True).click()
         assert saved.value.json()["languages"]["target"] == "x-local"
+        assert saved.value.json()["capture"]["ocrLanguage"] == "ja-JP"
 
 
 def test_copy_session_report_uses_only_validated_diagnostics(search_server, monkeypatch):
@@ -187,7 +188,7 @@ def test_copy_session_report_uses_only_validated_diagnostics(search_server, monk
         })""")
         page.get_by_role("button", name="Open settings", exact=True).click()
         dialog = page.get_by_role("dialog", name="Settings", exact=True)
-        dialog.get_by_role("button", name="Debug", exact=True).click()
+        dialog.get_by_role("button", name="Diagnostics", exact=True).click()
         copy = dialog.get_by_role("button", name="Copy report", exact=True)
         copy.click()
         expect(dialog.get_by_text("No report yet.", exact=False)).to_be_visible()
@@ -204,16 +205,13 @@ def test_copy_session_report_uses_only_validated_diagnostics(search_server, monk
         expect(dialog.get_by_role("textbox", name="Session report")).to_have_value(copied)
 
 
-def test_ocr_engine_choice_survives_settings_save_and_reload(search_server):
+def test_subtitle_recognition_survives_settings_save_and_reload(search_server):
     with _studio(search_server, 1280, 900) as page:
         for value in ("ppOcrV6", "windows", "auto"):
             page.get_by_role("button", name="Open settings", exact=True).click()
             dialog = page.get_by_role("dialog", name="Settings", exact=True)
-            dialog.get_by_role("button", name="Capture", exact=True).click()
-            expect(
-                dialog.get_by_text("For Korean, it prefers the installed Korean pack", exact=False)
-            ).to_be_visible()
-            choice = dialog.get_by_role("combobox", name="OCR engine", exact=True)
+            dialog.get_by_role("button", name="Translation", exact=True).click()
+            choice = dialog.get_by_role("combobox", name="Subtitle recognition", exact=True)
             choice.select_option(value)
             with page.expect_response("**/api/config") as saved:
                 dialog.get_by_role("button", name="Save changes", exact=True).click()
@@ -223,10 +221,10 @@ def test_ocr_engine_choice_survives_settings_save_and_reload(search_server):
             page.goto(f"{page.url.split('?')[0]}?token={TEST_TOKEN}")
             page.get_by_role("button", name="Open settings", exact=True).click()
             dialog = page.get_by_role("dialog", name="Settings", exact=True)
-            dialog.get_by_role("button", name="Capture", exact=True).click()
-            expect(dialog.get_by_role("combobox", name="OCR engine", exact=True)).to_have_value(
-                value
-            )
+            dialog.get_by_role("button", name="Translation", exact=True).click()
+            expect(
+                dialog.get_by_role("combobox", name="Subtitle recognition", exact=True)
+            ).to_have_value(value)
             dialog.get_by_role("button", name="Close settings", exact=True).click()
 
 
@@ -234,10 +232,9 @@ def test_the_overlay_can_be_put_in_recordings_from_the_keyboard(search_server):
     with _studio(search_server, 1280, 900) as page:
         page.get_by_role("button", name="Open settings", exact=True).click()
         dialog = page.get_by_role("dialog", name="Settings", exact=True)
-        dialog.get_by_role("button", name="Overlay style", exact=True).click()
+        dialog.get_by_role("button", name="Subtitle style", exact=True).click()
         switch = dialog.get_by_role("checkbox", name="Show overlay in recordings and streams")
         expect(switch).not_to_be_checked()
-        expect(dialog.get_by_text("showInScreenCapture")).to_have_count(0)
         switch.focus()
         page.keyboard.press("Space")
         expect(switch).to_be_checked()
@@ -245,6 +242,76 @@ def test_the_overlay_can_be_put_in_recordings_from_the_keyboard(search_server):
             dialog.get_by_role("button", name="Save changes", exact=True).click()
         assert saved.value.json()["overlay"]["showInScreenCapture"] is True
         assert search_server.controller.config.overlay_in_screen_capture
+        # It is not a part of the style.
+        expect(dialog.get_by_role("button", name="Restore default style")).to_be_disabled()
+
+
+def test_technical_values_stay_in_use_until_the_viewer_restores_them(search_server):
+    config = search_server.controller.config
+    config.fuzzy_threshold, config.capture_interval_ms = 72, 400
+    with _studio(search_server, 1280, 900) as page:
+        page.get_by_role("button", name="Open settings", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Settings", exact=True)
+        dialog.get_by_role("button", name="Translation", exact=True).click()
+        assert dialog.get_by_role("spinbutton").count() == 0
+        recognition = dialog.get_by_role("combobox", name="Subtitle recognition", exact=True)
+        recognition.select_option("windows")
+        with page.expect_response("**/api/config") as saved:
+            dialog.get_by_role("button", name="Save changes", exact=True).click()
+        assert saved.value.json()["matching"]["fuzzyThreshold"] == 72
+        assert saved.value.json()["capture"]["intervalMs"] == 400
+
+        dialog.get_by_role("button", name="Restore defaults", exact=True).click()
+        expect(dialog.get_by_text("Technical values you changed", exact=False)).to_have_count(0)
+        with page.expect_response("**/api/config") as saved:
+            dialog.get_by_role("button", name="Save changes", exact=True).click()
+        body = saved.value.json()
+        assert body["matching"] == {"fuzzyThreshold": 65, "windowSize": 30, "windowBackward": 5}
+        assert body["capture"]["intervalMs"] == 250
+        assert body["capture"]["ocrEngine"] == "windows"
+        assert body["subtitleSources"]["subdl"]["apiKey"] == "key"
+
+
+def test_a_custom_source_language_asks_which_text_to_read(search_server):
+    config = search_server.controller.config
+    config.source_language, config.ocr_language = "x-local", "sv-SE"
+    with _studio(search_server, 1280, 900) as page:
+        page.get_by_role("button", name="Open settings", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Settings", exact=True)
+        dialog.get_by_role("button", name="Translation", exact=True).click()
+        tag = dialog.get_by_role("textbox", name="On-screen text language", exact=True)
+        expect(tag).to_have_value("sv-SE")
+        tag.fill("nb-NO")
+        with page.expect_response("**/api/config") as saved:
+            dialog.get_by_role("button", name="Save changes", exact=True).click()
+        assert saved.value.json()["capture"]["ocrLanguage"] == "nb-NO"
+
+
+def test_the_subtitle_style_is_shown_before_it_is_saved(search_server):
+    search_server.controller.config.overlay_font_family = "Georgia"
+    with _studio(search_server, 1280, 900) as page:
+        page.get_by_role("button", name="Open settings", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Settings", exact=True)
+        dialog.get_by_role("button", name="Subtitle style", exact=True).click()
+        plate = dialog.get_by_text("Subtitles look like this", exact=True)
+        expect(plate).to_have_css("font-family", re.compile("Georgia"))
+        dialog.get_by_role("slider", name="Text size").fill("40")
+        dialog.get_by_role("button", name="Yellow", exact=True).click()
+        dialog.get_by_role("button", name="Light", exact=True).click()
+        expect(plate).to_have_css("font-size", "40px")
+        expect(plate).to_have_css("color", "rgb(94, 67, 0)")
+        expect(plate).to_have_css("background-color", "rgba(255, 255, 255, 0.75)")
+        assert search_server.controller.config.overlay_font_size == 28
+        with page.expect_response("**/api/config") as saved:
+            dialog.get_by_role("button", name="Save changes", exact=True).click()
+        assert saved.value.json()["overlay"]["fontFamily"] == "Georgia"
+        assert saved.value.json()["overlay"]["fontSize"] == 40
+
+        restore = dialog.get_by_role("button", name="Restore default style", exact=True)
+        restore.click()
+        expect(restore).to_be_disabled()
+        expect(plate).to_have_css("font-size", "28px")
+        expect(plate).to_have_css("font-family", re.compile("Aptos"))
 
 
 @pytest.mark.parametrize("has_target", [True, False])
@@ -1042,7 +1109,7 @@ def test_the_interface_language_switches_live_and_is_kept(search_server):
     with _studio(search_server, 1280, 900) as page:
         page.get_by_role("button", name="Open settings", exact=True).click()
         dialog = page.get_by_role("dialog", name="Settings", exact=True)
-        dialog.get_by_role("button", name="Appearance", exact=True).click()
+        dialog.get_by_role("button", name="General", exact=True).click()
         with page.expect_response("**/api/config") as saved:
             dialog.get_by_role("combobox", name="Interface language").select_option("zh-CN")
         assert saved.value.json()["ui"] == {"language": "zh-CN"}

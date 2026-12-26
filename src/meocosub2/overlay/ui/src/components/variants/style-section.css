@@ -1,0 +1,102 @@
+.style-preview {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 190px;
+  margin-bottom: 18px;
+  padding: 24px;
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 74% 34%, #f0c9a0 0 26px, transparent 27px),
+    linear-gradient(#34435c 0%, #8d7f86 52%, #c99f82 64%, #39404d 64.5%, #20242d 100%);
+}
+
+/* Kept like .plate and .line in static/overlay.css. */
+.style-preview-plate {
+  max-width: 100%;
+  padding: calc(var(--plate-padding) + 3px) calc(var(--plate-padding) * 1.6);
+  border-radius: var(--plate-radius);
+  background: var(--plate-bg);
+  color: var(--plate-color);
+  font-family: var(--plate-font), "Segoe UI", system-ui, sans-serif;
+  font-size: var(--plate-font-size);
+  font-weight: 500;
+  line-height: 1.28;
+  text-align: center;
+  text-shadow: var(--plate-shadow, 0 2px 10px rgba(0, 0, 0, 0.7));
+}
+
+fieldset.settings-row {
+  margin: 0;
+  border: 0;
+}
+
+.settings-rows > fieldset.settings-row {
+  border-top: var(--glass-border-soft);
+}
+
+/* A legend is laid out on the border unless it floats. */
+.settings-row > legend {
+  float: left;
+  padding: 0;
+}
+
+.settings-slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 1 300px;
+}
+
+.settings-slider input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent-hex);
+}
+
+.settings-slider output {
+  flex: 0 0 38px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.settings-colors {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-colors .plate-color {
+  padding: 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.settings-colors .plate-color > span {
+  display: block;
+  width: 34px;
+  height: 22px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+
+.settings-colors .plate-color[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--accent-hex);
+}
+
+.settings-colors .plate-color-custom {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.style-reset {
+  margin-top: 16px;
+}
+
+.style-reset + .settings-group {
+  margin-top: 28px;
+}

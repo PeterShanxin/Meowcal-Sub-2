@@ -1,3 +1,5 @@
+import asyncio
+import json
 from copy import deepcopy
 from pathlib import Path
 
@@ -16,6 +18,7 @@ from meocosub2.opensubtitles.client import (
     _OpenSubtitlesOrgAliasParser,
 )
 from meocosub2.subtitle_sources.opensubtitles import OpenSubtitlesProvider
+from meocosub2.subtitle_sources.types import ProviderSubtitleResult
 
 FEATURE_TVSHOW_RESPONSE = {
     "data": [
@@ -1186,8 +1189,61 @@ async def test_download_writes_a_named_subtitle_inside_cache(client: OpenSubtitl
     assert path.parent == client.cache_dir
     assert path.name.endswith("Inception.srt")
     assert path.read_bytes() == b"normal subtitle"
-    assert client.downloads_remaining == 19
+    assert client.allowance.remaining == 19
     assert lookup.call_count == transfer.call_count == 1
+
+
+@respx.mock
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slow_step", ["answer", "file"])
+async def test_overlapping_downloads_report_what_is_left_after_both(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, slow_step: str
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    left = iter((3, 2))
+    pause = 0.05
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        remaining = next(left)
+        if slow_step == "answer" and remaining == 3:
+            await asyncio.sleep(pause)
+        file_id = json.loads(request.content)["file_id"]
+        link = f"https://dl.opensubtitles.com/{file_id}.srt"
+        return httpx.Response(200, json={"link": link, "remaining": remaining})
+
+    async def first_file(_: httpx.Request) -> httpx.Response:
+        if slow_step == "file":
+            await asyncio.sleep(pause)
+        return httpx.Response(200, content=b"one")
+
+    respx.post(f"{BASE_URL}/download").mock(side_effect=answer)
+    respx.get("https://dl.opensubtitles.com/1.srt").mock(side_effect=first_file)
+    respx.get("https://dl.opensubtitles.com/2.srt").mock(
+        return_value=httpx.Response(200, content=b"two")
+    )
+    provider = OpenSubtitlesProvider(AppConfig(opensubtitles_api_key="test-key"))
+    picks = [
+        ProviderSubtitleResult(
+            id=f"os-result-{file_id}",
+            match_id="os-match-1",
+            provider="opensubtitles",
+            provider_label="OpenSubtitles",
+            title="Inception",
+            year=2010,
+            imdb_id=None,
+            media_type="movie",
+            language="en",
+            download_count=1,
+            file_name="",
+            download_ref=str(file_id),
+        )
+        for file_id in (1, 2)
+    ]
+
+    paths = await asyncio.gather(*(provider.download(pick) for pick in picks))
+
+    assert [path.read_bytes() for path in paths] == [b"one", b"two"]
+    assert provider.downloads_remaining == 2
 
 
 @respx.mock

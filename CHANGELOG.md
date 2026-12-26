@@ -11,13 +11,14 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - Move and resize the capture region while you watch: drag the frame that appears around it with the controls. Clicks inside it still reach the player.
 - Drag the subtitle strip to where you want to read it. The app remembers the place. A double-click, or **Reset position** under **Style**, puts it back beside the region.
 - Change the subtitle style and the target language on the live controls, without going back to the app. The strip shows each style as you choose it. Another language keeps the place in the film, and uses a subtitle file for the title when there is one.
-- The subtitle strip and the live controls stay out of screenshots, recordings and streams, wherever you put them. To show them there, turn on **Settings → Overlay style → Show overlay in recordings and streams**.
+- The subtitle strip and the live controls stay out of screenshots, recordings and streams, wherever you put them. To show them there, turn on **Settings → Subtitle style → Show overlay in recordings and streams**.
 - **Stop sync** on the live controls leaves the app in the taskbar instead of opening it over the video.
 - A short status beside the strip says when the subtitle file matches the video, with the title and episode, and when there is no match yet and AI translates the screen. It goes away by itself, and the live controls keep showing it.
 - The strip no longer carries a **SUB** or **AI** mark. Lines from the local model stay in italics and slightly dimmer.
 - Stopping a session gives the studio window back at the size it had, instead of slightly larger each time.
 - Highlighted rows in the result lists and Settings are marked as a whole instead of by a stripe on their left edge, and the status line at the top has no dots.
 - The capture selector keeps **Confirm** and **Cancel** on screen when the box is near the right edge, and off the box when it is near the top.
+- With a target subtitle file, a session is ready soon after you pick the file. The translation model starts, and the recommended target files download, while you read the target list. A suggestion of a better target file appears on the card a moment later.
 - Meowcal Sub 2 now runs on Windows 10 22H2 (build 19045) as well as Windows 11, including local translation setup and the Microsoft Store edition.
 - A power cut or a full disk while settings are being saved no longer loses your subtitle provider keys. The app keeps a backup of the settings and restores it if the file is damaged.
 - The translation model keeps downloading on a slow connection as long as data arrives, and can switch to a backup source. Settings shows the downloaded size.
@@ -29,7 +30,10 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - Without a subtitle file, a caption that appears in two steps is translated as one line. The strip no longer shows the first half on its own and then the full line.
 - Without a subtitle file, a channel logo or watermark next to the captions is no longer translated again in every pause. It can still appear during the first few lines.
 - Without a subtitle file, translation between Chinese and English keeps the names of people and places the same from line to line. A name settles after it has appeared once or twice, so its first lines can still differ. These sessions also no longer leave out an occasional line or show part of the instructions sent to the translation model.
-- Choose from 38 local translation targets in the studio or Capture settings. Search by language name or code. Changing the source selects its subtitle reader. Translation quality varies by pair.
+- Settings are shorter. **Matching**, **Capture** and the raw overlay values are gone; what remains is **General**, **Subtitle sources**, **Translation**, **Subtitle style**, **Check & Repair**, **Updates** and **Diagnostics**. The app uses its own values for the capture interval, matching and time limits. If you changed one of them, your value stays in use until you choose **Restore defaults** under **Translation**.
+- **Settings → Subtitle style** shows a preview and has the same choices as the live controls: text size, text color, background and opacity.
+- **Settings → Translation → Subtitle recognition** replaces **OCR engine**: **Automatic**, **Lighter (Windows OCR)** or **More accurate (PP-OCRv6)**.
+- Choose from 38 local translation targets in the studio or Translation settings. Search by language name or code. Changing the source selects its subtitle reader. Translation quality varies by pair.
 - **Settings → Check & Repair** checks translation, acceleration, subtitle recognition and subtitle matching. It shows live progress, restores available local copies first, and offers downloads for remaining issues. On supported devices you can also install acceleration here after skipping the first offer.
 - When the screen reader gets several characters of a line wrong, live translation no longer stays blank for that line and the ones after it.
 - Local translation measures performance and chooses between CPU, GPU, and a
@@ -51,13 +55,14 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - 看片时可以直接调整捕获区域：控制栏打开时，拖动区域的边框就能移动或改变大小。框内的点击仍然交给播放器。
 - 可以把字幕条拖到你喜欢的位置，应用会记住。双击字幕条，或在**样式**里选择**恢复位置**，就能放回捕获区域旁边。
 - 字幕样式和译文语言可以直接在实时控制栏上改，不用回到应用。改样式时字幕条会马上变样。换语言后，字幕仍跟着影片当前的位置；这部作品有对应语言的字幕文件就用文件，没有就由 AI 翻译。
-- 字幕条和实时控制栏放在哪里，都不会出现在截图、录屏和串流里。想录进去，请打开**设置 → 字幕浮层样式 → 在录屏和串流中显示浮窗**。
+- 字幕条和实时控制栏放在哪里，都不会出现在截图、录屏和串流里。想录进去，请打开**设置 → 字幕样式 → 在录屏和串流中显示浮窗**。
 - 在实时控制栏上停止同步后，应用留在任务栏，不会弹出来挡住画面。
 - 字幕匹配上视频时，字幕条旁边会短暂显示片名和集数；暂时没匹配上、先由 AI 翻译屏幕文字时也会说明。提示自己消失，之后在控制栏里随时能看到。
 - 字幕条上不再有“字幕”或“AI”角标。本地模型翻译的行仍然是斜体，颜色稍暗。
 - 停止同步后，工作室窗口会恢复原来的大小，不再每次变大一点。
 - 结果列表和设置中，选中的行改为整行标示，不再只在左侧加竖条；顶部状态文字旁的小圆点也去掉了。
 - 框选靠近屏幕右边时，**确认**和**取消**会留在屏幕内；靠近顶部时，也不会挡住选框。
+- 选好译文字幕后，很快就能开始同步。你在看译文列表时，应用已经在启动翻译模型，并下载推荐的译文字幕。如果有更合适的译文，稍后会在卡片上提示。
 - 妙影 2 现在支持 Windows 10 22H2（build 19045），本地翻译设置和 Microsoft Store 版同样可用；Windows 11 照常支持。
 - 保存设置时断电或磁盘写满，不会再丢失字幕来源的密钥。应用会保留一份设置备份，文件损坏时自动恢复。
 - 网速慢时，只要还在收到数据，翻译模型就会继续下载，也能改用备用下载源。设置里会显示已下载的大小。
@@ -69,7 +74,10 @@ the candidate. The currently published Sub 2 release is v0.4.3.
 - 没有字幕文件时，分两步出现的字幕会当成一句来翻译，不再先单独显示半句、再出整句。
 - 没有字幕文件时，字幕旁边的台标或水印不会再在每次停顿时反复翻译，只在开头几句可能出现。
 - 没有字幕文件时，中英互译会让人名、地名前后译得一致。名字出现一两次后译名才定下来，所以头一两句仍可能不同。同时修复偶尔漏掉一句，或把发给翻译模型的说明文字显示出来的问题。
-- 工作室和画面捕获设置可选择 38 种本地翻译目标语言和变体，支持按名称或代码搜索。更改原文语言会选用对应的字幕识别器。翻译质量随语言组合而异。
+- 设置精简了。**匹配**、**画面捕获**和一长串浮层数值不再出现，现在只有**通用**、**字幕来源**、**翻译**、**字幕样式**、**检查与修复**、**更新**和**诊断**。截图间隔、匹配和时限由应用自己决定。你以前改过的数值会继续生效，想还原就在**翻译**里点**恢复默认**。
+- **设置 → 字幕样式**带预览，选项和实时控制栏一样：字号、文字颜色、背景和不透明度。
+- **设置 → 翻译 → 字幕识别**取代了**文字识别引擎**，可选**自动**、**更省资源（Windows OCR）**或**更准确（PP-OCRv6）**。
+- 工作室和翻译设置可选择 38 种本地翻译目标语言和变体，支持按名称或代码搜索。更改原文语言会选用对应的字幕识别器。翻译质量随语言组合而异。
 - **设置 → 检查与修复**可检查翻译、翻译加速、字幕识别和字幕匹配。界面显示实时进度，优先使用本机副本修复，仍缺文件时再询问是否下载。支持加速的设备此前若跳过安装，也能在这里补装。
 - 屏幕文字认错几个字时，实时翻译不会再让这一句和后面几句一直空着。
 - 本地翻译会实测性能，在 CPU、GPU 和受支持的 NPU 之间选择。在速度够用的选项中，优先选占用 CPU 和内存最少的。旧版升级后，如果设备可用的加速组件尚未安装，点**开始识别并同步**并确认选区后，应用会对该组件提示一次。点**跳过并开始**即可用现有配置继续。

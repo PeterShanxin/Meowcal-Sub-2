@@ -159,6 +159,7 @@ export const api = {
   // caller changing one setting sends that setting rather than the whole file.
   putConfig: (payload: Partial<BackendSnapshot["config"]>) =>
     request<BackendSnapshot["config"]>("PUT", "/api/config", payload),
+  getDefaultConfig: () => request<BackendSnapshot["config"]>("GET", "/api/config/defaults"),
   getLanguages: () => request<LanguagesPayload>("GET", "/api/languages"),
   getEngineStatus: () => request<EngineStatus>("GET", "/api/engine/status"),
   checkRepair: (

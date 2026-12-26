@@ -146,7 +146,7 @@ def _check_subtitle_source_guidance(page) -> None:
     gear.click()
     subdl = dialog.get_by_role("link", name="Get API key from SubDL")
     subdl.wait_for()
-    dialog.get_by_role("button", name="Appearance", exact=True).click()
+    dialog.get_by_role("button", name="General", exact=True).click()
     page.keyboard.press("Escape")
     dialog.wait_for(state="hidden")
     gear.click()
@@ -162,7 +162,7 @@ def _check_subtitle_source_guidance(page) -> None:
     }
     for name, url in destinations.items():
         assert dialog.get_by_role("link", name=name).get_attribute("href") == url
-    dialog.get_by_role("button", name="Appearance", exact=True).click()
+    dialog.get_by_role("button", name="General", exact=True).click()
     page.keyboard.press("Escape")
     dialog.wait_for(state="hidden")
     sources.click()

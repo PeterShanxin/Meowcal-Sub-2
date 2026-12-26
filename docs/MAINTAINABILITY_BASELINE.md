@@ -55,7 +55,10 @@ Recorded ceiling changes and their reasons:
 | `config.py` | 566 | 576 | Store whether the overlay is shown in recordings and streams. |
 | `overlay/ui/src/app.tsx` | 1767 | 1771 | Tell the shell whether to show the overlay in recordings when a session starts. |
 | `src-tauri/src/main.rs` | 975 | 977 | Take that setting with the start of a session. |
-| `overlay/ui/src/components/variants/settings.tsx` | 1355 | 1301 | Move the switch to `components/toggle.tsx`. |
+| `overlay/ui/src/components/variants/settings.tsx` | 1355 | 444 | Give each section its own file, and drop the controls for technical values. What is shared between them is in `settings-controls.tsx`. |
+| `overlay/controller.py` | 2080 | 2081 | Prepare a session without waiting for the engine or for the comparison of target files, and end an early engine start when setup begins. The comparison is in `target_comparison.py` and the start in `translation_warmup.py`. |
+| `subtitle_sources/aggregator.py` | 1481 | 1485 | Say which providers have too small a daily allowance for early downloads. |
+| `opensubtitles/client.py` | 932 | 930 | Move the download allowance to `allowance.py`, so that downloads at the same time share one count. |
 | `overlay/ui/src/app.tsx` | 1740 | 1767 | Give the search, selection and keyboard paths to the watch history. Its state is in `hooks/use-watch-history.ts`. |
 | `overlay/ui/src/components/palette.tsx` | 1484 | 1480 | Move the poster to `work-poster.tsx` and list the watched titles from `watch-history.tsx`. |
 | `overlay/controller.py` | 2081 | 2080 | Keep an episode without subtitles selectable, and record the title of a session that starts. |
