@@ -1,6 +1,7 @@
 """The live controls' panels, in the page the shell clips."""
 
 import json
+import re
 from contextlib import contextmanager
 from unittest.mock import AsyncMock
 from urllib.parse import urljoin
@@ -193,3 +194,15 @@ def test_more_settings_opens_the_studio(tmp_path):
         page.get_by_role("button", name="More settings").click()
         page.wait_for_function("window.calls.some(([name]) => name === 'exit_live_mode')")
         assert dict(page.evaluate("window.calls"))["exit_live_mode"] == {"quietly": False}
+
+
+def test_settings_keep_the_languages_of_a_running_session(tmp_path):
+    with _live(tmp_path) as (_, page):
+        page.get_by_role("button", name="Style", exact=True).click()
+        page.get_by_role("button", name="More settings").click()
+        dialog = page.get_by_role("dialog", name="Settings", exact=True)
+        dialog.get_by_role("button", name="Translation", exact=True).click()
+        for side in ("Source", "Target"):
+            picker = dialog.get_by_role("button", name=re.compile(f"^{side} language: "))
+            expect(picker).to_be_disabled()
+        expect(dialog.get_by_text("Stop sync to change languages here.")).to_have_count(1)
