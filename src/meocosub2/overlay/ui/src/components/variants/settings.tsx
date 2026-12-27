@@ -227,7 +227,7 @@ export function SettingsView({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        padding: "72px 28px 28px",
+        padding: "var(--settings-space-top) 28px var(--settings-space-bottom)",
         background: "rgba(7,7,10,0.04)",
       }}
     >
@@ -241,11 +241,11 @@ export function SettingsView({
         style={{
           position: "relative",
           width: "min(920px, calc(var(--view-width) - 48px))",
-          height: "min(760px, calc(var(--view-height) - 112px))",
+          height:
+            "min(760px, calc(var(--view-height) - var(--settings-space-top) - var(--settings-space-bottom) - 12px))",
           minHeight: 0,
           display: "grid",
           gridTemplateColumns: "var(--settings-dialog-columns, 220px minmax(0, 1fr))",
-          overflow: "hidden",
           boxShadow: "0 30px 86px rgba(0,0,0,0.42), 0 0 0 1px rgba(242,199,143,0.04)",
         }}
       >
@@ -292,24 +292,8 @@ export function SettingsView({
             ))}
         </aside>
 
-        <main
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            position: "relative",
-            minWidth: 0,
-            minHeight: 0,
-          }}
-        >
-          <div
-            style={{
-              flex: 1,
-              overflow: "auto",
-              padding: "34px 28px 28px",
-              position: "relative",
-            }}
-          >
+        <main className="settings-main">
+          <div className="settings-content">
             {banner && (
               <div
                 style={{
@@ -351,17 +335,7 @@ export function SettingsView({
             {section === "diagnostics" && <DiagnosticsSection draft={draft} update={update} />}
           </div>
 
-          <div
-            style={{
-              flexShrink: 0,
-              padding: "14px 28px 20px",
-              display: "flex",
-              gap: 10,
-              justifyContent: "space-between",
-              alignItems: "center",
-              background: "linear-gradient(to bottom, transparent, rgba(18,18,24,0.95) 30%)",
-            }}
-          >
+          <div className="settings-footer">
             <button
               type="button"
               onClick={() => {
