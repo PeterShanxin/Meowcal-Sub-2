@@ -93,6 +93,10 @@ jobs:
           --assets "$env:RUNNER_TEMP/installer-assets"
           --verifier "$env:RUNNER_TEMP/signature-verifier/target/debug/installer-signature-verifier.exe"
           --work "$env:RUNNER_TEMP/meowcal-installer-acceptance"
+      - name: Show the sanitized report
+        if: always()
+        shell: pwsh
+        run: Get-Content "$env:RUNNER_TEMP/meowcal-installer-acceptance/report.json" -Raw
       - name: Save sanitized acceptance evidence
         if: always()
         uses: actions/upload-artifact@v7
