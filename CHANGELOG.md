@@ -20,7 +20,7 @@
 - A short status beside the strip says when the subtitle file matches the video, with the title and episode, and when there is no match yet and AI translates the screen. The live controls keep showing it.
 - The strip no longer carries a **SUB** or **AI** mark. Lines are in italics and slightly dimmer while the local model translates them or the app is not yet sure that the subtitle file fits. They turn upright together with **Matched**.
 - The capture selector keeps **Confirm** and **Cancel** on screen when the box is near an edge, and the studio window no longer grows a little each time a session stops. It also keeps its size when the video is on a display with another scale.
-- The app fits its window at every **Interface size**. At **Large**, the settings button and part of Settings were cut off. In a short window the start page now scrolls, so the start button is always within reach.
+- The app fits its window at every **Interface size**. At **Large**, the settings button and part of Settings were cut off. In a short window the start page and Settings now scroll, so the start button, every settings page and **Save changes** are always within reach.
 - The app opens faster, because two waits no longer repeat at every start.
 - Going back to a title takes less waiting. Titles and episodes you looked up in the last 30 minutes open from those results, older results show at once while the app looks for new ones, and a subtitle file you chose in the last 30 days needs no second download.
 - A Simplified Chinese subtitle file follows Traditional Chinese subtitles on screen, and the other way round. With **Simplified Chinese** chosen and a Traditional file, the screen is read as Traditional for that session.
