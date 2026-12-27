@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -192,6 +192,40 @@ def test_a_history_that_is_locked_for_a_moment_is_kept(tmp_path, monkeypatch):
     assert not refusals
     stored = WatchHistory(tmp_path / "config.toml").titles([])
     assert [title.title for title in stored] == ["Harbor", "Lanterns"]
+
+
+def test_history_survives_a_lock_longer_than_startup_retries(tmp_path):
+    config = tmp_path / "config.toml"
+    WatchHistory(config).record(_state(_work("Lanterns"), "film:Lanterns"))
+    with patch.object(Path, "read_bytes", side_effect=PermissionError):
+        history = WatchHistory(config)
+
+    history.record(_state(_work("Harbor"), "film:Harbor"))
+    reopened = WatchHistory(config)
+    assert [t.title for t in reopened.titles([])] == ["Harbor", "Lanterns"]
+
+
+def test_a_locked_history_keeps_new_titles_in_memory_until_it_can_merge_them(tmp_path):
+    config = tmp_path / "config.toml"
+    saved = WatchHistory(config)
+    saved.record(_state(_work("Lanterns"), "film:Lanterns"))
+    harbor = _work(seasons={1: [1, 2]})
+    saved.record(_state(harbor, "Harbor:1:1"))
+    path = tmp_path / "watch-history.json"
+    original = path.read_bytes()
+
+    with patch.object(Path, "read_bytes", side_effect=PermissionError):
+        history = WatchHistory(config)
+        history.record(_state(harbor, "Harbor:1:2"))
+        assert [t.title for t in history.titles([])] == ["Harbor"]
+    assert path.read_bytes() == original
+
+    history.record(_state(_work("Dawn"), "film:Dawn"))
+    assert [(t.title, t.episode) for t in WatchHistory(config).titles([])] == [
+        ("Dawn", None),
+        ("Harbor", 2),
+        ("Lanterns", None),
+    ]
 
 
 def test_a_history_that_cannot_be_saved_does_not_stop_the_session(tmp_path, monkeypatch, caplog):
