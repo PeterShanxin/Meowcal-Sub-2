@@ -1,28 +1,28 @@
 {
   "receiver": {
-    "version": "0.3.0",
-    "release": "v0.3.0",
-    "commit": "a86e707e7e134659f41763077338d5ee3a2965f4",
+    "version": "0.4.3",
+    "release": "v0.4.3",
+    "commit": "f1fa0a890042b24e48d8c2d5949e2309a900fae0",
     "x64": {
-      "installer": "9ac2dd1a2ea9aa2144d5b54ee46ecd82b78270f3b49a37fdc38a952f3d8ef528",
-      "portable": "e87148e7f042135cde2f38341a7e2c842a6ee5f0b4afb641d4918de95b17a6fb"
+      "installer": "978b62137bdb93fd602c352f8a170da85a70b92195e9fc6559cbaff1216f581a",
+      "portable": "5ff9a9f7c8d1b141a8d649159922e59b2d65c58b473f30ed07844e254ca59fdb"
     },
     "arm64": {
-      "installer": "e349b78442788dce21e10ce49563214e230a70ad397c5ef1126f9faf042a7634",
-      "portable": "a805ba3a262ba9be2f05ba0984c735786b9ee1ff1ed63ac3a8519c95f36e0dd1"
+      "installer": "57e922ff7ebcad912664ab036d5b8539b144f5410ef450a92fef1631e082c4b2",
+      "portable": "675734f0cbf10aa41b1ae9f6d2bcd0816d871f22b455d6493f8cf4012d13756b"
     }
   },
   "target": {
-    "version": "0.4.0",
-    "release": "v0.4.0",
-    "commit": "f2d59171788ca781179893ded411245c2c3f2352",
+    "version": "0.5.0",
+    "run": 52066237777,
+    "commit": "8c1caeb3996efbdd100aa8540c9221e29fbe3764",
     "x64": {
-      "installer": "e8e4dafb3dfd06a7c660eb937ef6300ad59d504e1fa029fb3ab752303dbbf4cc",
-      "portable": "1ee24f9e3c34a4ac603aaba141f6fc9d8e5bb1a6f064a6783d97cf17d2fae822"
+      "installer": "d12030a4c22dbf77ff519fa4bde9c3dfb48231f892008a0011ed28e736353cb9",
+      "portable": "55edc916d084ef48f905d934c80692733507aefe31b7ba8d649b6b8d9912e0e2"
     },
     "arm64": {
-      "installer": "f325c6b3997887d97ab0ddd36be4d538cc8d64e8c9d0dbbb9ce11a2adc899f0f",
-      "portable": "029bd4fc13586670094d194547ecf7717d80e9ef8601686cf230bf6b982e59f7"
+      "installer": "ba6766e8c2738fa6decc61988efaf3164249daac6d15df027784d2387d506fb5",
+      "portable": "4536e7a0ae6c957e387a7668c760e828cfa028907d6ee52ee9b55fa18d91de9d"
     }
   }
 }
