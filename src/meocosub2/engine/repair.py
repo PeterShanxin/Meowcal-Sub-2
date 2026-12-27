@@ -60,12 +60,7 @@ def _check_bge(allow_download: bool, progress: Callable[[str], None]) -> Compone
         if model_ok:
             return {"state": "restored" if recovered else "healthy"}
     progress("Checking the matching runtime cache…")
-    if not allow_download and (
-        runtime_ok
-        or not file_matches(
-            paths.runtime_archive, runtime.archive.size_bytes, runtime.archive.sha256
-        )
-    ):
+    if not allow_download and runtime_ok:
         return {"state": "needsDownload"}
     progress("Restoring subtitle matching files…")
     bge_runtime.shutdown()

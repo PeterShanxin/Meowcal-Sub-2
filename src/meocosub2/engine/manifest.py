@@ -85,7 +85,7 @@ def _artifact(data: dict) -> Artifact:
         url=data["url"],
         size_bytes=int(data["sizeBytes"]),
         sha256=data["sha256"],
-        mirror_url=data["mirrorUrl"],
+        mirror_url=data.get("mirrorUrl"),
     )
 
 

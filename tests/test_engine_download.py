@@ -247,16 +247,13 @@ def test_a_host_without_ranges_that_keeps_dropping_gives_up(host: Host, tmp_path
     assert len(host.requests) <= 1 + 2 * download.ATTEMPTS
 
 
-def test_every_shipped_file_has_a_copy_on_the_mirror() -> None:
+def test_the_model_has_a_copy_on_the_mirror_and_the_runtimes_come_with_core() -> None:
     manifest = load_manifest()
-    for artifact in (
-        manifest.embedding.artifact,
-        *(runtime.archive for runtime in manifest.runtimes),
-    ):
-        assert (
-            artifact.mirror_url == f"https://dl.shanxin.dev/meowcal-sub-2/engine/"
-            f"{artifact.url.rsplit('/', 1)[1]}"
-        )
+    model = manifest.embedding.artifact
+    assert model.mirror_url == (
+        f"https://dl.shanxin.dev/meowcal-sub-2/engine/{model.url.rsplit('/', 1)[1]}"
+    )
+    assert [runtime.archive.mirror_url for runtime in manifest.runtimes] == [None, None]
 
 
 @pytest.fixture

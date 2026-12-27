@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import struct
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 # The word lists behind the name table, and the license texts they ship under.
 NAME_DATA = (
@@ -68,10 +69,23 @@ def check_package(package: Path, architecture: str) -> None:
     check_bytecode(package / "backend/Lib/site-packages")
 
 
+def check_matching_runtime(core: Path, architecture: str) -> None:
+    """The matcher installs its runtime from Core; another llama.cpp build there means a download."""
+    from meocosub2.engine.bundled_runtime import copy_bundled_archive
+    from meocosub2.engine.manifest import load_manifest
+
+    machine = {"x64": "x86_64", "arm64": "aarch64"}[architecture]
+    runtime = next(item for item in load_manifest().runtimes if item.architecture == machine)
+    with TemporaryDirectory() as folder:
+        if not copy_bundled_archive(core, runtime.archive, Path(folder) / "runtime.zip"):
+            raise ValueError(f"Meowcal Core does not carry {runtime.archive.file_name}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
     parser.add_argument("architecture", choices=("x64", "arm64"))
     args = parser.parse_args()
     check_package(args.package, args.architecture)
+    check_matching_runtime(args.package / "core/meowcal-core.exe", args.architecture)
     print(f"Windows {args.architecture} package resources and PE architectures passed.")

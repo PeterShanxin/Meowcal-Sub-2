@@ -87,6 +87,27 @@ def test_same_size_dll_damage_recovers_from_verified_cache_offline(bge):
     repair.bge_runtime.shutdown.assert_called_once()
 
 
+@pytest.mark.parametrize("allow_download", [False, True])
+def test_a_damaged_runtime_without_a_cache_is_restored_from_core(
+    bge, monkeypatch, tmp_path, allow_download
+):
+    paths, archive = bge
+    core = tmp_path / "meowcal-core.exe"
+    monkeypatch.setenv("MEOWCAL_CORE_EXE", str(core))
+    core.write_bytes(b"MZ another build")
+    paths.runtime_dir.mkdir(parents=True)
+    paths.executable.write_bytes(b"damage")
+    paths.embedding_model_dir.mkdir(parents=True)
+    paths.embedding_model.write_bytes(b"model")
+    assert repair._check_bge(False, lambda _: None) == {"state": "needsDownload"}
+    assert paths.executable.read_bytes() == b"damage"
+    core.write_bytes(b"MZ code" + archive + b"more code")
+    assert repair._check_bge(allow_download, lambda _: None) == {"state": "restored"}
+    assert paths.executable.read_bytes() == b"server"
+    assert paths.runtime_archive.read_bytes() == archive
+    assert [path.name for path in paths.runtime_archive.parent.glob("*.part")] == []
+
+
 @pytest.mark.parametrize("has_model", [False, True])
 def test_interrupted_runtime_swap_recovers_without_network_or_cache(bge, has_model):
     paths, _ = bge

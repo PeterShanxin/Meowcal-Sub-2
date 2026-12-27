@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import shutil
 import threading
 import zipfile
@@ -10,9 +11,14 @@ from collections.abc import Callable
 from pathlib import Path
 from time import monotonic
 
+from meocosub2.core_process import resolve_core_executable
+from meocosub2.core_protocol import CoreClientError
+from meocosub2.engine.bundled_runtime import copy_bundled_archive
 from meocosub2.engine.download import DownloadError, IntegrityError, fetch_verified
 from meocosub2.engine.manifest import Artifact, Manifest, Runtime
 from meocosub2.engine.paths import InstallPaths, file_matches, runtime_matches
+
+logger = logging.getLogger(__name__)
 
 ProgressCallback = Callable[[str, int], None]
 
@@ -64,6 +70,16 @@ def _download(
         raise EngineInstallError(f"Downloading the {label} failed: {error}") from error
 
 
+def _archive_from_core(paths: InstallPaths, runtime: Runtime) -> bool:
+    try:
+        return copy_bundled_archive(
+            resolve_core_executable(), runtime.archive, paths.runtime_archive
+        )
+    except (CoreClientError, OSError, ValueError) as error:
+        logger.warning("The bundled matching runtime could not be read: %s", error)
+        return False
+
+
 def restore_previous_runtime(paths: InstallPaths, runtime: Runtime) -> bool:
     previous = paths.previous_runtime
     if paths.runtime_dir.exists() or not runtime_matches(previous, runtime):
@@ -87,7 +103,7 @@ def install_embedding(
     if not runtime_matches(paths.runtime_dir, runtime):
         if not file_matches(
             paths.runtime_archive, runtime.archive.size_bytes, runtime.archive.sha256
-        ):
+        ) and not _archive_from_core(paths, runtime):
             if not allow_download:
                 return False
             _download(runtime.archive, paths.runtime_archive, "matching runtime", progress, 0, 35)

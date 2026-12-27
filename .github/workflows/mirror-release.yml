@@ -1,7 +1,7 @@
 name: Mirror release downloads
 
 # Copies a published release's installers, its latest.json and the pinned
-# subtitle matching files to the bucket behind dl.shanxin.dev. Without the four
+# subtitle matching model to the bucket behind dl.shanxin.dev. Without the four
 # R2 settings it reports that the mirror is not configured and copies nothing.
 
 on:

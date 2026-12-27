@@ -161,10 +161,10 @@ GitHub or Hugging Face cannot deliver. It holds identical copies:
 | --- | --- |
 | `latest.json` | Update check, after GitHub's copy |
 | `v<version>/<installer>` | Update download, after the GitHub release |
-| `engine/<file>` | BGE runtime and model, after the URL in `engine/manifest.json` |
+| `engine/<file>` | BGE model, after the URL in `engine/manifest.json` |
 
-Installers must match the release signature, and BGE files the size and SHA-256
-in the shipped manifest, whichever source delivers them. A file missing from the
+Installers must match the release signature, and the BGE model the size and
+SHA-256 in the shipped manifest, whichever source delivers them. A file missing from the
 mirror leaves the original source to retry, and its error is the one shown.
 
 `mirror-release.yml` fills the mirror when a release is published, or for one
@@ -172,7 +172,9 @@ version by manual run. `scripts/stage_release_mirror.py` checks the installers
 against `SHA256SUMS.txt` and `latest.json` first. The workflow copies nothing
 until the repository has the variables `RELEASE_MIRROR_R2_ACCOUNT_ID` and
 `RELEASE_MIRROR_R2_BUCKET` and the secrets `RELEASE_MIRROR_R2_ACCESS_KEY_ID` and
-`RELEASE_MIRROR_R2_SECRET_ACCESS_KEY`.
+`RELEASE_MIRROR_R2_SECRET_ACCESS_KEY`. Until then the BGE model is the only file
+there: `mirror-sub2-model.yml` in Meowcal-Sub, which holds the credentials for
+the shared bucket, copies it. Run it by hand after changing the model's pin.
 
 ### Signed installer acceptance
 
