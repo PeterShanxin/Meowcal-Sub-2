@@ -215,7 +215,8 @@ export const api = {
     correlationId?: string,
   ): Promise<HydrateSeasonResponse> =>
     request("POST", "/api/search/season", { workId, title, season, correlationId }),
-  logClient: (body: ClientLogBody) => request<{ status: string }>("POST", "/api/log/client", body),
+  logClient: (body: ClientLogBody, signal?: AbortSignal) =>
+    request<{ status: string }>("POST", "/api/log/client", body, signal),
   inspectSource: (body: { sourceResultId: string; matchId?: string | null }) =>
     request<SourceInspection>("POST", "/api/source/inspect", body),
   prepareSession: (body: PrepareBody) =>

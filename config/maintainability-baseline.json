@@ -8,7 +8,7 @@
     "src/meocosub2/matcher.py": 544,
     "src/meocosub2/opensubtitles/client.py": 930,
     "src/meocosub2/overlay/controller.py": 2067,
-    "src/meocosub2/overlay/ui/src/app.tsx": 1738,
+    "src/meocosub2/overlay/ui/src/app.tsx": 1730,
     "src/meocosub2/overlay/ui/src/components/palette.tsx": 1473,
     "src/meocosub2/overlay/ui/src/components/primitives.tsx": 382,
     "src/meocosub2/overlay/ui/src/components/subtitle-editor/workspace.tsx": 404,
@@ -22,7 +22,7 @@
   "lintBudgets": {
     "ruff": 0,
     "clippy": 0,
-    "biome": 11
+    "biome": 10
   },
   "coverage": {
     "python": {
@@ -33,6 +33,8 @@
         "src/state/mappers.ts",
         "src/state/store.ts",
         "src/lib/session.ts",
+        "src/hooks/prepare-session.ts",
+        "src/hooks/use-api.ts",
         "src/lib/watch-history.ts",
         "src/lib/app-updates.ts",
         "src/lib/engine-install-progress.ts",

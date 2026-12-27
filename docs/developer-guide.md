@@ -769,6 +769,13 @@ and error text. Normal logs can also contain titles, errors, and sensitive
 details. Use synthetic content for debugging and sanitize excerpts before
 sharing.
 
+The studio keeps the latest pending `ui.session.prepare_failed` event in memory
+until the backend answers or the page closes. It retries after 1, 2, 4, 8 and
+16 seconds, then every 30 seconds. Each attempt times out after 5 seconds.
+If the reply is lost, the log can contain the same correlation ID twice.
+The event records the failing step, elapsed milliseconds, page visibility and
+known browser fetch errors. It omits arbitrary error text and request data.
+
 ## Verification
 
 ```powershell
