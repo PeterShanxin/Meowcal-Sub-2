@@ -1,7 +1,7 @@
 import ctypes
 import os
 from contextlib import ExitStack
-from time import monotonic
+from time import monotonic, sleep
 
 import pytest
 
@@ -66,7 +66,13 @@ def test_this_windows_answers_for_a_window_with_no_player(monkeypatch):
     # The first query on a machine also starts the service that answers it.
     monkeypatch.setattr(media, "READ_DEADLINE_S", 10.0)
     desktop = ctypes.windll.user32.GetShellWindow() or ctypes.windll.user32.GetDesktopWindow()
-    window, sessions = media.read_media(desktop)
+    # The app gives a read 0.2 seconds, which a busy machine can exceed. Then
+    # there is no answer, and the app asks again later.
+    deadline = monotonic() + 10
+    while (answer := media.read_media(desktop)) is None and monotonic() < deadline:
+        sleep(0.1)
+    assert answer is not None, "Windows gave no answer in 10 seconds"
+    window, sessions = answer
     assert isinstance(window, WindowIdentity)
     assert isinstance(sessions, list)
 
