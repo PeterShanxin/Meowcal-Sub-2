@@ -76,7 +76,12 @@ if ($Action -eq 'Installations') {
         foreach ($view in @('Software', 'Software\WOW6432Node')) {
             $key = "$hive\$view\Microsoft\Windows\CurrentVersion\Uninstall"
             if (Test-Path -LiteralPath $key) {
-                $entries += @(Get-ChildItem -LiteralPath $key | Get-ItemProperty | Where-Object DisplayName -eq 'Meowcal Sub 2' | Select-Object InstallLocation,DisplayVersion)
+                # The uninstaller can remove a key between the listing and the read.
+                $values = foreach ($entry in Get-ChildItem -LiteralPath $key) {
+                    try { Get-ItemProperty -LiteralPath $entry.PSPath -ErrorAction Stop }
+                    catch { if (Test-Path -LiteralPath $entry.PSPath) { throw } }
+                }
+                $entries += @($values | Where-Object DisplayName -eq 'Meowcal Sub 2' | Select-Object InstallLocation,DisplayVersion)
             }
         }
     }
