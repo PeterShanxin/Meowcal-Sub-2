@@ -169,13 +169,19 @@ fn launch(app: &AppHandle) -> Result<Child, String> {
         command.creation_flags(CREATE_NO_WINDOW);
     }
 
-    let child = command.spawn().map_err(|error| error.to_string())?;
-    let child = contain_backend(child, crate::process_lifetime::attach_to_app_lifetime)?;
+    let child = spawn_contained(&mut command)?;
     crate::log_shell_event(
         "backend.spawn.started",
         serde_json::json!({ "pid": child.id() }),
     );
     Ok(child)
+}
+
+pub(crate) fn spawn_contained(command: &mut Command) -> Result<Child, String> {
+    // A hard exit can bypass cleanup. Leave only assignment after creation.
+    crate::process_lifetime::prepare_job()?;
+    let child = command.spawn().map_err(|error| error.to_string())?;
+    contain_backend(child, crate::process_lifetime::attach_to_app_lifetime)
 }
 
 #[cfg(test)]

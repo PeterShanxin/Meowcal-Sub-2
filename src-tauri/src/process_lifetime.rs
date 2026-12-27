@@ -88,6 +88,12 @@ mod windows_impl {
         Some(job.0 as isize)
     }
 
+    pub fn prepare_job() -> Result<(), String> {
+        job_handle()
+            .map(|_| ())
+            .ok_or_else(|| "Application lifetime job is unavailable".into())
+    }
+
     /// Tie `child` to this process, so it cannot outlive us.
     /// The caller must terminate and reap the child if attachment fails.
     pub fn attach_to_app_lifetime(child: &Child) -> Result<(), String> {
@@ -115,6 +121,33 @@ mod windows_impl {
         use std::os::windows::io::AsRawHandle;
         use windows::core::BOOL;
         use windows::Win32::System::JobObjects::IsProcessInJob;
+
+        #[test]
+        fn job_is_armed_even_if_process_creation_fails() {
+            use std::process::Command;
+            const CHILD: &str = "MEOWCAL_TEST_FRESH_JOB";
+            if std::env::var_os(CHILD).is_some() {
+                let mut missing =
+                    Command::new(std::env::current_exe().unwrap().join("missing.exe"));
+                assert!(crate::backend_process::spawn_contained(&mut missing).is_err());
+                assert!(
+                    JOB.get().is_some_and(Option::is_some),
+                    "job was not armed before spawn"
+                );
+                return;
+            }
+            // A job already created by another test would mask the ordering bug.
+            let result = Command::new(std::env::current_exe().unwrap())
+                .arg("job_is_armed_even_if_process_creation_fails")
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stdout)
+            );
+        }
 
         /// The mechanism itself, against a real child.
         #[test]
@@ -147,7 +180,12 @@ mod windows_impl {
 }
 
 #[cfg(target_os = "windows")]
-pub use windows_impl::attach_to_app_lifetime;
+pub use windows_impl::{attach_to_app_lifetime, prepare_job};
+
+#[cfg(not(target_os = "windows"))]
+pub fn prepare_job() -> Result<(), String> {
+    Err("Backend lifetime containment requires Windows".into())
+}
 
 #[cfg(not(target_os = "windows"))]
 pub fn attach_to_app_lifetime(_child: &std::process::Child) -> Result<(), String> {
