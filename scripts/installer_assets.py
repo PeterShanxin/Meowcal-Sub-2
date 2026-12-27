@@ -71,8 +71,6 @@ def verify_assets(assets: Path, release: dict, arch: str, verifier: Path) -> tup
     portable = installer.with_name(f"{prefix}-portable.zip")
     require(digest(installer) == release[arch]["installer"], "Installer differs from pinned build.")
     require(digest(portable) == release[arch]["portable"], "Portable differs from pinned build.")
-    if release["version"] == "0.5.0":  # rehearsal with the unsigned build
-        return installer, portable
     subprocess.run(
         [str(verifier), str(installer), str(installer) + ".sig"],
         check=True,

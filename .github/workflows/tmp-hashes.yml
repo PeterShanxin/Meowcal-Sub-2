@@ -1,0 +1,31 @@
+name: tmp signed hashes
+on:
+  push:
+    branches: [tmp/050-acceptance]
+    paths: ['.github/workflows/tmp-hashes.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  hashes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          gh run download 52092262142 --repo "$GITHUB_REPOSITORY" --dir raw
+          mkdir files; find raw -type f -exec cp {} files/ \;
+          cd files; ls -l
+          echo HASHES; sha256sum *.exe *.sig *.zip latest.json
+          echo SUMS; cat *arm64-SHA256SUMS.txt *x64-SHA256SUMS.txt | tr -d '\r' | tee ../all.txt
+          sha256sum -c ../all.txt
+          python3 - <<'P'
+          import json,glob
+          m=json.load(open('latest.json',encoding='utf-8-sig'))
+          print('VERSION',m['version'],m.get('pub_date'),repr(m.get('notes'))[:200])
+          for k,v in m['platforms'].items():
+              a='arm64' if 'aarch64' in k else 'x64'
+              s=open(f'meowcal-sub-2-v0.5.0-windows-{a}-setup.exe.sig').read().strip()
+              print(k,v['url'],'signature matches',s==v['signature'].strip())
+          P
