@@ -28,6 +28,8 @@ STANDS_AFTER_S = 8.0
 LEFT_AFTER_MISSES = 3
 # Small text is hard to read over a picture, so it is remembered longer.
 FORGET_AFTER_S = 90.0
+# A one-letter change can make a different word. Only accept lookalike glyphs.
+LOOKALIKES = ("o0", "il1", "t7", "mn", "vy", "vw")
 
 
 def _normalized(text: str) -> str:
@@ -40,12 +42,16 @@ def _alike(left: str, right: str) -> bool:
     return longest > 0 and 2 * LCSseq.similarity(left, right) >= longest
 
 
-def _overlap(left: OcrLine, right: OcrLine) -> bool:
-    """Whether the boxes share more than touching edges."""
+def _shared_area(left: OcrLine, right: OcrLine) -> float:
     across = min(left.x + left.width, right.x + right.width) - max(left.x, right.x)
     down = min(left.y + left.height, right.y + right.height) - max(left.y, right.y)
+    return max(0, across) * max(0, down)
+
+
+def _overlap(left: OcrLine, right: OcrLine) -> bool:
+    """Whether the boxes share more than touching edges."""
     smaller = min(left.width * left.height, right.width * right.height)
-    return across > 0 and down > 0 and across * down >= 0.25 * smaller
+    return _shared_area(left, right) >= 0.25 * smaller
 
 
 def _same_place(left: OcrLine, right: OcrLine) -> bool:
@@ -89,9 +95,31 @@ class _Place:
     def is_read_as(self, key: str, line: OcrLine, confirmed: bool) -> bool:
         if not _same_place(self.line, line):
             return False
-        # One differing read is a misread. Words that settle are new text, however similar.
+        # A single reading can be much noisier than a repeated one.
         tolerant = not confirmed and (self.small or self.standing)
         return key == self.key or (tolerant and _alike(key, self.key))
+
+    def logo_misread(self, key: str) -> bool:
+        """One letter of a standing logo read as another glyph or split in two."""
+        text = self.line.text
+        if not (self.standing and text.isascii() and text.isalpha() and text.isupper()):
+            return False
+        extra = len(key) - len(self.key)
+        if len(self.key) < 6 or not key.isascii() or extra not in (0, 1):
+            return False
+        for i, letter in enumerate(self.key):
+            if key[i] == letter:
+                continue
+            if key[i + 1 + extra :] != self.key[i + 1 :]:
+                return False
+            if extra:
+                # A split (W read as VV) replaces the letter. An insertion leaves it intact.
+                return key[i + 1] != letter
+            return any(letter in group and key[i] in group for group in LOOKALIKES)
+        return False
+
+    def covers_caption(self, line: OcrLine) -> bool:
+        return any(_overlap(line, spot) for _, spot in self.beside) and bool(_normalized(line.text))
 
     def weigh(self, key: str, line: OcrLine) -> None:
         """Take in a line confirmed beside this text."""
@@ -137,7 +165,9 @@ class StandingText:
         """
         if any(line.width == 0 or line.height == 0 for line in lines):
             return lines  # Windows could not say where a line was.
-        read = [(_normalized(part.text), part) for line in lines for part in self._split(line)]
+        read = [
+            (_normalized(part.text), part) for line in lines for part in self._parts(line, lines)
+        ]
         confirmed = [
             any(key == other and _same_place(line, spot) for other, spot in self._previous)
             for key, line in read
@@ -172,19 +202,47 @@ class StandingText:
         self._previous, self._previous_at = read, at
         return [line for line, _ in kept]
 
-    def _split(self, line: OcrLine) -> list[OcrLine]:
-        """Separate a known text that the reader joined to the end of a line beside it."""
+    def _parts(self, line: OcrLine, lines: list[OcrLine]) -> list[OcrLine]:
+        """Recognize a standing logo before repeated reads can establish a new spelling."""
         words = line.text.split()
         for place in self._places:
-            if not _overlap(line, place.line) or _same_place(line, place.line):
+            mark = place.line
+            if len(words) == 1:
+                # One edge can move by a whole glyph. Require most of both boxes to agree.
+                larger = max(line.width * line.height, mark.width * mark.height)
+                if (
+                    _shared_area(line, mark) >= 2 * larger / 3
+                    and place.logo_misread(_normalized(line.text))
+                    and any(
+                        not _overlap(other, mark) and place.covers_caption(other) for other in lines
+                    )
+                ):
+                    return [mark]
+                continue
+            if not _overlap(line, mark) or _same_place(line, mark):
+                continue
+            end, right = line.x + line.width, mark.x + mark.width
+            # Left-aligned dialogue can start with the same word for many cues.
+            first = place.standing and abs(line.x - mark.x) <= mark.height and end > right
+            last = abs(end - right) <= mark.height and line.x < mark.x
+            if not (first or last):
                 continue
             for cut in range(1, len(words)):
-                if _normalized("".join(words[cut:])) == place.key:
-                    edge = place.line.x
-                    if abs(line.x + line.width - edge - place.line.width) > place.line.height:
-                        break
-                    rest = replace(line, text=" ".join(words[:cut]), width=edge - line.x)
-                    return [rest, replace(place.line, text=" ".join(words[cut:]))]
+                label = words[:cut] if first else words[cut:]
+                key = _normalized("".join(label))
+                if key == place.key:
+                    part = replace(mark, text=" ".join(label))
+                elif len(label) == 1 and place.logo_misread(key):
+                    part = mark
+                else:
+                    continue
+                if first:
+                    rest = replace(line, text=" ".join(words[cut:]), x=right, width=end - right)
+                else:
+                    rest = replace(line, text=" ".join(words[:cut]), width=mark.x - line.x)
+                if (first or key != place.key) and not place.covers_caption(rest):
+                    continue
+                return [part, rest] if first else [rest, part]
         return [line]
 
     def _sight(self, key: str, line: OcrLine, confirmed: bool, at: float) -> _Place:
@@ -205,6 +263,9 @@ class StandingText:
     ) -> bool:
         for key, line in settled:
             if _overlap(place.line, line):
+                # A box spanning both areas cannot prove that the logo itself changed.
+                if place.standing and place.covers_caption(line):
+                    continue
                 # Other words in this spot show that it was dialogue after all. Similar ones
                 # can be a misread that lasted, so they do not.
                 if not _alike(key, place.key) and place.key not in key:
