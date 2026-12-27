@@ -1704,6 +1704,48 @@ def test_home_buttons_are_reachable_in_a_short_window(
 
 
 @pytest.mark.parametrize("size", INTERFACE_SIZES)
+@pytest.mark.parametrize(
+    "width,height", [(1024, 495), (1024, 300), (512, 495), (512, 300)], ids=str
+)
+def test_settings_are_reachable_in_a_short_window(search_server, size, width, height):
+    def reach(locator, over):
+        """Click what a mouse wheel can bring into view; clicking alone would scroll by itself."""
+        box = dialog.bounding_box()
+        page.mouse.move(box["x"] + over, box["y"] + box["height"] / 2)
+        page.mouse.wheel(0, -4000)
+        for _ in range(80):
+            page.wait_for_timeout(30)
+            if locator.evaluate(
+                """element => {
+                    const box = element.getBoundingClientRect();
+                    const middle = [box.x + box.width / 2, box.y + box.height / 2];
+                    return element.contains(document.elementFromPoint(...middle));
+                }"""
+            ):
+                locator.click()
+                return
+            page.mouse.wheel(0, 40)
+        raise AssertionError(f"{locator} is out of reach")
+
+    with _studio(search_server, width, height) as page:
+        page.evaluate("size => localStorage.setItem('meocosub2.fontScale', size)", size)
+        page.goto(f"{page.url.split('?')[0]}?token={TEST_TOKEN}")
+        page.get_by_role("button", name="Open settings", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Settings", exact=True)
+        page.wait_for_timeout(400)
+        pages = dialog.locator(".settings-tab")
+        for index in range(pages.count()):
+            reach(pages.nth(index), 60)
+            expect(pages.nth(index)).to_have_attribute("aria-current", "true")
+        reach(dialog.locator("summary"), width / 2)
+        reach(dialog.locator("label").last, width / 2)
+        save = dialog.get_by_role("button", name="Save changes", exact=True)
+        expect(save).to_be_enabled()
+        reach(save, width / 2)
+        expect(save).to_be_disabled()
+
+
+@pytest.mark.parametrize("size", INTERFACE_SIZES)
 @pytest.mark.parametrize("width", [1024, 1440])
 def test_the_studio_fits_its_window_at_every_interface_size(search_server, size, width):
     def inside(locator):
