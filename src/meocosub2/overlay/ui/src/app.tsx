@@ -13,6 +13,7 @@ import { EmptyState } from "./components/variants/empty";
 import { SettingsView } from "./components/variants/settings";
 import { UpdatePrompt } from "./components/update-prompt";
 import { api, ComponentError, type StartIntent } from "./hooks/use-api";
+import { prepareSession } from "./hooks/prepare-session";
 import { useAssetRepair } from "./hooks/use-asset-repair";
 import { useAutomaticStart } from "./hooks/use-automatic-start";
 import { useAppWebSocket } from "./hooks/use-ws";
@@ -892,13 +893,11 @@ export function App(): JSX.Element {
       correlationId,
     );
     try {
-      await api.prepareSession({
-        mode,
-        matchId: currentEpisode,
-        sourceResultId,
-        targetResultId,
-      });
-      const fresh = await api.getState();
+      const fresh = await prepareSession(
+        { mode, matchId: currentEpisode, sourceResultId, targetResultId },
+        correlationId,
+        () => selectionIntent.current === intent,
+      );
       if (selectionIntent.current !== intent) return;
       store.set({ snapshot: fresh, config: fresh.config });
       logClientEvent("ui.session.prepare_completed", { mode }, correlationId);
@@ -906,13 +905,6 @@ export function App(): JSX.Element {
       if (selectionIntent.current !== intent) return;
       store.set({ error: err instanceof Error ? err.message : String(err) });
       setComponentError(err instanceof ComponentError ? err : null);
-      logClientEvent(
-        "ui.session.prepare_failed",
-        {
-          error: err instanceof Error ? err.message : String(err),
-        },
-        correlationId,
-      );
     } finally {
       if (selectionIntent.current === intent) setPreparing(false);
     }

@@ -9,11 +9,21 @@ import type {
 } from "../lib/types";
 import { accessToken } from "../lib/session";
 
-export class ComponentError extends Error {
+/** The backend answered with an error status. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export class ComponentError extends ApiError {
   readonly component: "translation" | "ocr";
 
-  constructor(message: string, component: "translation" | "ocr") {
-    super(message);
+  constructor(message: string, status: number, component: "translation" | "ocr") {
+    super(message, status);
     this.component = component;
   }
 }
@@ -38,11 +48,13 @@ async function request<T>(
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, init);
-  } catch {
+  } catch (cause) {
     // The studio and its backend are the same install, so a request that never
     // left means the backend is down - "Failed to fetch" says nothing the reader
     // can act on.
-    throw new Error("Meowcal's backend is not responding. It may still be starting up.");
+    throw new Error("Meowcal's backend is not responding. It may still be starting up.", {
+      cause,
+    });
   }
   if (!res.ok) {
     let detail: string;
@@ -57,8 +69,8 @@ async function request<T>(
     const message = detail.trim() || `The backend returned ${res.status} ${res.statusText}.`;
     const component = res.headers.get("X-Meowcal-Repair");
     if (component === "translation" || component === "ocr")
-      throw new ComponentError(message, component);
-    throw new Error(message);
+      throw new ComponentError(message, res.status, component);
+    throw new ApiError(message, res.status);
   }
   return (await res.json()) as T;
 }
@@ -213,7 +225,8 @@ export const api = {
     correlationId?: string,
   ): Promise<HydrateSeasonResponse> =>
     request("POST", "/api/search/season", { workId, title, season, correlationId }),
-  logClient: (body: ClientLogBody) => request<{ status: string }>("POST", "/api/log/client", body),
+  logClient: (body: ClientLogBody, signal?: AbortSignal) =>
+    request<{ status: string }>("POST", "/api/log/client", body, signal),
   inspectSource: (body: { sourceResultId: string; matchId?: string | null }) =>
     request<SourceInspection>("POST", "/api/source/inspect", body),
   prepareSession: (body: PrepareBody) =>

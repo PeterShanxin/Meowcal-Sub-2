@@ -248,25 +248,28 @@ catalog when searching reduced the controller from 2,114 to 2,110 lines.
 Moving the live controls to their own shell module reduced `main.rs` from 1,183
 to 1,051 lines and `overlay_window.rs` from 443 to 334.
 
+Moving preparation diagnostics into their own module reduces the studio app
+ceiling from 1,738 to 1,730 lines.
+
 ## Lint budgets
 
 | Tool | Budget | State |
 | --- | ---: | --- |
 | Ruff | 0 | clean |
 | Clippy (`-D warnings`) | 0 | clean |
-| Biome | 12 | debt, described below |
+| Biome | 11 | debt, described below |
 
 Ruff and Clippy are at zero and enforced at zero, so neither needs a budget so
 much as a floor under it. Budgets ratchet the same way ceilings do: beating one
 means lowering it in the same change.
 
-Biome's 12 are pre-existing findings in the studio UI, deliberately not fixed
+Biome's 11 are pre-existing findings in the studio UI, deliberately not fixed
 inside a formatting change:
 
 | Rule | Count | Why it is held rather than fixed |
 | --- | ---: | --- |
 | `a11y/noStaticElementInteractions` | 1 | the Settings backdrop handles pointer dismissal |
-| `correctness/useExhaustiveDependencies` | 3 | React hook dependency arrays; changing one blind risks a render loop |
+| `correctness/useExhaustiveDependencies` | 2 | React hook dependency arrays; changing one blind risks a render loop |
 | `suspicious/useIterableCallbackReturn` | 3 | `forEach` callbacks returning values |
 | `complexity/noImportantStyles` | 3 | deliberate CSS overrides |
 | `suspicious/noArrayIndexKey` | 1 | needs a stable identity to key on |
