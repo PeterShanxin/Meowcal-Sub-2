@@ -30,9 +30,16 @@ def test_traversal_names_are_reduced_to_a_single_segment(name: str) -> None:
     assert segment not in {"..", "."}
 
 
-@pytest.mark.parametrize("name", ["..", "...", "", "   ", "con", "NUL.srt", "lpt1"])
+@pytest.mark.parametrize(
+    "name", ["..", "...", "", "   ", "con", "NUL.srt", "lpt1", "CON .srt", "COM\u00b9.ass"]
+)
 def test_names_windows_cannot_use_fall_back_to_our_own(name: str) -> None:
     assert safe_segment(name, "fallback") == "fallback"
+
+
+def test_truncation_cannot_leave_a_trailing_dot_or_space() -> None:
+    for separator in (".", " "):
+        assert safe_segment("a" * 119 + separator + "b.srt", "fallback") == "a" * 119
 
 
 def test_normal_provider_names_survive_untouched() -> None:

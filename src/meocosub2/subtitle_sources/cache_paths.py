@@ -24,8 +24,8 @@ _RESERVED = {
     "prn",
     "aux",
     "nul",
-    *(f"com{digit}" for digit in "123456789"),
-    *(f"lpt{digit}" for digit in "123456789"),
+    *(f"com{digit}" for digit in "123456789\u00b9\u00b2\u00b3"),
+    *(f"lpt{digit}" for digit in "123456789\u00b9\u00b2\u00b3"),
 }
 
 
@@ -35,10 +35,11 @@ def safe_segment(name: str, fallback: str) -> str:
     # Split on both separator styles: a POSIX host must not accept "..\\x" as a name.
     candidate = _SEPARATORS.split(candidate)[-1]
     candidate = PureWindowsPath(candidate).name
-    candidate = _UNSAFE.sub("", candidate).strip().strip(".")
-    if not candidate or candidate.split(".")[0].casefold() in _RESERVED:
+    candidate = _UNSAFE.sub("", candidate).strip().lstrip(".")
+    candidate = candidate[:MAX_SEGMENT_CHARS].rstrip(" .")
+    if not candidate or candidate.split(".")[0].rstrip().casefold() in _RESERVED:
         candidate = fallback
-    return candidate[:MAX_SEGMENT_CHARS]
+    return candidate
 
 
 def subtitle_file_name(name: str, fallback_stem: str) -> str:
