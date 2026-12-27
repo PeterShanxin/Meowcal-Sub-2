@@ -14,15 +14,15 @@
   },
   "target": {
     "version": "0.5.0",
-    "run": 52066237777,
+    "run": 52092262142,
     "commit": "8c1caeb3996efbdd100aa8540c9221e29fbe3764",
     "x64": {
-      "installer": "d12030a4c22dbf77ff519fa4bde9c3dfb48231f892008a0011ed28e736353cb9",
-      "portable": "55edc916d084ef48f905d934c80692733507aefe31b7ba8d649b6b8d9912e0e2"
+      "installer": "9127d83b2054b7512d33140135f811cea77a4bdb4369ff52b962bb4a81676afe",
+      "portable": "7b05a6d0d4872a6cb4042e91d1edcff87facb77a44ed5739b27f3f431ef79a4c"
     },
     "arm64": {
-      "installer": "ba6766e8c2738fa6decc61988efaf3164249daac6d15df027784d2387d506fb5",
-      "portable": "4536e7a0ae6c957e387a7668c760e828cfa028907d6ee52ee9b55fa18d91de9d"
+      "installer": "7be7d4d23d61a440765ff417f56a3a8d6a3a9ea5f21689fe3ff4bb114c94df8e",
+      "portable": "1d4d1b36b880d169ba6ab8ba88eef35535e9f03a60cbed12a94d9fe6a6047244"
     }
   }
 }
