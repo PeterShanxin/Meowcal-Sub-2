@@ -236,6 +236,15 @@ test("commit success requires progression beyond its asynchronous acknowledgemen
   );
 });
 
+test("a commit that Microsoft accepts after several minutes still succeeds", async () => {
+  let waited = 0;
+  const client = {
+    getStatus: async () => ({ status: waited < 5 * 60_000 ? "CommitStarted" : "PreProcessing" }),
+  };
+  const clock = async (ms) => { waited += ms; };
+  assert.equal(await confirmCommit(client, "202", "CommitStarted", clock), "PreProcessing");
+});
+
 test("a pull request push cannot cancel a release or dispatched Store build", () => {
   const workflow = readFileSync(new URL("../.github/workflows/microsoft-store.yml", import.meta.url), "utf8");
   assert.match(
