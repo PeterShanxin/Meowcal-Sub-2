@@ -3,6 +3,8 @@
 The subtitle timeline owns timing. Image motion and audio activity establish
 playback activity, not subtitle identity. They cannot create an anchor or revive
 one that expired, was contradicted, or belongs to a previous capture source.
+The [playback exam](PLAYBACK_EXAM.md) scores the timeline against invented
+sessions with known timing.
 
 The capture adapter recognizes one visible desktop player client containing the
 selected OCR rectangle. For other windows, including browsers, it obtains only
