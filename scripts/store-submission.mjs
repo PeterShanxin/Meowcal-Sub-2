@@ -293,10 +293,11 @@ export async function confirmCommit(
   initialStatus,
   wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 ) {
+  // Microsoft can take several minutes to accept a bundle of this size.
   let status = initialStatus;
-  for (let attempt = 0; attempt < 12; attempt++) {
+  for (let attempt = 0; attempt < 48; attempt++) {
     if (!["PendingCommit", "CommitStarted"].includes(status)) return submissionStatus(status);
-    await wait(5000);
+    await wait(10_000);
     status = (await client.getStatus(id)).status;
   }
   requireCondition(!["PendingCommit", "CommitStarted"].includes(status), "store_commit_timeout");
