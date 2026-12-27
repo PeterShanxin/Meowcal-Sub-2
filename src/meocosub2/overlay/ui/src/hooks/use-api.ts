@@ -9,11 +9,21 @@ import type {
 } from "../lib/types";
 import { accessToken } from "../lib/session";
 
-export class ComponentError extends Error {
+/** The backend answered with an error status. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export class ComponentError extends ApiError {
   readonly component: "translation" | "ocr";
 
-  constructor(message: string, component: "translation" | "ocr") {
-    super(message);
+  constructor(message: string, status: number, component: "translation" | "ocr") {
+    super(message, status);
     this.component = component;
   }
 }
@@ -59,8 +69,8 @@ async function request<T>(
     const message = detail.trim() || `The backend returned ${res.status} ${res.statusText}.`;
     const component = res.headers.get("X-Meowcal-Repair");
     if (component === "translation" || component === "ocr")
-      throw new ComponentError(message, component);
-    throw new Error(message);
+      throw new ComponentError(message, res.status, component);
+    throw new ApiError(message, res.status);
   }
   return (await res.json()) as T;
 }

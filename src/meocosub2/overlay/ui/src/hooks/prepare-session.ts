@@ -1,4 +1,4 @@
-import { api, type ClientLogBody, type PrepareBody } from "./use-api";
+import { ApiError, api, type ClientLogBody, type PrepareBody } from "./use-api";
 
 let pending: ClientLogBody | undefined;
 
@@ -49,6 +49,7 @@ export async function prepareSession(
         correlationId,
         data: {
           cause: fetchCause(error),
+          status: error instanceof ApiError ? error.status : null,
           step,
           elapsedMs: Math.round(performance.now() - startedAt),
           visibility: document.visibilityState,

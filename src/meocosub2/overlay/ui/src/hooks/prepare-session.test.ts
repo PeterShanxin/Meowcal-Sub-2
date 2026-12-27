@@ -44,6 +44,7 @@ it("delivers the original failure after three seconds offline", async () => {
     correlationId: "prepare-test",
     data: {
       cause: "TypeError: Failed to fetch",
+      status: null,
       step: "prepare",
       elapsedMs: 0,
       visibility: "hidden",
@@ -119,6 +120,7 @@ it.each([true, false])(
       correlationId: "prepare-test",
       data: {
         cause: network ? "TypeError" : null,
+        status: network ? null : 500,
         step: "state",
         elapsedMs: 120,
         visibility: "hidden",
