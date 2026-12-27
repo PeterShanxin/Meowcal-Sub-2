@@ -1,5 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod backend_boot;
 mod backend_probe;
 mod backend_process;
 mod capture_exclusion;
@@ -17,8 +18,7 @@ mod store;
 mod ui_language;
 mod updater;
 
-use backend_probe::{backend_ready, wait_for_backend};
-use backend_process::{spawn_backend, BackendProcess};
+use backend_process::BackendProcess;
 use live_controls::{LiveControls, Request, StudioBounds, RESELECT_PEEK, WARNING_PEEK};
 use live_edit::SharedPlate;
 use overlay_window::PlatePin;
@@ -33,7 +33,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Listener, Manager, Monitor, PhysicalPosition, PhysicalSize, State,
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, State,
 };
 use url::Url;
 
@@ -88,7 +88,8 @@ fn log_shell_event(event: &str, fields: serde_json::Value) {
         let _ = fs::create_dir_all(parent);
     }
     if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(file, "{}", serde_json::Value::Object(record));
+        let line = format!("{}\n", serde_json::Value::Object(record));
+        let _ = file.write_all(line.as_bytes());
     }
 }
 
@@ -661,43 +662,6 @@ fn stop_translation(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// `key` names a message in the static pages' catalog (static/i18n.js).
-fn emit_splash_status(app: &AppHandle, key: &str) {
-    let _ = app.emit_to("main", "splash-status", serde_json::json!({ "key": key }));
-}
-
-fn run_backend_boot(app: &AppHandle) {
-    // The Tauri shell is a wrapper around the same served dashboard path used in
-    // the browser, so boot success is defined by the local backend becoming ready.
-    let started = std::time::Instant::now();
-    log_shell_event("backend.boot.start", serde_json::json!({}));
-    emit_splash_status(app, "splash.checking");
-    if backend_ready() {
-        log_shell_event(
-            "backend.boot.ready_existing",
-            serde_json::json!({ "duration_ms": started.elapsed().as_millis() }),
-        );
-        navigate_main_to_backend(app);
-        return;
-    }
-    emit_splash_status(app, "splash.startingPython");
-    spawn_backend(app, app.state::<BackendProcess>().inner());
-    emit_splash_status(app, "splash.waiting");
-    if wait_for_backend(Duration::from_secs(60)) {
-        log_shell_event(
-            "backend.boot.ready",
-            serde_json::json!({ "duration_ms": started.elapsed().as_millis() }),
-        );
-        navigate_main_to_backend(app);
-    } else {
-        log_shell_event(
-            "backend.boot.failed",
-            serde_json::json!({ "duration_ms": started.elapsed().as_millis() }),
-        );
-        let _ = app.emit_to("main", "splash-error", serde_json::json!({}));
-    }
-}
-
 fn navigate_main_to_backend(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -767,7 +731,6 @@ fn request_shutdown(app: &AppHandle) {
 fn main() {
     #[cfg(feature = "microsoft-store")]
     store::initialize().expect("Microsoft Store package storage is unavailable");
-    let backend_process = BackendProcess::new();
     let shell_state = ShellState {
         prev_main_bounds: Arc::new(Mutex::new(None)),
         selector_backdrop: Arc::new(Mutex::new(None)),
@@ -776,13 +739,13 @@ fn main() {
         shutdown_requested: AtomicBool::new(false),
     };
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             log_shell_event("app.single_instance.focus_requested", serde_json::json!({}));
             bring_forward(app);
         }))
-        .manage(backend_process.clone())
+        .manage(BackendProcess::new())
         .manage(shell_state)
         .invoke_handler(tauri::generate_handler![
             open_area_selector,
@@ -810,25 +773,20 @@ fn main() {
             ui_language::ui_language,
             ui_language::set_tray_locale,
         ])
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    log_shell_event("window.main.close_requested", serde_json::json!({}));
+                    request_shutdown(window.app_handle());
+                }
+            }
+        })
         .setup(move |app| {
             log_shell_event("app.setup.start", serde_json::json!({}));
             if let Some(main) = app.get_webview_window("main") {
                 let _ = main.set_decorations(true);
             }
-
-            let app_handle_for_boot = app.handle().clone();
-            std::thread::spawn(move || {
-                run_backend_boot(&app_handle_for_boot);
-            });
-
-            let app_handle_for_retry = app.handle().clone();
-            app.listen_any("splash-retry", move |_event| {
-                log_shell_event("backend.boot.retry_requested", serde_json::json!({}));
-                let handle = app_handle_for_retry.clone();
-                std::thread::spawn(move || {
-                    run_backend_boot(&handle);
-                });
-            });
 
             // Follows the display language at once; the studio re-labels on a change.
             let [show, select_area, stop, exit] =
@@ -851,7 +809,6 @@ fn main() {
                 .default_window_icon()
                 .cloned()
                 .ok_or("Default window icon is missing")?;
-            let handle = app.handle().clone();
             TrayIconBuilder::new()
                 .icon(icon)
                 .tooltip("Meowcal Sub 2")
@@ -900,17 +857,9 @@ fn main() {
                 app.state::<ShellState>()
                     .live_controls
                     .yield_when_left(&main);
-                let app_handle = handle.clone();
-                main.on_window_event(move |event| {
-                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        log_shell_event("window.main.close_requested", serde_json::json!({}));
-                        request_shutdown(&app_handle);
-                    }
-                });
             }
             if let Some(selector) = app.get_webview_window("selector") {
-                let app_handle = handle.clone();
+                let app_handle = app.handle().clone();
                 selector.on_window_event(move |event| {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
@@ -928,8 +877,10 @@ fn main() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri app");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri app");
+    // build initializes the single-instance plugin. Only the primary reaches run.
+    backend_boot::run(app);
 }
 
 #[cfg(test)]

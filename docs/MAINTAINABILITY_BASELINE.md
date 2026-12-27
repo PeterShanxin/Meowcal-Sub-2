@@ -248,6 +248,9 @@ catalog when searching reduced the controller from 2,114 to 2,110 lines.
 Moving the live controls to their own shell module reduced `main.rs` from 1,183
 to 1,051 lines and `overlay_window.rs` from 443 to 334.
 
+Moving backend startup and splash retry handling to `backend_boot.rs` reduced
+`main.rs` from 953 to 904 lines.
+
 ## Lint budgets
 
 | Tool | Budget | State |

@@ -8,12 +8,12 @@ use std::time::{Duration, Instant};
 /// process behind it is busy.
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(200);
 
-fn is_listening(port: u16) -> bool {
+pub(crate) fn is_listening(port: u16) -> bool {
     TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), CONNECT_TIMEOUT).is_ok()
 }
 
 /// Whether a backend of this app answers with this run's token.
-pub(crate) fn backend_ready() -> bool {
+fn backend_ready() -> bool {
     if !is_listening(overlay_port()) {
         return false;
     }
