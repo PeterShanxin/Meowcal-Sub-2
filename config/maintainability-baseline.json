@@ -12,7 +12,7 @@
     "src/meocosub2/overlay/ui/src/components/palette.tsx": 1473,
     "src/meocosub2/overlay/ui/src/components/primitives.tsx": 382,
     "src/meocosub2/overlay/ui/src/components/subtitle-editor/workspace.tsx": 404,
-    "src/meocosub2/overlay/ui/src/components/variants/settings.tsx": 444,
+    "src/meocosub2/overlay/ui/src/components/variants/settings.tsx": 418,
     "src/meocosub2/overlay/ui/src/styles/theme.css": 694,
     "src/meocosub2/subtitle_sources/aggregator.py": 1447,
     "src/meocosub2/subtitle_sources/subdl.py": 649,
