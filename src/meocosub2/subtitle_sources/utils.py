@@ -348,11 +348,20 @@ def extract_zip_bytes(content: bytes, destination: Path) -> Path:
     destination.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         extracted: list[Path] = []
+        seen: set[str] = set()
         for index, member in enumerate(archive.infolist()):
             if member.is_dir():
                 continue
             name = safe_segment(member.filename, f"subtitle-{index}.srt")
-            target = contained_path(destination, name)
+            key = name.casefold()
+            if key in seen:
+                # Keep the name for ranking. safe_segment strips leading dots,
+                # so no archive file can claim this directory.
+                target = contained_path(destination, f".member-{index}", name)
+                target.parent.mkdir(exist_ok=True)
+            else:
+                target = contained_path(destination, name)
+                seen.add(key)
             target.write_bytes(archive.read(member))
             extracted.append(target)
     return choose_subtitle_path(extracted)
