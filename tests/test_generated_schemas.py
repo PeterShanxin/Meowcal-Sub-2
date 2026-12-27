@@ -11,7 +11,7 @@ def checkout(tmp_path):
     schema.parent.mkdir(parents=True)
     schema.write_text("{}\n", encoding="utf-8")
     for command in (["init", "-q"], ["add", "."]):
-        subprocess.run(["git", *command], cwd=tmp_path, check=True)
+        subprocess.run(["git", *command], cwd=tmp_path, check=True, timeout=30)
     return tmp_path, schema
 
 
