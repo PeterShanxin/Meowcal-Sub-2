@@ -87,3 +87,38 @@ def test_nested_zips_survive_as_files_without_unpacking_their_contents(tmp_path:
     assert extract_zip_bytes(content, tmp_path) == tmp_path / "outer.ass"
     assert sorted(path.read_bytes() for path in tmp_path.rglob("*.zip")) == sorted([first, second])
     assert not list(tmp_path.rglob("*.srt"))
+
+
+def test_three_members_with_the_same_path_keep_their_own_bytes(tmp_path: Path) -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("ja/E01.srt", b"one")
+        with pytest.warns(UserWarning, match="Duplicate name"):
+            archive.writestr("ja/E01.srt", b"two")
+            archive.writestr("ja/E01.srt", b"three")
+
+    selected = extract_zip_bytes(buffer.getvalue(), tmp_path)
+    assert selected.read_bytes() == b"one"
+    assert sorted(path.read_bytes() for path in tmp_path.rglob("*.srt")) == [
+        b"one",
+        b"three",
+        b"two",
+    ]
+
+
+def test_unsafe_names_cannot_escape_or_claim_a_duplicate_directory(tmp_path: Path) -> None:
+    destination = tmp_path / "pack"
+    files = {
+        "../x.srt": b"one",
+        r"..\..\x.srt": b"two",
+        "folder/.member-1": b"three",
+        "NUL.srt": b"four",
+        "C:/bad/x?.srt": b"five",
+    }
+    selected = extract_zip_bytes(_pack(files), destination)
+    assert selected == destination / "x.srt"
+    assert not (tmp_path / "x.srt").exists()
+    assert (destination / "subtitle-3.srt").read_bytes() == b"four"
+    assert sorted(path.read_bytes() for path in destination.rglob("*") if path.is_file()) == sorted(
+        files.values()
+    )
