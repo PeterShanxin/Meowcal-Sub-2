@@ -185,7 +185,7 @@ class Acceptance:
                     and row["name"] == "Meowcal Sub 2"
                     for row in last
                 )
-                and "Settings" in names
+                and "Open settings" in names
                 and (
                     "SETUP REQUIRED" in names
                     or any(row["type"] == "ControlType.Edit" for row in last)

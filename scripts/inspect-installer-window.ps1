@@ -127,12 +127,13 @@ function Read-OwnedControls {
     }
 }
 $controls = @(Read-OwnedControls)
+$buttonName = if ($Action -eq 'Settings') { 'Open settings' } else { $Action }
 if ($Action -ne 'Inspect') {
     $deadline = [DateTime]::UtcNow.AddSeconds(15)
     do {
         $buttons = @($controls | Where-Object {
             $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and
-            $_.Current.Name.Replace('&','') -eq $Action -and $_.Current.IsEnabled -and -not $_.Current.IsOffscreen
+            $_.Current.Name.Replace('&','') -ceq $buttonName -and $_.Current.IsEnabled -and -not $_.Current.IsOffscreen
         })
         if ($buttons.Count -eq 1) { break }
         Start-Sleep -Milliseconds 250
