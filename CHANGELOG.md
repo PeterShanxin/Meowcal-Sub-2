@@ -34,7 +34,8 @@
 - When the screen reader gets several characters of a line wrong, live translation no longer stays blank for that line and the ones after it, and it no longer shows part of the instructions sent to the translation model.
 - Opening credits inside a bilingual subtitle file, such as the subtitle group's name, notices and website, no longer appear on the strip as dialogue.
 - A subtitle file whose site names no language is no longer taken for English. The lists still offer it.
-- App updates and the subtitle matching model continue after a dropped connection instead of starting over, and can use a backup source when GitHub or Hugging Face is unreachable. A progress bar shows how much of an update has arrived. This applies to updates installed from 0.5.0 onwards.
+- App updates and the subtitle matching model continue after a dropped connection instead of starting over. A progress bar shows how much of an update has arrived. This applies to updates installed from 0.5.0 onwards.
+- Subtitle matching downloads one file instead of two, because its engine now comes with the app. When Hugging Face is unreachable, that file comes from a backup source.
 - A power cut or a full disk while settings are being saved no longer loses your subtitle provider keys.
 - The translation model is released after five idle minutes, and translation on the CPU uses less processor time between subtitles.
 - **Settings → Diagnostics → Copy report** copies a report of the last session without any subtitle text.
@@ -76,7 +77,8 @@ See the [release notes](docs/releases/v0.5.0.md).
 - 屏幕文字认错几个字时，实时翻译不会再让这一句和后面几句一直空着，也不会再把发给翻译模型的说明文字显示出来。
 - 双语字幕文件里字幕组的署名、声明和网址，不再当成台词显示在字幕条上。
 - 网站没有标明语言的字幕文件，不会再被当成英语，仍可以在列表里自己选。
-- 应用更新和字幕匹配模型下载中断后会接着下，不用从头再来；连不上 GitHub 或 Hugging Face 时，可以改用备用下载源。更新时用进度条显示下载了多少。从 0.5.0 往后的更新开始生效。
+- 应用更新和字幕匹配模型下载中断后会接着下，不用从头再来。更新时用进度条显示下载了多少。从 0.5.0 往后的更新开始生效。
+- 字幕匹配要下载的文件从两个减到一个，因为匹配引擎已经随应用安装。连不上 Hugging Face 时，这个文件会改从备用下载源下载。
 - 保存设置时断电或磁盘写满，不会再丢失字幕来源的密钥。
 - 空闲五分钟后会释放翻译模型；用 CPU 翻译时，两句字幕之间占用的处理器更少。
 - **设置 → 诊断 → 复制报告**可以复制最近一次会话的报告，其中不含任何字幕文字。

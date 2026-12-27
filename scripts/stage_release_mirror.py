@@ -5,7 +5,7 @@ cannot deliver a file. The mirror holds byte-identical copies only:
 
     latest.json                 the release's own update manifest
     v<version>/<installer>      both signed installers
-    engine/<file>               the subtitle matching files the app pins
+    engine/<file>               the subtitle matching model the app pins
 """
 
 from __future__ import annotations
@@ -49,15 +49,10 @@ def stage_release(release: Path, version: str, output: Path) -> None:
 
 
 def stage_engine(output: Path) -> None:
-    """Download the pinned matching files from their own hosts and verify them."""
-    manifest = load_manifest()
-    for artifact in (
-        manifest.embedding.artifact,
-        *(runtime.archive for runtime in manifest.runtimes),
-    ):
-        name = artifact.mirror_url.rsplit("/", 1)[1]
-        origin = replace(artifact, mirror_url=None)
-        fetch_verified(origin, output / "engine" / name, lambda _: None, lambda _: None)
+    """Download the pinned matching model from its own host and verify it."""
+    artifact = load_manifest().embedding.artifact
+    origin = replace(artifact, mirror_url=None)
+    fetch_verified(origin, output / "engine" / artifact.file_name, lambda _: None, lambda _: None)
 
 
 def main() -> None:

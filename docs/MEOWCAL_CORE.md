@@ -153,6 +153,12 @@ BGE retains its own model and process implementation and a separate runtime
 directory. It must not execute files from a Core installation without a lifetime
 lease. No BGE code uses Sub 1's cache as its primary runtime location.
 
+BGE and Core pin the same llama.cpp archive. The Core executable embeds it, so
+the BGE installer copies it from there into its own directory, checks the size
+and SHA-256 in `engine/manifest.json`, and downloads only when the bytes are
+missing or differ. The Windows package check fails when a new Core carries
+another archive than the manifest names: change both pins together.
+
 ## Compatibility and coexistence
 
 Sub 2 pins an exact Core version, API major, architecture, and artifact digest.
@@ -225,7 +231,7 @@ receipt. File timestamps do not determine whether Core needs downloading.
 
 The authenticated studio route `POST /api/engine/repair` calls Core's `checkRepair` with `allowDownload` false for the first pass. `requireTranslation` is set for a prepared session that needs translation or when the viewer requests translation setup. Core verifies its translation and acceleration files and reports each result independently. A follow-up download requires a separate click. Core reuses a healthy calibration and retests after replacing damaged acceleration files.
 
-Sub 2 verifies the selected OCR path by recognizing a small generated blank image. An explicit language-pack action refreshes Windows recognition languages and repeats recognition. The independent BGE verifier checks the GGUF, executable and runtime DLLs against the shipped manifest. It can extract a trusted cached runtime archive offline. A never-installed matcher stays optional. Repair runs while sync, session preparation and background subtitle translation are idle.
+Sub 2 verifies the selected OCR path by recognizing a small generated blank image. An explicit language-pack action refreshes Windows recognition languages and repeats recognition. The independent BGE verifier checks the GGUF, executable and runtime DLLs against the shipped manifest. It can extract the runtime archive offline, from its cache or the bundled Core. A never-installed matcher stays optional. Repair runs while sync, session preparation and background subtitle translation are idle.
 
 The studio supplies a new `operationId` to each repair or optional acceleration download. While the request is running, `GET /api/engine/repair/progress?operationId=…` reads the local setup job and returns its current worker message and completed findings. Unknown or finished operations return JSON `null`. Core model verification reports its own byte percentage, Automatic trials report the current trial, and the BGE verifier reports counted manifest files. The studio stops polling after the result and starts an explicit retry with a fresh ID.
 
