@@ -213,6 +213,8 @@ try {
             cargo clippy --manifest-path src-tauri\Cargo.toml --all-targets -- -D warnings
         }
         if ($Failures.Count -eq 0) { $LintCounts['clippy'] = 0 }
+        # The lint above compiled the shell, which rewrites the generated schemas.
+        Invoke-Check 'generated Tauri schemas are current' { python scripts\check_generated_schemas.py }
         Invoke-Check 'cargo clippy (Microsoft Store)' {
             cargo clippy --manifest-path src-tauri\Cargo.toml --features microsoft-store --all-targets -- -D warnings
         }

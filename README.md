@@ -37,8 +37,8 @@ it can translate locally through [Meowcal Core](docs/MEOWCAL_CORE.md).
   original files stay intact.
 - Edit SRT/WebVTT text and timing before sync, preview drift corrections, and use
   corrected copies directly in the prepared session.
-- Without subtitle files, translate directly from the screen. The main branch
-  displays confirmed captions in order, skipping stale cues if it falls far behind.
+- Without subtitle files, translate directly from the screen. Confirmed
+  captions appear in order, skipping stale cues if translation falls far behind.
 - Select a capture region and change subtitle appearance from the app.
 - Use the interface in English or Simplified Chinese. It follows the
   Windows display language unless you choose one in Settings.
@@ -47,11 +47,11 @@ OCR and matching depend on the video, subtitle release, language, and selected
 region. This is an early release; it does not guarantee a match for every
 player or title. Protected video surfaces can prevent screen capture.
 
-### Subtitle languages (unreleased)
+### Subtitle languages
 
 Local translation offers 36 targets. Mongolian and Kazakh are held back until the model answers them in Cyrillic. Quality varies by language pair.
 
-Arabic, Bengali, Burmese, Cantonese, Chinese (Simplified), Chinese (Traditional), Czech, Dutch, English, Filipino, French, German, Gujarati, Hebrew, Hindi, Indonesian, Italian, Japanese, Kazakh, Khmer, Korean, Malay, Marathi, Mongolian, Persian, Polish, Portuguese, Russian, Spanish, Tamil, Telugu, Thai, Tibetan, Turkish, Ukrainian, Urdu, Uyghur, Vietnamese.
+Arabic, Bengali, Burmese, Cantonese, Chinese (Simplified), Chinese (Traditional), Czech, Dutch, English, Filipino, French, German, Gujarati, Hebrew, Hindi, Indonesian, Italian, Japanese, Khmer, Korean, Malay, Marathi, Persian, Polish, Portuguese, Russian, Spanish, Tamil, Telugu, Thai, Tibetan, Turkish, Ukrainian, Urdu, Uyghur, Vietnamese.
 
 ## Related Meow projects
 
