@@ -645,9 +645,14 @@ The next session warms the released model before capture. OCR and BGE keep
 their own lifetimes, and the downloaded model and Automatic profile stay on disk.
 
 After the single-instance check, the shell checks the configured port while
-Tauri creates the windows. If the port has a listener, the shell waits for an
-authenticated response from it. Otherwise it starts Python. The studio opens
-once both the backend and the windows are ready.
+Tauri creates the windows. The shell waits for an authenticated response
+from an existing listener. If the port is free or becomes free, the shell
+starts Python once per attempt. If the backend answers before the windows
+open, the shell checks it again before loading the studio.
+
+If startup fails, choose **Retry** on the splash screen. The shell reuses a
+backend that has recovered. It replaces an unresponsive child it started
+itself and leaves independent listeners running.
 
 When the shell starts the backend, it owns that backend and stops it when the
 app closes or installs an update. A backend that the shell reused is not owned

@@ -24,6 +24,14 @@ impl BackendProcess {
         Self(Arc::new(Mutex::new(Slot::default())))
     }
 
+    pub(super) fn has_live_child(&self) -> bool {
+        self.0.lock().is_ok_and(|mut slot| {
+            slot.child
+                .as_mut()
+                .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+        })
+    }
+
     pub(crate) fn stop(&self) -> Result<(), String> {
         let mut slot = self
             .0

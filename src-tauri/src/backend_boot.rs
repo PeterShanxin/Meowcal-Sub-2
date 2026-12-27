@@ -1,6 +1,6 @@
-use crate::backend_probe::{is_listening, wait_for_backend};
+use crate::backend_probe::{probe, wait_for_backend, Boot, Probe};
 use crate::backend_process::{spawn_backend, BackendProcess};
-use crate::{log_shell_event, navigate_main_to_backend, overlay_port, ShellState};
+use crate::{log_shell_event, navigate_main_to_backend, ShellState};
 use std::sync::{atomic::Ordering, mpsc};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Listener, Manager};
@@ -39,7 +39,17 @@ pub(crate) fn run(app: tauri::App) {
         let success = run_attempts(
             ready,
             listening,
-            || boot(|| spawn_backend(&handle)),
+            || boot(&handle.state::<BackendProcess>(), || spawn_backend(&handle)),
+            || {
+                if probe() == Probe::Ready {
+                    return true;
+                }
+                log_shell_event(
+                    "backend.boot.failed",
+                    serde_json::json!({"reason": "lost_before_navigation"}),
+                );
+                false
+            },
             || {
                 if !running() {
                     return false;
@@ -71,13 +81,16 @@ fn run_attempts(
     windows: mpsc::Receiver<()>,
     splash: mpsc::Receiver<()>,
     boot: impl Fn() -> bool,
+    recheck: impl FnOnce() -> bool,
     retry: impl Fn() -> bool,
 ) -> bool {
     let ready = boot();
-    if windows.recv().is_err() {
+    // Only a result held across window creation can have gone stale.
+    let windows_ready = windows.try_recv().is_ok();
+    if !windows_ready && windows.recv().is_err() {
         return false;
     }
-    if ready {
+    if ready && (windows_ready || recheck()) {
         return true;
     }
     // Missing Python can fail before splash.html registers its error listener.
@@ -92,49 +105,107 @@ fn run_attempts(
     false
 }
 
-fn boot(spawn: impl FnOnce() -> bool) -> bool {
+fn boot(process: &BackendProcess, spawn: impl FnMut() -> bool) -> bool {
     let started = Instant::now();
     log_shell_event("backend.boot.start", serde_json::json!({}));
-    let existing = is_listening(overlay_port());
-    let ready = start(existing, spawn, || {
-        wait_for_backend(Duration::from_secs(60))
-    });
-    let event = match (ready, existing) {
-        (false, _) => "backend.boot.failed",
-        (true, true) => "backend.boot.ready_existing",
-        (true, false) => "backend.boot.ready",
+    let result = wait_for_backend(
+        || process.has_live_child(),
+        spawn,
+        probe,
+        Duration::from_secs(60),
+    );
+    let event = match result {
+        Boot::Failed => "backend.boot.failed",
+        Boot::Reused => "backend.boot.ready_existing",
+        Boot::Started => "backend.boot.ready",
     };
     log_shell_event(
         event,
         serde_json::json!({ "duration_ms": started.elapsed().as_millis() }),
     );
-    ready
-}
-
-fn start(existing: bool, spawn: impl FnOnce() -> bool, wait: impl FnOnce() -> bool) -> bool {
-    // An HTTP timeout does not free the port of a busy backend.
-    (existing || spawn()) && wait()
+    result != Boot::Failed
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{backend_probe::is_listening, overlay_port};
     use std::net::{Ipv4Addr, TcpListener};
 
     #[test]
-    fn a_busy_listener_is_never_replaced_even_on_timeout() {
+    fn retry_replaces_a_frozen_owned_listener() {
+        let process = BackendProcess::new();
+        let _cleanup = StopOnExit(process.clone());
+        let child = || {
+            std::process::Command::new("ping")
+                .args(["-n", "10", "127.0.0.1"])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .map_err(|e| e.to_string())
+        };
+        process.replace(child).unwrap();
+        let mut states = [Probe::Busy, Probe::Ready].into_iter();
+        let result = wait_for_backend(
+            || process.has_live_child(),
+            || process.replace(child).is_ok(),
+            || states.next().unwrap(),
+            Duration::ZERO,
+        );
+        assert_eq!(
+            result,
+            Boot::Started,
+            "Retry left a frozen owned backend in place"
+        );
+    }
+
+    #[test]
+    fn early_success_that_expires_before_windows_open_returns_to_recovery() {
+        let (windows, ready) = mpsc::channel();
+        let (splash, listening) = mpsc::channel();
+        splash.send(()).unwrap();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
-        for responds in [false, true] {
-            assert_eq!(
-                start(
-                    is_listening(port),
-                    || panic!("duplicate backend"),
-                    || responds
-                ),
-                responds
+        let (finished, result) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let recovered = std::cell::Cell::new(false);
+            let navigate = run_attempts(
+                ready,
+                listening,
+                || {
+                    assert!(is_listening(port));
+                    finished.send(()).unwrap();
+                    true
+                },
+                || is_listening(port),
+                || {
+                    recovered.set(true);
+                    false
+                },
             );
-        }
+            (navigate, recovered.get())
+        });
+        result.recv_timeout(Duration::from_secs(5)).unwrap();
+        drop(listener);
+        assert!(!is_listening(port));
+        windows.send(()).unwrap();
+        assert_eq!(
+            worker.join().unwrap(),
+            (false, true),
+            "stale success opened a dead page"
+        );
+    }
+
+    #[test]
+    fn windows_ready_first_skip_a_second_probe() {
+        let (windows, ready) = mpsc::channel();
+        windows.send(()).unwrap();
+        assert!(run_attempts(
+            ready,
+            mpsc::channel().1,
+            || true,
+            || panic!("redundant check"),
+            || panic!("retry")
+        ));
     }
 
     #[test]
@@ -148,18 +219,22 @@ mod tests {
                 ready,
                 listening,
                 || {
-                    start(
-                        false,
+                    let mut states = [Probe::Free, Probe::Ready].into_iter();
+                    let result = wait_for_backend(
+                        || false,
                         || {
                             tx.send("spawn").unwrap();
                             retrying.get()
                         },
-                        || {
-                            tx.send("ready").unwrap();
-                            true
-                        },
-                    )
+                        || states.next().unwrap(),
+                        Duration::ZERO,
+                    );
+                    if result == Boot::Started {
+                        tx.send("ready").unwrap();
+                    }
+                    result == Boot::Started
                 },
+                || panic!("failed spawn needs no recheck"),
                 || {
                     tx.send("error").unwrap();
                     !retrying.replace(true)
@@ -187,6 +262,7 @@ mod tests {
             ready,
             mpsc::channel().1,
             || true,
+            || panic!("no windows"),
             || panic!("retry")
         ));
         drop(guard);
@@ -199,7 +275,7 @@ mod tests {
         const FIXTURE: &str = "MEOWCAL_TEST_LISTENER_PORT";
         if let Ok(port) = std::env::var(FIXTURE) {
             assert_eq!(overlay_port().to_string(), port);
-            assert!(boot(|| panic!("duplicate backend")));
+            assert!(boot(&BackendProcess::new(), || panic!("duplicate backend")));
             return;
         }
 
