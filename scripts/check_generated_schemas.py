@@ -19,6 +19,7 @@ def stale_schemas(root: Path) -> list[str]:
         check=True,
         capture_output=True,
         text=True,
+        timeout=60,
     )
     return result.stdout.splitlines()
 
