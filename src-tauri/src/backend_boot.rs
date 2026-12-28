@@ -380,3 +380,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, windows))]
+mod launch_tests;
