@@ -5,6 +5,15 @@ use std::sync::{atomic::Ordering, mpsc};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Listener, Manager};
 
+#[cfg(windows)]
+mod launch;
+#[cfg(all(test, windows))]
+mod launch_tests;
+#[cfg(windows)]
+pub(crate) use launch::single_instance;
+#[cfg(not(windows))]
+pub(crate) use tauri_plugin_single_instance::init as single_instance;
+
 // Setup can unwind while the worker is between CreateProcess and job attachment.
 // Stop takes the spawn lock so that interval ends before main returns.
 struct StopOnExit(BackendProcess);
@@ -339,47 +348,4 @@ mod tests {
             ["backend.boot.start", "backend.boot.ready_existing"]
         );
     }
-
-    #[cfg(windows)]
-    #[test]
-    fn second_launch_exits_even_before_the_focus_window_exists() {
-        use std::os::windows::process::CommandExt;
-        use tauri::test::{mock_builder, mock_context, noop_assets};
-        use windows::core::HSTRING;
-        use windows::Win32::System::Threading::CreateMutexW;
-
-        const CHILD: &str = "MEOWCAL_TEST_SECOND_INSTANCE";
-        if std::env::var_os(CHILD).is_some() {
-            let mut context = mock_context(noop_assets());
-            let id = format!("com.meowcal.test.p{}", std::process::id());
-            context.config_mut().identifier = id.clone();
-            // The first process has claimed the name, but cannot receive focus yet.
-            let _mutex =
-                unsafe { CreateMutexW(None, false, &HSTRING::from(format!("{id}-sim"))) }.unwrap();
-            println!("checking instance");
-            let _app = mock_builder()
-                .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
-                .build(context)
-                .unwrap();
-            panic!("second launch reached backend startup");
-        }
-        let result = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "second_launch_exits_even_before_the_focus_window_exists",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
-            .creation_flags(0x08000000)
-            .output()
-            .unwrap();
-        assert!(String::from_utf8_lossy(&result.stdout).contains("checking instance"));
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-    }
 }
-
-#[cfg(all(test, windows))]
-mod launch_tests;

@@ -644,6 +644,11 @@ translation work hold the model open. Status polling does not extend the delay.
 The next session warms the released model before capture. OCR and BGE keep
 their own lifetimes, and the downloaded model and Automatic profile stay on disk.
 
+On Windows, a second launch asks the running copy to show its window, even
+if that copy uses the older focus message. If the window is missing, the
+shell checks the instance lock for up to one second. If the lock disappears,
+the new copy can start. If the lock remains, the second copy exits.
+
 After the single-instance check, the shell checks the configured port while
 Tauri creates the windows. The shell waits for an authenticated response
 from an existing listener. If the port is free or becomes free, the shell

@@ -47,7 +47,7 @@ fn launch_child() {
     context.config_mut().identifier = name.clone();
     println!("entering build");
     let app = mock_builder()
-        .plugin(tauri_plugin_single_instance::init(|_, _, _| {
+        .plugin(super::single_instance(|_, _, _| {
             FOCUSED.store(true, Ordering::SeqCst);
         }))
         .build(context)
@@ -64,7 +64,20 @@ fn reached_startup(child: Child) -> bool {
     let output = child.wait_with_output().unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{stdout}");
+    assert!(stdout.contains("entering build"), "{stdout}");
     stdout.contains("primary started")
+}
+
+#[test]
+fn second_launch_exits_even_before_the_focus_window_exists() {
+    let name = id("starting");
+    let mutex = unsafe { CreateMutexW(None, true, &HSTRING::from(format!("{name}-sim"))) }.unwrap();
+    let started = reached_startup(launch(&name));
+    unsafe {
+        ReleaseMutex(mutex).unwrap();
+        CloseHandle(mutex).unwrap();
+    }
+    assert!(!started);
 }
 
 #[test]
@@ -89,7 +102,7 @@ fn relaunch_takes_over_when_the_owner_closes_during_window_lookup() {
         ReleaseMutex(mutex).unwrap();
         CloseHandle(mutex).unwrap();
     }
-    let started = reader
+    let started = (&mut reader)
         .lines()
         .any(|line| line.unwrap().contains("primary started"));
     assert!(child.wait().unwrap().success());
@@ -161,7 +174,7 @@ fn running_instance_accepts_a_normal_launch_and_the_new_message_format() {
     context.config_mut().identifier = name.clone();
     let (send, receive) = std::sync::mpsc::channel();
     let app = mock_builder()
-        .plugin(tauri_plugin_single_instance::init(move |_, args, _| {
+        .plugin(super::single_instance(move |_, args, _| {
             send.send(args).unwrap();
         }))
         .build(context)
