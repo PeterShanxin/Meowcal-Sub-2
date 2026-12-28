@@ -95,7 +95,7 @@
       window.__TAURI__.event.listen('splash-error', () => {
         document.getElementById('loading').style.display = 'none';
         document.getElementById('error').style.display = 'flex';
-      });
+      }).then(() => window.__TAURI__.event.emit('splash-ready'));
     }
   </script>
 </body>

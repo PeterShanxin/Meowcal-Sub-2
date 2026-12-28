@@ -11,11 +11,25 @@ use std::os::windows::process::CommandExt;
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[derive(Clone)]
-pub(crate) struct BackendProcess(Arc<Mutex<Option<Child>>>);
+pub(crate) struct BackendProcess(Arc<Mutex<Slot>>);
+
+#[derive(Default)]
+struct Slot {
+    child: Option<Child>,
+    stopped: bool,
+}
 
 impl BackendProcess {
     pub(crate) fn new() -> Self {
-        Self(Arc::new(Mutex::new(None)))
+        Self(Arc::new(Mutex::new(Slot::default())))
+    }
+
+    pub(super) fn has_live_child(&self) -> bool {
+        self.0.lock().is_ok_and(|mut slot| {
+            slot.child
+                .as_mut()
+                .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+        })
     }
 
     pub(crate) fn stop(&self) -> Result<(), String> {
@@ -23,7 +37,21 @@ impl BackendProcess {
             .0
             .lock()
             .map_err(|_| "backend process lock poisoned".to_string())?;
-        kill_previous_backend(&mut slot);
+        slot.stopped = true;
+        kill_previous_backend(&mut slot.child);
+        Ok(())
+    }
+
+    pub(super) fn replace(
+        &self,
+        spawn: impl FnOnce() -> Result<Child, String>,
+    ) -> Result<(), String> {
+        let mut slot = self.0.lock().map_err(|_| "backend process lock poisoned")?;
+        if slot.stopped {
+            return Err("Application is closing".into());
+        }
+        kill_previous_backend(&mut slot.child);
+        slot.child = Some(spawn()?);
         Ok(())
     }
 }
@@ -115,33 +143,26 @@ fn kill_previous_backend(slot: &mut Option<Child>) {
     }
 }
 
-pub(crate) fn spawn_backend(app: &AppHandle, process: &BackendProcess) {
-    // Held for the whole kill/spawn/store sequence: two retry threads racing
-    // on a partial lock could both see an empty slot, both spawn, and the
-    // later store would silently orphan the earlier child.
-    let mut slot = process.0.lock().expect("backend process lock");
-    kill_previous_backend(&mut slot);
-    let resources = match app.path().resource_dir() {
-        Ok(path) => path,
-        Err(error) => {
-            crate::log_shell_event(
-                "backend.spawn.failed",
-                serde_json::json!({ "error": error.to_string() }),
-            );
-            return;
-        }
-    };
-    let core_executable = resources.join("core").join("meowcal-core.exe");
-    let mut command = match backend_command(&resources) {
-        Ok(command) => command,
+pub(crate) fn spawn_backend(app: &AppHandle) -> bool {
+    match app.state::<BackendProcess>().replace(|| launch(app)) {
+        Ok(()) => true,
         Err(error) => {
             crate::log_shell_event(
                 "backend.spawn.failed",
                 serde_json::json!({ "error": error }),
             );
-            return;
+            false
         }
-    };
+    }
+}
+
+fn launch(app: &AppHandle) -> Result<Child, String> {
+    let resources = app
+        .path()
+        .resource_dir()
+        .map_err(|error| error.to_string())?;
+    let core_executable = resources.join("core").join("meowcal-core.exe");
+    let mut command = backend_command(&resources)?;
     crate::log_shell_event(
         "backend.spawn.requested",
         serde_json::json!({
@@ -156,32 +177,19 @@ pub(crate) fn spawn_backend(app: &AppHandle, process: &BackendProcess) {
         command.creation_flags(CREATE_NO_WINDOW);
     }
 
-    match command.spawn() {
-        Ok(child) => {
-            let pid = child.id();
-            // Job membership is inherited, so enrolling the backend before it
-            // starts Core keeps both processes bound to the shell lifetime.
-            match contain_backend(child, crate::process_lifetime::attach_to_app_lifetime) {
-                Ok(child) => {
-                    crate::log_shell_event(
-                        "backend.spawn.started",
-                        serde_json::json!({ "pid": pid }),
-                    );
-                    *slot = Some(child);
-                }
-                Err(error) => crate::log_shell_event(
-                    "backend.spawn.failed",
-                    serde_json::json!({ "error": error }),
-                ),
-            }
-        }
-        Err(error) => {
-            crate::log_shell_event(
-                "backend.spawn.failed",
-                serde_json::json!({ "error": error.to_string() }),
-            );
-        }
-    }
+    let child = spawn_contained(&mut command)?;
+    crate::log_shell_event(
+        "backend.spawn.started",
+        serde_json::json!({ "pid": child.id() }),
+    );
+    Ok(child)
+}
+
+pub(crate) fn spawn_contained(command: &mut Command) -> Result<Child, String> {
+    // A hard exit can bypass cleanup. Leave only assignment after creation.
+    crate::process_lifetime::prepare_job()?;
+    let child = command.spawn().map_err(|error| error.to_string())?;
+    contain_backend(child, crate::process_lifetime::attach_to_app_lifetime)
 }
 
 #[cfg(test)]
@@ -251,15 +259,17 @@ mod tests {
         let race_retry =
             |process: BackendProcess, barrier: Arc<Barrier>, pids: Arc<Mutex<Vec<u32>>>| {
                 barrier.wait();
-                let mut slot = process.0.lock().expect("backend process lock");
-                kill_previous_backend(&mut slot);
-                let child = Command::new("ping")
-                    .args(["-n", "5", "127.0.0.1"])
-                    .stdout(std::process::Stdio::null())
-                    .spawn()
-                    .expect("the fixture process should start");
-                pids.lock().expect("pid log lock").push(child.id());
-                *slot = Some(child);
+                process
+                    .replace(|| {
+                        let child = Command::new("ping")
+                            .args(["-n", "5", "127.0.0.1"])
+                            .stdout(std::process::Stdio::null())
+                            .spawn()
+                            .expect("the fixture process should start");
+                        pids.lock().expect("pid log lock").push(child.id());
+                        Ok(child)
+                    })
+                    .expect("replace backend");
             };
 
         let t1 = {
@@ -282,6 +292,7 @@ mod tests {
             .0
             .lock()
             .expect("backend process lock")
+            .child
             .take()
             .expect("the last retry to run should leave a live child in the slot");
         let winner_pid = winner.id();
@@ -301,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    fn kill_previous_backend_reaps_a_still_running_child() {
+    fn shutdown_reaps_the_child_and_prevents_late_spawn() {
         let mut child = Command::new("ping")
             .args(["-n", "10", "127.0.0.1"])
             .stdout(std::process::Stdio::null())
@@ -314,12 +325,9 @@ mod tests {
         );
 
         let process = BackendProcess::new();
-        let mut slot = process.0.lock().expect("backend process lock");
-        *slot = Some(child);
-
-        kill_previous_backend(&mut slot);
-
-        assert!(slot.is_none(), "the slot should be cleared after reaping");
+        process.replace(|| Ok(child)).expect("install child");
+        process.stop().expect("stop child");
+        assert!(process.replace(|| panic!("late spawn")).is_err());
         assert!(
             !is_pid_running(pid),
             "the previous child must be killed, not orphaned"
