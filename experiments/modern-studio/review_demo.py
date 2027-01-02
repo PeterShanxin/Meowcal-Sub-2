@@ -10,6 +10,7 @@ with sync_playwright() as p:
     def inspect(page):
         assert page.locator('main').is_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "horizontal overflow"
+        assert page.evaluate("document.querySelector(\".footer-demo\").getBoundingClientRect().top >= document.querySelector(\"main\").getBoundingClientRect().bottom - 1"), "demo label overlaps content"
     errors=[]
     network=[]
     def new_page(w,h):
